@@ -40,6 +40,10 @@ test-rust: vm
 vm:
 	cd runtime && $(CARGO) build --release
 
+# Standalone LLVM bytecode runtime (runtime-llvm/; requires LLVM 23.1).
+llvm:
+	cd runtime-llvm && $(CARGO) build --release
+
 bench: vm
 	$(PYTHON) benchmarks/run.py $(BENCH_ARGS)
 
@@ -51,14 +55,14 @@ bench: vm
 # bin/mah resolves its own real path explicitly and does
 # `from mah.cli.main import main`, so this works from any invoking directory
 # regardless of how sys.path[0] gets set for a script run through a symlink.
-# The Rust runtime is copied too if it's been built (`make vm`): `--vm rust`
-# and `build --self-contained` look for it next to the package.
+# Built runtimes are copied next to the package for `mah run --vm` lookup.
 install-mah:
 	mkdir -p $(LIB_DIR) $(BIN_DIR)
-	rm -rf $(LIB_DIR)/mah $(LIB_DIR)/mah-vm
+	rm -rf $(LIB_DIR)/mah $(LIB_DIR)/mah-vm $(LIB_DIR)/mah-llvm
 	cp -r mah $(LIB_DIR)/mah
 	cp bin/mah $(LIB_DIR)/mah-launcher
 	if [ -x runtime/target/release/mah-vm ]; then cp runtime/target/release/mah-vm $(LIB_DIR)/mah-vm; fi
+	if [ -x runtime-llvm/target/release/mah-llvm ]; then cp runtime-llvm/target/release/mah-llvm $(LIB_DIR)/mah-llvm; fi
 	chmod +x $(LIB_DIR)/mah-launcher
 	ln -sf $(LIB_DIR)/mah-launcher $(BIN_LINK)
 
@@ -110,7 +114,10 @@ build-vscode:
 	cd editors/vscode && npm install && npm run compile && npx @vscode/vsce package
 
 install: install-mah install-nvim
-install-all: install
+install-all:
+	$(MAKE) vm
+	$(MAKE) llvm
+	$(MAKE) install
 uninstall: uninstall-mah uninstall-nvim
 uninstall-all: uninstall
 
@@ -141,7 +148,7 @@ uninstall-lsp-nvim: uninstall-nvim
 lsp-uninstall: uninstall-nvim
 lsp-remove: uninstall-nvim
 
-.PHONY: lang test test-rust vm bench install install-all uninstall uninstall-all \
+.PHONY: lang test test-rust vm llvm bench install install-all uninstall uninstall-all \
 	install-mah uninstall-mah install-nvim uninstall-nvim build-vscode \
 	install-cli install-cli-mah cli-install uninstall-cli cli-uninstall remove-cli \
 	install-syntax nvim-install install-lsp install-lsp-nvim lsp-install nvim-lsp \

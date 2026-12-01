@@ -110,12 +110,14 @@ This is one exception in the preprocessor's export filtering
 ## The runner: `mah test`
 
 ```
-mah test [FILTER] [--file PATH] [--vm python|rust] [--timeout MS]
+mah test [FILTER] [--file PATH] [--vm python|rust|llvm] [--timeout MS]
 ```
 
 - `FILTER` selects tests whose name, or `file::name`, contains it.
 - `--file` runs one test file. `--vm` overrides `[run] vm` from the
-  manifest. `--timeout` fails any test that runs longer (default: none).
+  manifest. The LLVM option requires `mah-llvm`; unsupported test programs
+  use its configured external interpreter fallback. `--timeout` fails any
+  test that runs longer (default: none).
 - **Isolation**: each test runs in a fresh VM, so a module's top-level
   state (and any `let` constants it computed) starts clean. The test
   file is compiled once, and the bundle's test table says which hidden

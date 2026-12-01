@@ -276,6 +276,7 @@ reserved for third-party packages, which aren't supported yet.
 ```sh
 make install-mah      # installs into ~/.local/lib/mah, links ~/.local/bin/mah
                       # (run `make vm` first to install the Rust runtime too)
+make install-all      # builds Rust + LLVM runtimes, then installs mah and Neovim support
 make uninstall-mah
 ```
 
@@ -288,6 +289,11 @@ mah build path/to/program.mh
 mah init my-app
 mah lsp                # starts the language server (see below) -- editors run this for you
 ```
+
+Build an LLVM-backed standalone executable with
+`mah build --self-contained-llvm prog.mh`. It bundles the LLVM runtime, its
+current Rust fallback, and LLVM's non-core shared libraries. It still needs a
+compatible Linux loader and core C runtime.
 
 ## Editor support
 

@@ -29,7 +29,7 @@ import sys
 import tempfile
 import time
 
-from .. import rust_vm
+from .. import llvm_vm, rust_vm
 from ..bytecode.decode import decode
 from ..code_interpreter import run_test_bytes
 from ..compiler.driver import TEST_SUFFIX, _location_label, compile_to_bytes
@@ -91,6 +91,19 @@ def _run_rust(case: _TestCase, vm: str, path: str, timeout: float | None) -> Non
     case.stdout = result.stdout
     outcome = parse_outcome(result.stderr) if result.returncode == 0 else None
     case.outcome = outcome or TestOutcome("failed", result.stderr.strip() or f"mah-vm exited with {result.returncode}")
+
+
+def _run_llvm(case: _TestCase, path: str, timeout: float | None) -> None:
+    try:
+        result = llvm_vm.run_test(path, case.index, timeout)
+    except subprocess.TimeoutExpired as e:
+        stdout = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
+        case.stdout = stdout
+        case.outcome = TestOutcome("timeout", f"took longer than {timeout:g}s")
+        return
+    case.stdout = result.stdout
+    outcome = parse_outcome(result.stderr) if result.returncode == 0 else None
+    case.outcome = outcome or TestOutcome("failed", result.stderr.strip() or f"mah-llvm exited with {result.returncode}")
 
 
 def _display_file(rel: str, file: str | None) -> str:
@@ -173,6 +186,12 @@ def run(filter_text: str | None, file: str | None, vm: str | None, timeout_ms: i
         except rust_vm.RustVmNotFound as e:
             print(e, file=sys.stderr)
             return 2
+    elif vm == "llvm":
+        try:
+            llvm_vm.find_vm()
+        except llvm_vm.LlvmVmNotFound as e:
+            print(e, file=sys.stderr)
+            return 2
     timeout = timeout_ms / 1000.0 if timeout_ms is not None else None
 
     cases: list[_TestCase] = []
@@ -205,6 +224,13 @@ def run(filter_text: str | None, file: str | None, vm: str | None, timeout_ms: i
                     with os.fdopen(fd, "wb") as f:
                         f.write(case.data)
                 _run_rust(case, vm_path, temp_paths[key], timeout)
+            elif vm == "llvm":
+                key = id(case.data)
+                if key not in temp_paths:
+                    fd, temp_paths[key] = tempfile.mkstemp(suffix=".mahc", prefix="mah-test-")
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(case.data)
+                _run_llvm(case, temp_paths[key], timeout)
             else:
                 _run_python(case, timeout)
             status = case.outcome.status

@@ -35,7 +35,9 @@ mah test                    # run every test (*.test.mh); `mah test NAME` runs t
 mah runc build/{{name}}.mahc   # run a compiled file (or just ./build/{{name}}.mahc; `-- ARGS` works here too)
 mah dis build/{{name}}.mahc    # show the compiled bytecode
 mah run --vm rust           # run on the native Rust runtime (if it's installed)
+mah run --vm llvm           # run on the standalone LLVM runtime (make llvm)
 mah build --self-contained  # make every target standalone (runs without mah, same OS/CPU)
+mah build --self-contained-llvm  # bundle the LLVM runtime (Linux x86-64)
 mah format                  # lay out every .mh file in the standard style
 mah format --check          # list files that aren't formatted (exit 1 if any)
 mah install                 # fetch [dependencies] into .mah/ and write mah-lock.toml
@@ -62,11 +64,14 @@ test with every change, and make sure `mah test` passes.
 - `[package]`: `name`, `version` (yours to manage), `entry` (defaults to
   `src/main.mh`).
 - `[[target]]`: one per build output, each with a unique `name`, a
-  `profile` (`"debug"` or `"release"`), and an `out` path. Optional
-  `self-contained = true` bundles the Rust runtime into the output, making a
-  standalone executable (it needs `mah-vm` installed to build).
-- `[run]`: `vm = "python"` (default) or `"rust"` picks the runtime `mah run`
-  uses for the project; `mah run --vm ...` overrides it.
+  `profile` (`"debug"` or `"release"`), and an `out` path. Set `bundle` to
+  `"none"` for plain bytecode (default), `"rust"` to embed `mah-vm`, or
+  `"llvm"` to embed `mah-llvm` and its fallback. Older targets can use
+  `self-contained = true` for Rust.
+- `[run]`: `vm = "python"` (default), `"rust"`, or `"llvm"` picks the runtime
+  `mah run` uses for the project; `mah run --vm ...` overrides it. The LLVM
+  runtime is a prototype and requires LLVM 23.1 plus its external fallback for
+  bytecode it doesn't support yet.
 - `[types]`: `check = "loose"` (default) makes type mismatches editor
   warnings only; `"strict"` makes them compile errors for `mah run`/`mah
   build` too; `"explicit"` is `"strict"` plus every declaration whose type

@@ -11,13 +11,24 @@ same messages and exit codes, and reject the same malformed files.
 
 ```sh
 make vm                                   # cargo build --release -> runtime/target/release/mah-vm
+make llvm                                 # cargo build --release -> runtime-llvm/target/release/mah-llvm
 mah run --vm rust prog.mh                 # compile with Python, run on mah-vm
+mah run --vm llvm prog.mh                 # compile with Python, run on standalone mah-llvm
 mah runc --vm rust prog.mahc              # run compiled bytecode on mah-vm
+mah runc --vm llvm prog.mahc              # run compiled bytecode on mah-llvm
 mah run --vm rust prog.mh -- a "b c"      # program arguments (process.args()) go after `--`
 mah-vm run prog.mahc a "b c"              # the same, straight on the VM: every token after PATH
 mah build --self-contained prog.mh        # one executable file with mah-vm inside
+mah build --self-contained-llvm prog.mh   # one file with mah-llvm, its fallback and LLVM libraries
 make test-rust                            # the whole test suite, with programs run on mah-vm
 ```
+
+The LLVM runtime is a prototype with limited scalar bytecode coverage. Build
+an LLVM self-contained executable with `mah build --self-contained-llvm`;
+this embeds `mah-llvm`, its current `mah-vm` fallback, and LLVM's non-core
+shared libraries. It still uses the host Linux loader and core C runtime.
+Select LLVM for a project run with `[run] vm = "llvm"`; `mah run --vm ...`
+overrides the project.
 
 In a project, `mah-project.toml` can set both per project:
 
@@ -29,10 +40,14 @@ vm = "rust"              # `mah run` uses mah-vm (default "python"; --vm overrid
 name = "dist"
 profile = "release"
 out = "build/app"
-self-contained = true    # this target is a standalone executable
+bundle = "rust"          # "none" (default), "rust", or "llvm"
 ```
 
-`mah build --self-contained` in a project bundles every target it builds.
+Each target selects its own bundle. Omit `bundle` or set it to `"none"`
+for plain bytecode. The older `self-contained = true` setting selects Rust.
+Use either key on a target. The `--self-contained` and
+`--self-contained-llvm` flags override the bundle choice for every target
+selected by that build.
 (`[run] vm` applies to project-mode `mah run`, not to `mah run some/file.mh`,
 which ignores the manifest like all single-file commands.)
 

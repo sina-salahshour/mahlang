@@ -18,12 +18,12 @@ from ..compiler import typecheck
 MANIFEST_NAME = "mah-project.toml"
 
 _PACKAGE_KEYS = {"name", "version", "entry", "lib"}
-_TARGET_KEYS = {"name", "profile", "out", "self-contained"}
+_TARGET_KEYS = {"name", "profile", "out", "bundle", "self-contained"}
 _RUN_KEYS = {"vm"}
 _TYPES_KEYS = {"check"}
 _TOP_LEVEL_KEYS = {"package", "target", "run", "dependencies", "types"}
 _PROFILES = {"debug", "release"}
-VMS = ("python", "rust")
+VMS = ("python", "rust", "llvm")
 
 # M43 (docs/PACKAGES.md): [dependencies] entries.
 _DEPENDENCY_KEYS = ("github", "tag", "branch", "rev", "path")
@@ -43,8 +43,11 @@ class Target:
     name: str
     profile: str  # "debug" | "release"
     out: str  # absolute path
-    # bundle the Rust runtime into the output (`mah build --self-contained`)
-    self_contained: bool = False
+    bundle: str = "none"  # "none" | "rust" | "llvm"
+
+    @property
+    def self_contained(self) -> bool:
+        return self.bundle != "none"
 
 
 @dataclass(frozen=True)
@@ -268,10 +271,15 @@ def load_project(manifest_path: str) -> Project:
             self_contained = raw_target.get("self-contained", False)
             if not isinstance(self_contained, bool):
                 fail(f"target '{t_name}': self-contained must be true or false")
+            if "bundle" in raw_target and "self-contained" in raw_target:
+                fail(f"target '{t_name}': use either bundle or self-contained")
+            bundle = raw_target.get("bundle", "rust" if self_contained else "none")
+            if bundle not in ("none", "rust", "llvm"):
+                fail(f"target '{t_name}': bundle must be \"none\", \"rust\" or \"llvm\"")
 
             seen_names[t_name] = out_path
             seen_outs[resolved_out] = t_name
-            targets.append(Target(name=t_name, profile=profile, out=out_path, self_contained=self_contained))
+            targets.append(Target(name=t_name, profile=profile, out=out_path, bundle=bundle))
 
     run = data.get("run", {})
     if not isinstance(run, dict):
@@ -281,7 +289,7 @@ def load_project(manifest_path: str) -> Project:
             fail(f"unknown key 'run.{key}'")
     run_vm = run.get("vm", "python")
     if run_vm not in VMS:
-        fail('run.vm must be "python" or "rust"')
+        fail('run.vm must be "python", "rust" or "llvm"')
 
     dependencies = data.get("dependencies", {})
     if not isinstance(dependencies, dict):

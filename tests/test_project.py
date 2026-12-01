@@ -383,7 +383,7 @@ class RustRuntimeSettingsTests(unittest.TestCase):
     def test_self_contained_target(self):
         self._edit_manifest(
             "# [[target]]\n# name = \"dist\"\n# profile = \"release\"\n# out = \"build/{name}\"\n"
-            "# self-contained = true".replace("{name}", "proj"),
+            '# bundle = "rust"'.replace("{name}", "proj"),
             '[[target]]\nname = "dist"\nprofile = "release"\nout = "build/proj"\nself-contained = true',
         )
         with _chdir(self.root):
@@ -395,6 +395,31 @@ class RustRuntimeSettingsTests(unittest.TestCase):
             self.assertTrue(f.read().startswith(b"#!/bin/sh\n# mah-bundle v1\n# vm-version: 9.9.9\n"))
         with open(os.path.join(self.root, "build", "proj.mahc"), "rb") as f:
             self.assertTrue(f.read().startswith(b"#!/usr/bin/env -S mah runc\n"))
+
+    def test_project_targets_select_their_own_bundles(self):
+        with open(self.manifest, "w") as f:
+            f.write('[package]\nname = "proj"\nversion = "1"\n')
+            for kind in ("none", "rust", "llvm"):
+                f.write(
+                    f'\n[[target]]\nname = "{kind}"\nprofile = "release"\n'
+                    f'out = "build/{kind}"\nbundle = "{kind}"\n'
+                )
+        with (
+            _chdir(self.root),
+            patch("mah.llvm_vm.find_vm", return_value="fake-mah-llvm"),
+            patch("mah.llvm_vm.vm_info", return_value=("1.0", "fake-target")),
+            patch("mah.llvm_vm.bundle_payload", return_value=b"fake llvm archive") as payload,
+        ):
+            rc, _out, err = _run_main(["build", "--target", "none"])
+            self.assertEqual(rc, 0, err)
+            payload.assert_not_called()
+            rc, _out, err = _run_main(["build"])
+            self.assertEqual(rc, 0, err)
+            payload.assert_called_once()
+            for kind in ("none", "rust", "llvm"):
+                rc, out, err = _run_main(["dis", f"build/{kind}"])
+                self.assertEqual(rc, 0, err)
+                self.assertTrue(out.splitlines()[1].startswith(f"runtime: {kind} "), out)
 
 
 class ManifestValidationTests(unittest.TestCase):
@@ -456,7 +481,7 @@ class ManifestValidationTests(unittest.TestCase):
     def test_run_vm_must_be_python_or_rust(self):
         with tempfile.TemporaryDirectory() as td:
             path = self._write(td, '[package]\nname = "x"\nversion = "1"\n\n[run]\nvm = "jvm"\n')
-            self._assert_error(path, 'run.vm must be "python" or "rust"')
+            self._assert_error(path, 'run.vm must be "python", "rust" or "llvm"')
 
     def test_unknown_run_key(self):
         with tempfile.TemporaryDirectory() as td:

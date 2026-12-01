@@ -5,7 +5,7 @@ import re
 import shlex
 import sys
 
-from .. import rust_vm
+from .. import llvm_vm, rust_vm
 from ..bytecode import bundle
 from ..bytecode.decode import decode
 from ..bytecode.disasm import disassemble
@@ -182,10 +182,15 @@ def _build_arg_parser() -> argparse.ArgumentParser:
              "error messages, 'release' omits them; project mode: the name of one "
              "[[target]] entry to build (default: build all of them)",
     )
-    build_parser.add_argument(
+    bundle_flags = build_parser.add_mutually_exclusive_group()
+    bundle_flags.add_argument(
         "--self-contained", action="store_true",
         help="bundle the Rust runtime (mah-vm) into the output, making one executable "
              "file that runs without mah installed (same OS and CPU only)",
+    )
+    bundle_flags.add_argument(
+        "--self-contained-llvm", action="store_true",
+        help="bundle mah-llvm, its fallback VM, and shared libraries (Linux x86-64)",
     )
     build_parser.add_argument(
         "--no-optimize", action="store_true",
@@ -282,10 +287,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 def _add_vm_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--vm", choices=("python", "rust"), default=None,
-        help="which runtime executes the program: the reference Python VM (the default, "
-             "unless a project's [run] vm says otherwise) or the native Rust one, mah-vm "
-             "(build it with 'make vm')",
+        "--vm", choices=("python", "rust", "llvm"), default=None,
+        help="which runtime executes the program: python, rust (mah-vm), or llvm "
+             "(mah-llvm; build with 'make llvm')",
     )
 
 
@@ -339,6 +343,13 @@ def main(argv: list[str] | None = None) -> int:
         cd_prefix = "" if args.directory == "." else f"cd {shlex.quote(args.directory)} && "
         print(f"Next: {cd_prefix}mah run")
         return 0
+
+    if args.command == "runc" and args.vm == "llvm":
+        try:
+            return llvm_vm.run_file(args.file, program_args)
+        except llvm_vm.LlvmVmNotFound as e:
+            print(e, file=sys.stderr)
+            return 2
 
     if args.command == "runc" and args.vm == "rust":
         try:
@@ -405,9 +416,10 @@ def main(argv: list[str] | None = None) -> int:
     # entries to actually write, already resolved from `--target`).
     project = None
     targets = None
-    # `build --self-contained`: (vm bytes, version, target), looked up
-    # before compiling anything so a missing mah-vm fails fast.
-    runtime = None
+    # Self-contained builds resolve and package their selected runtime
+    # before compiling anything, so missing runtimes fail early.
+    runtimes = {}
+    bundle_override = None
     # `mah check`'s exit status (0 unless the level isn't "loose" and
     # something was reported -- see the "check" branch in the try block
     # below); every other command still exits via its own explicit
@@ -475,17 +487,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
 
-    # a project target can ask for a bundle itself (`self-contained = true`)
-    if args.command == "build" and (args.self_contained or any(t.self_contained for t in targets or ())):
-        try:
-            vm_path = rust_vm.find_vm()
-            vm_ver, vm_target = rust_vm.vm_version(vm_path)
-            vm_minor = rust_vm.vm_bytecode_minor(vm_path)
-        except rust_vm.RustVmNotFound as e:
-            print(e, file=sys.stderr)
-            return 2
-        with open(vm_path, "rb") as f:
-            runtime = (f.read(), vm_ver, vm_target, vm_path, vm_minor)
+    if args.command == "build":
+        if args.self_contained_llvm:
+            bundle_override = "llvm"
+        elif args.self_contained:
+            bundle_override = "rust"
+        kinds = {bundle_override} if bundle_override else {t.bundle for t in targets or ()}
+        kinds.discard("none")
+        if kinds:
+            try:
+                runtimes = _load_bundle_runtimes(kinds)
+            except (llvm_vm.LlvmVmNotFound, rust_vm.RustVmNotFound) as e:
+                print(e, file=sys.stderr)
+                return 2
 
     # M22: `run`/`build` pass this to `compile_to_bytes` so a strict/
     # explicit project's type errors become compile errors; single-file
@@ -530,10 +544,12 @@ def main(argv: list[str] | None = None) -> int:
                     )
             for t in targets:
                 os.makedirs(os.path.dirname(t.out), exist_ok=True)
-                bundled = args.self_contained or t.self_contained
-                _write_mahc(t.out, compiled_by_profile[t.profile], runtime if bundled else None)
+                bundle_kind = bundle_override or t.bundle
+                _write_mahc(t.out, compiled_by_profile[t.profile], runtimes.get(bundle_kind))
                 rel_out = os.path.relpath(t.out, os.getcwd())
-                kind = f"{t.profile}, self-contained" if bundled else t.profile
+                kind = t.profile
+                if bundle_kind != "none":
+                    kind += ", self-contained LLVM" if bundle_kind == "llvm" else ", self-contained"
                 print(f"built {t.name} ({kind}) -> {rel_out}")
         elif args.command == "build":
             build_target = args.target if args.target is not None else "debug"
@@ -542,13 +558,19 @@ def main(argv: list[str] | None = None) -> int:
                 optimize=not args.no_optimize, optimize_ssa=not args.no_ssa,
             )
             out_path = args.out if args.out is not None else _default_mahc_path(args.file)
-            _write_mahc(out_path, data, runtime)
+            _write_mahc(out_path, data, runtimes.get(bundle_override))
         elif args.command == "run":
             data = compile_to_bytes(preprocessed=pp, target="debug", check=check_level)
             if args.vm == "rust":
                 try:
                     return rust_vm.run_bytes(data, program_args)
                 except rust_vm.RustVmNotFound as e:
+                    print(e, file=sys.stderr)
+                    return 2
+            if args.vm == "llvm":
+                try:
+                    return llvm_vm.run_bytes(data, program_args)
+                except llvm_vm.LlvmVmNotFound as e:
                     print(e, file=sys.stderr)
                     return 2
             try:
@@ -600,22 +622,42 @@ def main(argv: list[str] | None = None) -> int:
     return exit_code
 
 
+def _load_bundle_runtimes(kinds: set[str]) -> dict[str, tuple]:
+    """Load each requested payload once across all selected build targets."""
+    rust_path = rust_vm.find_vm()
+    rust_version, rust_target = rust_vm.vm_version(rust_path)
+    rust_minor = rust_vm.vm_bytecode_minor(rust_path)
+    runtimes = {}
+    if "rust" in kinds:
+        with open(rust_path, "rb") as f:
+            runtimes["rust"] = ("rust", f.read(), rust_version, rust_target, rust_path, rust_minor)
+    if "llvm" in kinds:
+        llvm_path = llvm_vm.find_vm()
+        llvm_version, llvm_target = llvm_vm.vm_info(llvm_path)
+        if rust_target != llvm_target:
+            raise llvm_vm.LlvmVmNotFound(
+                f"error: LLVM runtime targets {llvm_target}, but its fallback targets {rust_target}"
+            )
+        payload = llvm_vm.bundle_payload(llvm_path, rust_path)
+        runtimes["llvm"] = ("llvm", payload, llvm_version, llvm_target, rust_path, rust_minor)
+    return runtimes
+
+
 def _write_mahc(path: str, data: bytes, runtime: tuple | None = None) -> None:
     """Write a built program as a directly executable file, with the
     execute bits added wherever the read bits are set: SHEBANG then the
     bytecode (so `./prog.mahc` runs it via `mah runc`), or -- with
-    `runtime` = (mah-vm bytes, version, target, path, newest minor it
-    loads) -- a self-contained bundle (mah/bytecode/bundle.py) that needs
-    no mah install at all. Raises `RustVmNotFound` when that mah-vm is too
-    old for `data`."""
+    `runtime` = (kind, payload, version, target, path, max-minor) for a
+    self-contained bundle. The bytecode version must be supported by the
+    embedded Rust VM, which also serves as the fallback for LLVM bundles."""
     if runtime is not None:
-        rust_vm.check_supports(runtime[3], runtime[4], decode(data).minor)
+        rust_vm.check_supports(runtime[4], runtime[5], decode(data).minor)
     with open(path, "wb") as f:
         if runtime is None:
             f.write(SHEBANG)
             f.write(data)
         else:
-            f.write(bundle.build(runtime[0], runtime[1], runtime[2], data))
+            f.write(bundle.build(runtime[1], runtime[2], runtime[3], data, runtime[0]))
     mode = os.stat(path).st_mode
     os.chmod(path, mode | ((mode & 0o444) >> 2))
 
@@ -624,10 +666,8 @@ def _runtime_line(info) -> str:
     """`mah dis`'s second line: which runtime, if any, the file carries."""
     if info is None:
         return "runtime: none (plain bytecode, runs on an installed mah)"
-    return (
-        f"runtime: rust mah-vm {info.vm_version} ({info.vm_target}), self-contained, "
-        f"{info.vm_size} bytes"
-    )
+    name = "mah-llvm" if info.runtime_kind == "llvm" else "mah-vm"
+    return f"runtime: {info.runtime_kind} {name} {info.vm_version} ({info.vm_target}), self-contained, {info.vm_size} bytes"
 
 
 def _report_runtime_error(e: MahRuntimeError) -> None:

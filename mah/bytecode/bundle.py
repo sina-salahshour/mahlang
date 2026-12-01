@@ -1,5 +1,5 @@
-"""Self-contained executables (`mah build --self-contained`): one file
-holding a `/bin/sh` stub, the native `mah-vm` runtime binary, and the
+"""Self-contained executables: one file holding a `/bin/sh` stub, a
+native runtime payload, and the
 program's `.mahc` bytes -- see docs/RUST_VM.md. Running the file runs the
 stub, which copies the embedded runtime into a cache directory (once) and
 execs it on the file itself; the runtime then finds the `.mahc` part
@@ -12,6 +12,7 @@ Layout (header lines are ASCII; offsets are absolute and zero-padded to
 
     #!/bin/sh
     # mah-bundle v1
+    # runtime-kind: llvm (optional, defaults to rust)
     # vm-version: 0.1.0
     # vm-target: x86_64-linux
     # vm-sha256: <hex>
@@ -20,7 +21,7 @@ Layout (header lines are ASCII; offsets are absolute and zero-padded to
     # mahc-offset: 000000569124
     # mahc-size: 000000002345
     ...shell code...
-    <mah-vm bytes><.mahc bytes>
+    <runtime payload><.mahc bytes>
 
 `runtime/src/bundle.rs` parses the same header.
 """
@@ -43,21 +44,69 @@ class BundleInfo(NamedTuple):
     vm_sha256: str
     vm_size: int
     mahc_size: int
+    runtime_kind: str = "rust"
 
 
 def _stub(vm_version: str, vm_target: str, vm_sha256: str, vm_offset: int, vm_size: int,
-          mahc_offset: int, mahc_size: int) -> bytes:
+          mahc_offset: int, mahc_size: int, runtime_kind: str = "rust") -> bytes:
     def num(n: int) -> str:
         return str(n).zfill(_NUMBER_WIDTH)
 
-    # The cache directory is keyed by the runtime's hash, so programs built
-    # with the same mah-vm share one extracted copy. The copy is written
+    # The cache directory is keyed by the runtime payload's hash, so programs
+    # with the same runtime share one extracted copy. The copy is written
     # under a temporary name and renamed into place, so a concurrent or
     # interrupted first run never leaves a half-written runtime behind.
     key = vm_sha256[:16]
+    runtime_name = "mah-llvm" if runtime_kind == "llvm" else "mah-vm"
+    runtime_dir = "llvm" if runtime_kind == "llvm" else "vm"
+    if runtime_kind == "llvm":
+        header = "# runtime-kind: llvm\n"
+        cache_setup = f'''cache=${{XDG_CACHE_HOME:-$HOME/.cache}}/mah/llvm
+if ! (umask 077 && mkdir -p "$cache") 2>/dev/null || [ ! -w "$cache" ]; then
+    cache=$(mktemp -d "${{TMPDIR:-/tmp}}/mah-llvm.XXXXXXXX") || exit 126
+fi
+dir=$cache/{key}
+'''
+        extraction = f'''    tmp=$(mktemp -d "$cache/.unpack.XXXXXXXX") || exit 126
+    if ! (tail -c +{num(vm_offset + 1)} "$0" | head -c {num(vm_size)} | tar -xzf - -C "$tmp") ||
+       [ ! -x "$tmp/bin/mah-llvm" ] || [ ! -x "$tmp/bin/mah-vm" ]; then
+        rm -rf "$tmp"
+        echo "error: could not unpack the Mah LLVM runtime into $dir" >&2
+        exit 126
+    fi
+    if ! mv -T "$tmp" "$dir" 2>/dev/null; then
+        rm -rf "$tmp"
+        [ -x "$dir/bin/mah-llvm" ] && [ -x "$dir/bin/mah-vm" ] || exit 126
+    fi
+'''
+        library_path = (
+            'export LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
+            'export MAH_VM_FALLBACK="$dir/bin/mah-vm"\n'
+        )
+        runtime_path = f"$dir/bin/{runtime_name}"
+        ready_check = '[ ! -x "$dir/bin/mah-llvm" ] || [ ! -x "$dir/bin/mah-vm" ]'
+    else:
+        header = ""
+        cache_setup = f'''dir=${{XDG_CACHE_HOME:-$HOME/.cache}}/mah/{runtime_dir}/{key}
+if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
+    dir=${{TMPDIR:-/tmp}}/mah-{runtime_dir}-$(id -u)-{key}
+    mkdir -p "$dir" || exit 126
+fi
+vm=$dir/{runtime_name}
+'''
+        extraction = f'''    tmp=$vm.$$
+    tail -c +{num(vm_offset + 1)} "$0" | head -c {num(vm_size)} > "$tmp" && chmod +x "$tmp" && mv -f "$tmp" "$vm" || {{
+        rm -f "$tmp"
+        echo "error: could not unpack the Mah runtime into $dir" >&2
+        exit 126
+    }}
+'''
+        library_path = ""
+        runtime_path = "$vm"
+        ready_check = '[ ! -x "$vm" ]'
     return f"""#!/bin/sh
 # mah-bundle v1
-# vm-version: {vm_version}
+{header}# vm-version: {vm_version}
 # vm-target: {vm_target}
 # vm-sha256: {vm_sha256}
 # vm-offset: {num(vm_offset)}
@@ -66,7 +115,7 @@ def _stub(vm_version: str, vm_target: str, vm_sha256: str, vm_offset: int, vm_si
 # mahc-size: {num(mahc_size)}
 
 # A self-contained Mah program (built by `mah build --self-contained`):
-# this script, then the mah-vm runtime, then the program's bytecode.
+# this script, then its runtime payload, then the program's bytecode.
 # `mah dis` on this file shows the bytecode.
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m)
@@ -76,35 +125,26 @@ if [ "$arch-$os" != "{vm_target}" ]; then
     echo "error: this program was built for {vm_target}, not $arch-$os" >&2
     exit 126
 fi
-dir=${{XDG_CACHE_HOME:-$HOME/.cache}}/mah/vm/{key}
-if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
-    dir=${{TMPDIR:-/tmp}}/mah-vm-$(id -u)-{key}
-    mkdir -p "$dir" || exit 126
+{cache_setup}if {ready_check}; then
+{extraction.rstrip()}
 fi
-vm=$dir/mah-vm
-if [ ! -x "$vm" ]; then
-    tmp=$vm.$$
-    tail -c +{num(vm_offset + 1)} "$0" | head -c {num(vm_size)} > "$tmp" && chmod +x "$tmp" && mv -f "$tmp" "$vm" || {{
-        rm -f "$tmp"
-        echo "error: could not unpack the Mah runtime into $dir" >&2
-        exit 126
-    }}
-fi
-exec "$vm" run "$0" "$@"
+{library_path}exec "{runtime_path}" run "$0" "$@"
 exit 127
 """.encode("ascii")
 
 
-def build(vm_bytes: bytes, vm_version: str, vm_target: str, mahc: bytes) -> bytes:
+def build(vm_bytes: bytes, vm_version: str, vm_target: str, mahc: bytes, runtime_kind: str = "rust") -> bytes:
     """The self-contained executable for `mahc` (plain `.mahc` bytes, no
-    shebang) running on the `mah-vm` binary `vm_bytes`."""
+    shebang) running on the runtime payload `vm_bytes`."""
     sha = hashlib.sha256(vm_bytes).hexdigest()
     # The stub's length doesn't depend on the offsets (fixed-width), so
     # measure it once with placeholder zeros.
-    stub_len = len(_stub(vm_version, vm_target, sha, 0, 0, 0, 0))
+    if runtime_kind not in ("rust", "llvm"):
+        raise ValueError(f"unknown runtime kind: {runtime_kind}")
+    stub_len = len(_stub(vm_version, vm_target, sha, 0, 0, 0, 0, runtime_kind))
     vm_offset = stub_len
     mahc_offset = vm_offset + len(vm_bytes)
-    stub = _stub(vm_version, vm_target, sha, vm_offset, len(vm_bytes), mahc_offset, len(mahc))
+    stub = _stub(vm_version, vm_target, sha, vm_offset, len(vm_bytes), mahc_offset, len(mahc), runtime_kind)
     assert len(stub) == stub_len
     return stub + vm_bytes + mahc
 
@@ -134,6 +174,7 @@ def split(data: bytes) -> tuple[BundleInfo | None, bytes]:
     if mahc_offset + mahc_size > len(data):
         raise MahcFormatError("invalid self-contained bundle: bytecode extends past the end of the file")
     info = BundleInfo(
-        fields.get("vm-version", "?"), fields.get("vm-target", "?"), fields.get("vm-sha256", ""), vm_size, mahc_size
+        fields.get("vm-version", "?"), fields.get("vm-target", "?"), fields.get("vm-sha256", ""), vm_size,
+        mahc_size, fields.get("runtime-kind", "rust")
     )
     return info, data[mahc_offset : mahc_offset + mahc_size]

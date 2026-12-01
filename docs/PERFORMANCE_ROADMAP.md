@@ -305,6 +305,31 @@ Profile-guided tiering, entering a loop already in progress, and
 persistent caches are follow-up decisions.
 [LLVM ORC documentation](https://llvm.org/docs/ORCv2.html)
 
+#### P9.1 bytecode coverage snapshot
+
+Coverage below counts distinct opcode kinds in the current decoder
+(68 assigned opcodes), not bytecode instruction frequency or whole-program
+coverage. Function-body LLVM IR currently lowers six kinds. A function is
+eligible only when its reachable region also passes the slot, control-flow,
+constant, handler, and size checks described below. Everything outside that
+slice falls back to the existing VM.
+
+| Coverage measure | P9.1 status |
+|---|---|
+| Opcode kinds recognized by the shared decoder | 68 |
+| Opcode kinds lowered into native function IR | 6: `loadk`, `move`, `not`, `jmp`, `jmpf`, `ret` |
+| Native function opcode-kind coverage | 6 / 68 (8.8%) |
+| Additional opcode kinds dispatched by the standalone top-level driver | 5: `halt`, `closure`, `call`, `retval`, `native` |
+| Opcode kinds with no P9.1 native/driver implementation | 57 |
+
+The driver also dispatches the six function IR opcodes at top level. The
+11-kind union above is an implementation inventory only; the five driver
+opcodes are not general native lowering. In particular, `native` currently
+means the small output path, and `call` enters an eligible compiled function.
+The table does not claim that 11/68 opcode kinds execute natively in arbitrary
+programs. A runtime-frequency coverage percentage needs representative opcode
+profiles and will be measured with P9.4 benchmarks.
+
 | Step | Work | Exit check |
 |---|---|---|
 | P9.1 Toolchain and bytecode entry point | Build the standalone runtime against LLVM 23.1. Use original bytecode PCs to build a CFG from a decoded function entry. JIT a forward-only scalar subset and buffer its observable output for safe whole-program fallback. | Both runtimes load the same existing debug and release files. LLVM verifies a tiny function emitted from current bytecode, and the standalone runtime executes it with the external fallback unavailable. Unsupported programs run through the external fallback during the transition. |

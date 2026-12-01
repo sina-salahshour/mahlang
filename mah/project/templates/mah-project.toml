@@ -9,8 +9,9 @@ entry = "src/main.mh"    # the file `mah run` executes (relative to this file)
 # writes just one.
 #   profile = "debug"    keeps source locations, so runtime errors say where
 #   profile = "release"  strips them: a smaller file, errors give no location
-#   self-contained = true  (optional) bundles the Rust runtime into the output,
-#                          so it runs without mah installed (same OS and CPU)
+#   bundle = "none"       plain bytecode (default)
+#   bundle = "rust"       executable with mah-vm
+#   bundle = "llvm"       executable with mah-llvm and its fallback (Linux x86-64)
 [[target]]
 name = "debug"
 profile = "debug"
@@ -21,15 +22,15 @@ name = "release"
 profile = "release"
 out = "build/{{name}}.mahc"
 
-# A standalone executable of the release build (needs the Rust runtime, mah-vm):
+# A standalone executable of the release build:
 # [[target]]
 # name = "dist"
 # profile = "release"
 # out = "build/{{name}}"
-# self-contained = true
+# bundle = "rust"
 
-# How `mah run` runs the project: vm = "python" (the reference VM) or
-# vm = "rust" (the faster native runtime, mah-vm). `mah run --vm ...` overrides it.
+# How `mah run` runs the project: "python", "rust" (mah-vm), or "llvm"
+# (mah-llvm). `mah run --vm ...` overrides this choice.
 [run]
 vm = "python"
 
