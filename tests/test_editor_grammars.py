@@ -24,14 +24,15 @@ def _read(*parts: str) -> str:
 
 def _control_keyword_patterns() -> list:
     grammar = json.loads(_read("editors", "vscode", "syntaxes", "mah.tmLanguage.json"))
-    return [p["match"] for p in grammar["repository"]["control-keywords"]["patterns"]]
+    return grammar["repository"]["control-keywords"]["patterns"]
 
 
 def _keywords_in(line: str) -> list:
     """The words of `line` the control-keyword patterns color."""
     found = []
     for pattern in _control_keyword_patterns():
-        found.extend(m.group(0) for m in re.finditer(pattern, line))
+        groups = [int(i) for i in pattern.get("captures", {})] or [0]
+        found.extend(m.group(i) for m in re.finditer(pattern["match"], line) for i in groups)
     return found
 
 
@@ -46,13 +47,17 @@ class VsCodeGrammarTests(unittest.TestCase):
         self.assertIn("retry", _keywords_in("    if q.len() == 0 { retry }"))
         self.assertIn("retry", _keywords_in("    retry"))
         self.assertIn("retry", _keywords_in("    retry; 1"))
+        self.assertIn("retry", _keywords_in("    retry # wait"))
         self.assertNotIn("retry", _keywords_in("let retry = 3"))
         self.assertNotIn("retry", _keywords_in("print(retry + 1)"))
+        self.assertNotIn("retry", _keywords_in("let value = retry"))
+        self.assertNotIn("retry", _keywords_in("p.retry"))
+        self.assertNotIn("retry", _keywords_in("return retry"))
 
     def test_lock_is_no_keyword(self):
         self.assertEqual(_keywords_in("lock n { n = n + 1 }"), [])
         for pattern in _control_keyword_patterns():
-            self.assertNotIn("lock", pattern)
+            self.assertNotIn("lock", pattern["match"])
 
 
 class TreeSitterGrammarTests(unittest.TestCase):

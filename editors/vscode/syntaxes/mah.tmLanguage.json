@@ -89,8 +89,8 @@
           "match": "\\batomic(?=\\s*\\{)"
         },
         {
-          "name": "keyword.control.mah",
-          "match": "\\bretry\\b(?=\\s*(;|\\}|$))"
+          "match": "(?:^|(?<=[{;]))[ \\t]*(retry)\\b(?=[ \\t]*(?:;|\\}|#|$))",
+          "captures": { "1": { "name": "keyword.control.mah" } }
         }
       ]
     },
