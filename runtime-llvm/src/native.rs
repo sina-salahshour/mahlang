@@ -308,7 +308,7 @@ fn resume(
                 if backend.overridden_string_methods & op.mask() != 0 {
                     return None;
                 }
-                let recv = heap.string(frame[recv].small()?)?;
+                let recv = heap.string_object(frame[recv].small()?)?;
                 let arg = match arg {
                     Some(index) => Some(heap.string(frame[index].small()?)?),
                     None => None,

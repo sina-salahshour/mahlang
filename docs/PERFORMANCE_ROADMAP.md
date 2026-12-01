@@ -499,6 +499,14 @@ target is a managed struct representation with construction and
 field reads. Mutable fields and aliasing also need the heap write and
 root protocols before that example can execute entirely in LLVM.
 
+#### P10.6 cache Unicode string lengths (complete)
+
+Managed strings compute their code-point length on first use and reuse it
+through both the native helper and local continuation. On 100,000 length
+calls over the same 32,000-code-point string, median JIT wall time dropped
+from 331.55 ms to 13.34 ms across nine alternating release runs. Both
+binaries executed the same bytecode and produced the same checksum.
+
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
 the first backend, keep heap references in registered frame slots

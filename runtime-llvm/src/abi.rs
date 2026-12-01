@@ -1,5 +1,6 @@
 //! Runtime-owned handles and the ABI shared by JIT and AOT code.
 
+use std::cell::OnceCell;
 use std::ffi::c_void;
 
 use mah_vm::decode::Program;
@@ -34,15 +35,16 @@ impl StringMethod {
         1 << (self as u8)
     }
 
-    pub(crate) fn evaluate(self, recv: &str, arg: Option<&str>) -> Option<ScalarValue> {
+    pub(crate) fn evaluate(self, recv: &ManagedString, arg: Option<&str>) -> Option<ScalarValue> {
         if let Self::Len = self {
-            let payload = i64::try_from(recv.chars().count()).ok()?;
+            let payload = i64::try_from(recv.char_count()).ok()?;
             return Some(ScalarValue::Small(Scalar {
                 payload,
                 tag: Scalar::NUMBER_TAG,
             }));
         }
         let arg = arg?;
+        let recv = recv.text.as_ref();
         let matched = match self {
             Self::StartsWith => recv.starts_with(arg),
             Self::EndsWith => recv.ends_with(arg),
@@ -75,9 +77,27 @@ pub(crate) type Helper =
 pub(crate) type EntryPoint =
     unsafe extern "C" fn(*mut Scalar, *mut c_void, Helper, Option<Helper>) -> usize;
 
+pub(crate) struct ManagedString {
+    text: Box<str>,
+    char_count: OnceCell<usize>,
+}
+
+impl ManagedString {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.into(),
+            char_count: OnceCell::new(),
+        }
+    }
+
+    fn char_count(&self) -> usize {
+        *self.char_count.get_or_init(|| self.text.chars().count())
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Heap {
-    strings: Vec<Option<Box<str>>>,
+    strings: Vec<Option<ManagedString>>,
 }
 
 impl Heap {
@@ -87,12 +107,12 @@ impl Heap {
         let index = match self
             .strings
             .iter()
-            .position(|entry| entry.as_deref() == Some(value))
+            .position(|entry| entry.as_ref().is_some_and(|entry| &*entry.text == value))
         {
             Some(index) => index,
             None => {
                 let index = self.strings.len();
-                self.strings.push(Some(value.into()));
+                self.strings.push(Some(ManagedString::new(value)));
                 index
             }
         };
@@ -103,17 +123,22 @@ impl Heap {
     }
 
     pub(crate) fn string(&self, handle: Scalar) -> Option<&str> {
+        self.string_object(handle)
+            .map(|object| object.text.as_ref())
+    }
+
+    pub(crate) fn string_object(&self, handle: Scalar) -> Option<&ManagedString> {
         if handle.tag != Scalar::HANDLE_TAG {
             return None;
         }
         self.strings
             .get(usize::try_from(handle.payload).ok()?)
-            .and_then(Option::as_deref)
+            .and_then(Option::as_ref)
     }
     #[cfg(all(test, feature = "jit"))]
     pub(crate) fn relocate_string(&mut self, old: Scalar) -> Scalar {
         let value = self.strings[old.payload as usize].take().unwrap();
-        let moved: Box<str> = value.as_ref().into();
+        let moved = ManagedString::new(&value.text);
         let handle = Scalar {
             payload: self.strings.len() as i64,
             tag: old.tag,
@@ -170,7 +195,7 @@ pub(crate) unsafe extern "C" fn helper(
             if ctx.overridden_string_methods & method.mask() != 0 {
                 return None;
             }
-            let recv = ctx.heap.string(*slots.get(argument)?)?;
+            let recv = ctx.heap.string_object(*slots.get(argument)?)?;
             let arg = if matches!(method, StringMethod::Len) {
                 None
             } else {
