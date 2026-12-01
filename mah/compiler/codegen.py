@@ -265,6 +265,11 @@ from ..preprocessor import demangle_message
 from ..runtime_values import NONE_VALUE
 
 
+# A step inside these bounds cannot overflow Mah's Number context.
+# Larger ranges keep the prelude's error location and iteration behavior.
+_INLINE_RANGE_LIMIT = Decimal("1e18")
+
+
 def _contains_direct_defer(node) -> bool:
     """M25 (docs/MAHC_FORMAT.md #5.5): whether `node` (a function body's
     `Block`, or the top-level program's `list[Stmt]`) contains a
@@ -1024,35 +1029,93 @@ class Codegen:
 
         Both calls are trait-restricted `callmethod`s, so a non-Iterable
         gets "'X' does not implement trait 'Iterable'". `continue` jumps to
-        `top`; `break` to `end`."""
+        `top`; `break` to `end`. Direct bounded ranges can step with ordinary
+        arithmetic once the prelude has validated their endpoints."""
+        inclusive = self._direct_range_inclusive(stmt.iterable)
         self.buf.emit(("ld", NONE_VALUE, None, dest))
         source = self.gen_expr(stmt.iterable)
         it = self._temp()
         self.buf.emit(("callmethod", source, ("iter", (), "Iterable", stmt.position), None))
         self.buf.emit(("retval", None, None, it))
-        counter = one = None
-        if stmt.index_address is not None:
-            counter = self._temp()
-            self.buf.emit(("ld", Decimal(0), None, counter))
-            one = self._temp()
-            self.buf.emit(("ld", Decimal(1), None, one))
+
+        counter = self._const(Decimal(0)) if stmt.index_address is not None else None
+        one = self._const(Decimal(1)) if inclusive is not None or counter is not None else None
+        value = (0, stmt.value_address)
+        if inclusive is not None:
+            current, end, fast = self._range_loop_state(it)
+            skip_fallback = self.buf.emit((None, None, None, None))
+            fallback = self.buf.code_pointer
+            slow_exit = self._emit_iterator_step(it, value, stmt.position)
+            slow_to_body = self.buf.emit((None, None, None, None))
+
         top = self.buf.code_pointer
         loop_ctx = self._push_loop(top, dest)
-        item = self._temp()
-        self.buf.emit(("callmethod", it, ("next", (), "Iterator", stmt.position), None))
-        self.buf.emit(("retval", None, None, item))
-        is_some = self._temp()
-        self.buf.emit(("matchtag", item, ("enum", "Option", "some"), is_some))
-        jmpf_placeholder = self.buf.emit((None, None, None, None))
-        self.buf.emit(("getfield", item, "value", (0, stmt.value_address)))
+        if inclusive is None:
+            exit_jump, cond = self._emit_iterator_step(it, value, stmt.position)
+            exits = [(exit_jump, cond)]
+        else:
+            self.buf.emit(("jmp", None, None, top), address=skip_fallback)
+            self.buf.emit(("jmpf", fast, None, fallback))
+            more = self._temp()
+            self.buf.emit(("le" if inclusive else "lt", current, end, more))
+            fast_exit = self.buf.emit((None, None, None, None))
+            self.buf.emit(("=", current, None, value))
+            # The prelude increments before yielding, including on the last step.
+            self.buf.emit(("+", current, one, current))
+            self.buf.emit(("jmp", None, None, self.buf.code_pointer), address=slow_to_body)
+            exits = [slow_exit, (fast_exit, more)]
+
         if counter is not None:
             self.buf.emit(("=", counter, None, (0, stmt.index_address)))
             self.buf.emit(("+", counter, one, counter))
         self.gen_block(stmt.body)
         self.buf.emit(("jmp", None, None, top))
         end_target = self.buf.code_pointer
-        self.buf.emit(("jmpf", is_some, None, end_target), address=jmpf_placeholder)
+        for jump, cond in exits:
+            self.buf.emit(("jmpf", cond, None, end_target), address=jump)
         self._pop_loop(loop_ctx, end_target)
+
+    def _emit_iterator_step(self, it, value, position: int) -> tuple:
+        item = self._temp()
+        self.buf.emit(("callmethod", it, ("next", (), "Iterator", position), None))
+        self.buf.emit(("retval", None, None, item))
+        is_some = self._temp()
+        self.buf.emit(("matchtag", item, ("enum", "Option", "some"), is_some))
+        exit_jump = self.buf.emit((None, None, None, None))
+        self.buf.emit(("getfield", item, "value", value))
+        return exit_jump, is_some
+
+    def _direct_range_inclusive(self, expr) -> bool | None:
+        # Range syntax produces this prelude struct with synthetic field
+        # positions. The resolver reserves its type and trait implementation.
+        if (
+            self._pp is not None
+            and self._pp.prelude_start is not None
+            and not self._hooks
+            and isinstance(expr, StructLit)
+            and expr.type_name == "Range"
+            and not expr.field_name_positions
+            and len(expr.fields) == 3
+            and expr.fields[2][0] == "inclusive"
+            and isinstance(expr.fields[2][1], BoolLit)
+        ):
+            return expr.fields[2][1].value
+        return None
+
+    def _range_loop_state(self, iterator) -> tuple:
+        current, end = self._temp(), self._temp()
+        self.buf.emit(("getfield", iterator, "current", current))
+        self.buf.emit(("getfield", iterator, "end", end))
+        # Numeric range checks reject other value types without raising.
+        # Every yielded value lies between current and end.
+        bound = self._const(_INLINE_RANGE_LIMIT.copy_negate())
+        fast = self._temp()
+        self.buf.emit(("matchrange", current, (bound, None, False), fast))
+        skip_upper = self.buf.emit((None, None, None, None))
+        self.buf.emit(("ld", _INLINE_RANGE_LIMIT, None, bound))
+        self.buf.emit(("matchrange", end, (None, bound, True), fast))
+        self.buf.emit(("jmpf", fast, None, self.buf.code_pointer), address=skip_upper)
+        return current, end, fast
 
     def _push_loop(self, continue_target: int, dest) -> dict:
         # M9: snapshot the defer depth as of loop entry (before the body's

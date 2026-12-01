@@ -70,6 +70,48 @@ class ForLoopTests(unittest.TestCase):
         src = "for let v, let i in 5..=7 { print(i, v) }"
         self.assertEqual(run_source(src), "0 5\n1 6\n2 7\n")
 
+    def test_direct_decimal_range_keeps_separate_cursor_and_bound(self):
+        src = """
+        let last = 2.5
+        let out = []
+        let calls = []
+        fn start() { calls.push("start"); -0.5 }
+        fn stop() { calls.push("stop"); last }
+        let result = for let value, let index in start()..=stop() {
+            defer out.push("d" + index)
+            if index == 1 { continue }
+            out.push(value)
+            value = 99
+            last = 0
+            if index == 3 { break value }
+        }
+        print(out.join(","), result, calls.join(","))
+        """
+        self.assertEqual(run_source(src), "-0.5,d0,d1,1.5,d2,2.5,d3 99 start,stop\n")
+
+    def test_direct_range_falls_back_for_large_numbers(self):
+        src = """
+        for let v, let i in 1000000000000000001..=1000000000000000002 {
+            print(i, v)
+        }
+        """
+        self.assertEqual(run_source(src), "0 1000000000000000001\n1 1000000000000000002\n")
+
+    def test_direct_range_preserves_prelude_validation_and_dispatch(self):
+        with self.assertRaisesRegex(Exception, "only_ranges_of_numbers_can_be_iterated"):
+            run_source('for let v in "a".."c" { print(v) }')
+        src = """
+        trait AcceptStringRange { fn only_ranges_of_numbers_can_be_iterated(self) }
+        impl AcceptStringRange for String {
+            fn only_ranges_of_numbers_can_be_iterated(self) { none }
+        }
+        for let v, let i in "a".."c" {
+            print(v)
+            if i == 1 { break }
+        }
+        """
+        self.assertEqual(run_source(src), "a\na1\n")
+
     def test_string(self):
         self.assertEqual(run_source('for let c in "héy" { print(c) }'), "h\né\ny\n")
 

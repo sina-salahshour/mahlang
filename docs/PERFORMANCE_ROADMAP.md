@@ -63,6 +63,25 @@ Rust caches the character count of long strings and grows an index of UTF-8 byte
 
 Use the `ascii-4k`, `ascii`, `ascii-64k`, `unicode-4k`, `unicode`, and `unicode-64k` benchmark cases to measure scaling.
 
+### P3 range results
+
+These are local medians from five measured runs after warm-up, alternating
+bytecode compiled at `0551b44` with bytecode from the new compiler on the
+same VMs. The sum in each range and `while` workload uses 100,000 values.
+
+| Workload | Rust before | Rust after | Python before | Python after |
+|---|---:|---:|---:|---:|
+| Bounded range | 95 ms | 33 ms | 2,100 ms | 447 ms |
+| Bounded range with a computed endpoint | 92 ms | 30 ms | 2,092 ms | 446 ms |
+| Equivalent `while` | 33 ms | 32 ms | 474 ms | 470 ms |
+
+Direct bounded ranges still call the prelude's `Iterable.iter` once. The
+compiler guards the numeric bounds before using a private cursor, one
+comparison and an increment in the loop. The fallback retains the
+existing iterator protocol. The range fixtures each gained 102 bytes
+and six frame slots. The `while` and custom iterator fixtures produced
+identical bytecode, and the bytecode format version stayed the same.
+
 ## Priority and effort
 
 Rank reflects expected payoff on the listed workloads, strength of the evidence, and implementation cost. Effort is one contributor's working time, including focused tests and benchmark verification. Estimates for later milestones depend on P0 results and the scope selected.
@@ -105,9 +124,11 @@ Implemented and measured in [P2 results](#p2-results). Direct iterator calls, `f
 
 ### P3 Built-in iterator specialization
 
-Start with the exact built-in range path and preserve the generic protocol as the fallback. Hoist validation and dispatch out of the hot loop where safe, and test whether a fused iterator step can avoid the intermediate `Option` on compiler-generated loops. Add Vector and Bytes only after the range result is measured. Preserve live traversal of those collections and snapshot behavior for Map. Check decimal range endpoints, optional indexes, `break`, `continue`, and defer/error behavior.
-
-Done when the range loop meaningfully closes the gap to the equivalent `while` loop and custom iterator behavior still agrees on both VMs.
+The [bounded range step](#p3-range-results) is implemented. It applies to
+direct `a..b` and `a..=b` loops, including computed endpoints. Open ranges,
+range values stored in variables, decorators, and bounds outside the
+numeric guard use the iterator protocol. Vector and Bytes specialization
+needs separate profiling and must preserve live traversal.
 
 ### P4 Rust calls and dispatch
 

@@ -39,6 +39,9 @@ total""", SUM),
     "range": ("", f"""let total = 0
 for let i in 0..{N} {{ total = total + i }}
 total""", SUM),
+    "range-dynamic": (f"fn upper() {{ {N} }}", """let total = 0
+for let i in 0..upper() { total = total + i }
+total""", SUM),
     "modulo": ("", f"""let i = 0
 let total = 0
 while i < {N} {{ total = total + (i % 7); i = i + 1 }}
