@@ -22,21 +22,25 @@ import re
 from .manifest import MANIFEST_NAME, MahProjectError
 
 _TEMPLATES_DIR = os.path.join(os.path.dirname(__file__), "templates")
+_LIBRARY_DIR = os.path.join(os.path.dirname(__file__), "templates_library")
 
 # Template files whose destination name differs from their source name.
 _RENAMES = {"gitignore": ".gitignore"}
 
 
-def _template_files() -> list:
-    """`(template path, destination path)` pairs, both relative (with `/`
-    separators), for every file under `_TEMPLATES_DIR`: the manifest first,
-    then everything else sorted by path, so output order is stable."""
+def _template_files(library: bool) -> list:
+    """Source paths and relative destinations for the selected project kind."""
     pairs = []
     for dirpath, dirnames, filenames in os.walk(_TEMPLATES_DIR):
         dirnames[:] = [d for d in dirnames if d != "__pycache__"]
         for filename in filenames:
             rel = os.path.relpath(os.path.join(dirpath, filename), _TEMPLATES_DIR).replace(os.sep, "/")
-            pairs.append((rel, _RENAMES.get(rel, rel)))
+            if library and rel in ("src/main.mh", "src/main.test.mh"):
+                continue
+            pairs.append((os.path.join(_TEMPLATES_DIR, rel), _RENAMES.get(rel, rel)))
+    if library:
+        for rel in ("src/lib.mh", "src/lib.test.mh"):
+            pairs.append((os.path.join(_LIBRARY_DIR, rel), rel))
     pairs.sort(key=lambda pair: (pair[1] != MANIFEST_NAME, pair[1]))
     return pairs
 
@@ -50,7 +54,7 @@ def sanitize_package_name(dirname: str) -> str:
     return name or "mah-project"
 
 
-def init_project(directory: str) -> tuple[str, list[str], list[str]]:
+def init_project(directory: str, *, library: bool = False) -> tuple[str, list[str], list[str]]:
     """Scaffold a new project in `directory` (created, with its parents, if
     it doesn't already exist). Returns `(package_name, created_relpaths,
     skipped_relpaths)`; an existing `mah-project.toml` fails the whole call
@@ -68,15 +72,19 @@ def init_project(directory: str) -> tuple[str, list[str], list[str]]:
 
     created: list[str] = []
     skipped: list[str] = []
-    for template_rel, dest_rel in _template_files():
+    for template_path, dest_rel in _template_files(library):
         dest_path = os.path.join(abs_dir, dest_rel)
         if os.path.exists(dest_path):
             skipped.append(dest_rel)
             continue
 
-        with open(os.path.join(_TEMPLATES_DIR, template_rel), encoding="utf-8") as f:
+        with open(template_path, encoding="utf-8") as f:
             content = f.read()
         content = content.replace("{{name}}", package_name)
+        if library and dest_rel == MANIFEST_NAME:
+            content = content.replace(
+                'entry = "src/main.mh"', 'lib = "src/lib.mh"\nentry = "src/lib.mh"', 1
+            )
 
         os.makedirs(os.path.dirname(dest_path), exist_ok=True)
         with open(dest_path, "w", encoding="utf-8", newline="\n") as f:

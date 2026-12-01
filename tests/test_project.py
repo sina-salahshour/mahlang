@@ -96,6 +96,22 @@ class InitTests(unittest.TestCase):
                     with open(os.path.join(dirpath, name), encoding="utf-8") as f:
                         self.assertNotIn("{{", f.read(), msg=name)
 
+    def test_init_library_creates_an_export_and_a_passing_test(self):
+        with tempfile.TemporaryDirectory() as td, _chdir(td):
+            rc, out, err = _run_main(["init", "--lib", "my-lib"])
+            self.assertEqual(rc, 0, err)
+            self.assertIn("Next: cd my-lib && mah test", out)
+            with _chdir("my-lib"):
+                manifest = load_project(os.path.abspath("mah-project.toml"))
+                self.assertEqual(manifest.entry, manifest.lib)
+                self.assertTrue(manifest.lib.endswith("src/lib.mh"))
+                self.assertFalse(os.path.exists("src/main.mh"))
+                rc, out, err = _run_main(["test"])
+                self.assertEqual(rc, 0, err)
+                self.assertIn("1 passed", out)
+                rc, _out, err = _run_main(["build", "--target", "release"])
+                self.assertEqual(rc, 0, err)
+
     def test_init_no_args_sanitizes_cwd_name(self):
         with tempfile.TemporaryDirectory() as parent:
             target = os.path.join(parent, "My App")

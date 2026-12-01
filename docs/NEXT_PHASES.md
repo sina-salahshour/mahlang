@@ -1,6 +1,6 @@
 # Mah: phases after M9
 
-Status: **design notes for future work, not scheduled, not implemented.**
+Status: **historical design notes with shipped milestones and deferred work.**
 Companion to [`V2_DESIGN.md`](V2_DESIGN.md) (milestones M0–M9: AST pipeline,
 heap frames/closures, structs, enums, pattern matching, expression-blocks,
 forgiving errors, LSP rename). Nothing here blocks M0–M9 starting, but each
@@ -265,7 +265,7 @@ on parameters reaching hooks with enough information, and async hooks.
 Landed as M43 -- see docs/V2_DESIGN.md's M43 entry and docs/PACKAGES.md.
 Deferred: `mah add`/`mah remove`, hosts other than GitHub and `git = "url"`
 sources, semver ranges and version solving, a download cache shared between
-projects, package registries, `mah init --lib`, several versions of one name
+projects, package registries, several versions of one name
 in a project, packages that bind natives, locking concurrent `mah install`
 runs against each other, and verifying commit signatures.
 
@@ -276,6 +276,9 @@ repository to use as the installed library's root. `mah install` fetches
 them, and a **lock file** records the exact commit (and a content hash) of
 each, so installs are reproducible; imports then resolve a package name to
 its installed root.
+
+`mah init --lib` now scaffolds the package's public library entry and a
+test. See [the package guide](PACKAGES.md#the-library-entry).
 
 ## Optional multithreading for `detach`ed expressions
 

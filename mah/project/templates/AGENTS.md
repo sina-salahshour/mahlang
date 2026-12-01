@@ -13,8 +13,8 @@ what doesn't (no tuples, no string interpolation, ...).
 |---|---|
 | `mah-project.toml` | project manifest: name, version, entry point, build targets |
 | `src/` | Mah source files |
-| `src/main.mh` | entry point (the `entry` in the manifest); top-level code runs top to bottom |
-| `src/*.test.mh` | tests, run by `mah test` (`src/main.test.mh` tests `src/main.mh`) |
+| `src/main.mh` or `src/lib.mh` | entry point from the manifest, with exports in a library project |
+| `src/*.test.mh` | tests, run by `mah test` |
 | `docs/mah-language.md` | the complete Mah language reference |
 | `build/` | compiled output from `mah build` (git-ignored) |
 | `mah-lock.toml` | the exact package versions `mah install` pinned (commit it) |

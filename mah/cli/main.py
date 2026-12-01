@@ -205,6 +205,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "init", help="create a new Mah project (in DIR, or the current directory)"
     )
     init_parser.add_argument("directory", nargs="?", default=".", help="where to create the project")
+    init_parser.add_argument("--lib", action="store_true", help="create a library project with src/lib.mh")
 
     runc_parser = subparsers.add_parser(
         "runc", help="run a compiled .mahc bytecode file (program arguments go after '--': mah runc FILE -- ARGS...)"
@@ -331,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "init":
         try:
-            name, created, skipped = init_project(args.directory)
+            name, created, skipped = init_project(args.directory, library=args.lib)
         except MahProjectError as e:
             print(f"error: {e}", file=sys.stderr)
             return 1
@@ -341,7 +342,8 @@ def main(argv: list[str] | None = None) -> int:
         if skipped:
             print(f"skipped (already exist): {', '.join(skipped)}")
         cd_prefix = "" if args.directory == "." else f"cd {shlex.quote(args.directory)} && "
-        print(f"Next: {cd_prefix}mah run")
+        command = "mah test" if args.lib else "mah run"
+        print(f"Next: {cd_prefix}{command}")
         return 0
 
     if args.command == "runc" and args.vm == "llvm":

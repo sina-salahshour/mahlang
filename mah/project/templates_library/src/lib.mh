@@ -1,0 +1,4 @@
+# Public API for {{name}}.
+export fn greet(name: String) -> String {
+    "Hello, " + name + "!"
+}

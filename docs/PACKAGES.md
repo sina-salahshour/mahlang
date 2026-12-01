@@ -57,6 +57,10 @@ segment.
 
 ### The library entry
 
+Run `mah init --lib my-library` to scaffold an exported function in
+`src/lib.mh`, a test in `src/lib.test.mh`, and a manifest that points to
+that file. Run `mah test` from the generated project.
+
 `[package] lib` (new, optional, default `"src/lib.mh"`) names the file
 `pkg:NAME` imports when the project is used as a package. A package root
 without any `mah-project.toml` (a plain directory, typically chosen with
@@ -307,7 +311,7 @@ commit into `.mah/tmp/`.
 `mah add`/`mah remove` (edit `[dependencies]` by hand); hosts other than
 GitHub and `git = "url"` sources (an unknown key is an error, so they can be
 added later); semver ranges and version solving; a download cache shared
-between projects; package registries; `mah init --lib`; several versions of
+between projects; package registries; several versions of
 one name in a project; packages binding natives (`extern fn` stays
 `std:`-only); concurrent `mah install` runs in one project; verifying commit
 signatures.
