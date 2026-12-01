@@ -17,8 +17,10 @@ python3 runtime-llvm/tests/smoke.py
 
 The executable shares the decoder and decimal code with the existing
 runtime crate. LLVM verifies and compiles eligible functions through
-ORC LLJIT. The initial native instruction set covers scalar constants,
-moves, logical negation, forward jumps, and returns. Its frame slots
+ORC LLJIT. The native instruction set covers scalar constants, moves,
+logical negation, jumps, returns, checked integer arithmetic, and numeric
+comparisons. A guard exit can resume the same function in a decimal
+continuation. Its frame slots
 hold signed 64-bit integers, Bools, and `none`. The top-level driver
 supports a small set of instructions for invoking these functions and
 writing their results.
@@ -31,8 +33,8 @@ defaults to `mah-vm` on `PATH`. The `test` subcommand also delegates
 to the existing VM. Use `--stats` before the file name to see native
 call counts or fallback.
 
-The scalar ABI carries no heap references. The next steps cover checked
-arithmetic, resumable exits, and runtime-owned handles and safepoints.
+The scalar ABI carries no heap references. The next milestone adds
+runtime-owned handles and safepoints.
 [Performance roadmap](../docs/PERFORMANCE_ROADMAP.md#p9-llvm-backend)
 
 For distribution, `make llvm` also builds a launcher without LLVM linkage.

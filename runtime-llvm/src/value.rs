@@ -13,7 +13,7 @@ pub(crate) struct Scalar {
 impl Scalar {
     pub(crate) const NONE: Self = Self { payload: 0, tag: 0 };
     pub(crate) const BOOL_TAG: u64 = 1;
-    const NUMBER_TAG: u64 = 2;
+    pub(crate) const NUMBER_TAG: u64 = 2;
 
     pub(crate) fn boolean(value: bool) -> Self {
         Self {
@@ -31,6 +31,10 @@ impl Scalar {
             Const::Int(groups) => Decimal::from_zigzag_groups(groups),
             Const::Dec(index) => Decimal::parse(strings.get(*index)?)?,
         };
+        Self::from_number(&value)
+    }
+
+    fn from_number(value: &Decimal) -> Option<Self> {
         // to_i64 truncates and can align very large exponents. Check
         // integrality and use a cheap magnitude screen before conversion.
         if !value.is_integer() || value.to_f64().abs() > i64::MIN.unsigned_abs() as f64 {
@@ -51,5 +55,56 @@ impl Scalar {
             _ => return None,
         }
         Some(())
+    }
+}
+
+/// The continuation retains full decimal values after leaving native code.
+#[derive(Clone)]
+pub(crate) enum ScalarValue {
+    Small(Scalar),
+    Decimal(Decimal),
+}
+
+impl ScalarValue {
+    pub(crate) fn from_number(value: Decimal) -> Self {
+        Scalar::from_number(&value).map_or_else(|| Self::Decimal(value), Self::Small)
+    }
+
+    pub(crate) fn boolean(value: bool) -> Self {
+        Self::Small(Scalar::boolean(value))
+    }
+
+    pub(crate) fn small(&self) -> Option<Scalar> {
+        match self {
+            Self::Small(value) => Some(*value),
+            Self::Decimal(_) => None,
+        }
+    }
+
+    pub(crate) fn number(&self) -> Option<Decimal> {
+        match self {
+            Self::Small(value) if value.tag == Scalar::NUMBER_TAG => {
+                Some(Decimal::from_i64(value.payload))
+            }
+            Self::Decimal(value) => Some(value.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn truthy(&self) -> bool {
+        match self {
+            Self::Small(value) => value.payload != 0,
+            Self::Decimal(value) => !value.is_zero(),
+        }
+    }
+
+    pub(crate) fn write(&self, output: &mut String) -> Option<()> {
+        match self {
+            Self::Small(value) => value.write(output),
+            Self::Decimal(value) => {
+                output.push_str(&value.format());
+                Some(())
+            }
+        }
     }
 }

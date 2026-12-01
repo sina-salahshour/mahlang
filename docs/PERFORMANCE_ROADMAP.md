@@ -309,7 +309,7 @@ persistent caches are follow-up decisions.
 
 Coverage below counts distinct opcode kinds in the current decoder
 (68 assigned opcodes), not bytecode instruction frequency or whole-program
-coverage. Function-body LLVM IR currently lowers six kinds. A function is
+coverage. P9.1 lowered six kinds in function bodies. A function is
 eligible only when its reachable region also passes the slot, control-flow,
 constant, handler, and size checks described below. Everything outside that
 slice falls back to the existing VM.
@@ -322,7 +322,7 @@ slice falls back to the existing VM.
 | Additional opcode kinds dispatched by the standalone top-level driver | 5: `halt`, `closure`, `call`, `retval`, `native` |
 | Opcode kinds with no P9.1 native/driver implementation | 57 |
 
-The driver also dispatches the six function IR opcodes at top level. The
+The driver also dispatches five of the six function IR opcodes at top level. The
 11-kind union above is an implementation inventory only; the five driver
 opcodes are not general native lowering. In particular, `native` currently
 means the small output path, and `call` enters an eligible compiled function.
@@ -333,7 +333,7 @@ profiles and will be measured with P9.4 benchmarks.
 | Step | Work | Exit check |
 |---|---|---|
 | P9.1 Toolchain and bytecode entry point | Build the standalone runtime against LLVM 23.1. Use original bytecode PCs to build a CFG from a decoded function entry. JIT a forward-only scalar subset and buffer its observable output for safe whole-program fallback. | Both runtimes load the same existing debug and release files. LLVM verifies a tiny function emitted from current bytecode, and the standalone runtime executes it with the external fallback unavailable. Unsupported programs run through the external fallback during the transition. |
-| P9.2 Guarded scalar functions | Profile the interpreter and lower one hot loop plus the scalar instructions it needs. Add a local bytecode continuation for the selected subset. Keep Mah frames as the canonical state. Check that Numbers are exactly representable as signed integers, then check every native arithmetic operation. | The same bytecode yields the same output and errors on the interpreter and native path. A guard failure writes back earlier completed updates and resumes at the first unexecuted bytecode PC, where the scalar continuation handles decimal arithmetic or reports the error. |
+| P9.2 Guarded scalar functions (complete) | Lower scalar loops in the JIT and AOT bundles, with exact signed integer operations and a decimal continuation. | Debug and release fixtures match the reference VM. An overflow after completed iterations resumes at the original bytecode PC with external fallback unavailable. |
 | P9.3 Runtime ABI and GC readiness | Define the internal ABI for native entry, helper calls, safepoints and VM exits. Native code accesses managed values through runtime-owned slots or handles. Publish live roots and the bytecode PC before helpers that may allocate or re-enter the VM. | A test root visitor sees live references in a native frame, updates a handle, and verifies that resumed code reads the updated value. Exercise mixed interpreter/native calls and frame recovery. |
 | P9.4 Benchmarks and coverage decision | Compare both modes on the same artifacts across scalar, mixed-type, and application workloads. Record LLVM build size, native compile latency, startup, steady-state speed, and code memory. | Publish a coverage matrix and measured tradeoffs. Use the proposed 20% end-to-end gain on a representative workload as a decision target for expanding coverage. |
 
@@ -357,15 +357,32 @@ tiny three-call fixture, fresh-process median wall time over 15 alternating
 pairs was 1.8 ms for the existing VM and 11.2 ms for the LLVM executable,
 including dynamic loading and JIT compilation.
 
-In P9.1 the native ABI returns a slot index in a private scalar frame.
-The backend buffers stdout and hands unsupported programs to the
-existing VM before publishing it. In P9.2 the native exit will record
-the function and resume PC and materialize live values into the local
-continuation's frame. Start with explicit exits for return and guard
-failure. Keep the interpreter responsible for
-unwinding, handlers, and scheduling. Test fallback after a loop has
-already updated locals so that the interpreter neither repeats a
-completed update nor skips the operation that failed its guard.
+#### P9.2 results
+
+The JIT and AOT paths share one lowering for backward branches and seven
+additional opcode kinds: `add`, `sub`, `mul`, `lt`, `le`, `gt`,
+and `ge`. This brings native function coverage to **13 of 68 opcode
+kinds (19.1%)**. These operations require numeric operands and native
+arithmetic uses signed overflow checks.
+
+A guard returns the original bytecode PC before the current instruction
+writes its destination. The local continuation starts at that PC with the
+frame left by native code and uses Mah's decimal operations. Unsupported
+values or errors in the continuation delegate to the reference VM, which
+reports the original diagnostics. The standalone driver buffers its output
+until completion, so this fallback prints each line once.
+
+A release fixture ran a million iterations of `total = total + 3 * i` and
+produced the same checksum in all modes. On an i7-13620H, nine alternating
+samples after warmup measured median wall times of 338.04 ms for the Rust
+VM, 17.27 ms for the LLVM JIT, and 12.05 ms for the LLVM AOT executable
+with its extraction cache populated. These times include process startup.
+The fixture measures one scalar kernel. Broader performance and CPU
+profiling remain P9.4 work.
+
+**P9.3 runtime ABI and GC readiness** is next. The frame and exit protocol
+currently carries only scalar values. Mixed calls with managed references
+need runtime-owned roots, handle updates, and safepoints.
 
 #### Garbage collector compatibility
 

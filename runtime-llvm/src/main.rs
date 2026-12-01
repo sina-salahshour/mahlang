@@ -25,36 +25,36 @@ use mah_vm::decode::{Addr, Const, Program, RawInstr};
 use mah_vm::{bundle, decode};
 
 use native::Backend;
-use value::Scalar;
+use value::{Scalar, ScalarValue};
 
 const MAIN_SLOT_LIMIT: usize = 1024;
 const MAIN_INSTRUCTION_LIMIT: usize = 2048;
 const OUTPUT_LIMIT: usize = 1024 * 1024;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Value<'p> {
-    Scalar(Scalar),
+    Scalar(ScalarValue),
     Str(&'p str),
     Function(usize),
 }
 
 impl Value<'_> {
-    fn scalar(self) -> Option<Scalar> {
+    fn scalar(&self) -> Option<Scalar> {
         match self {
-            Self::Scalar(value) => Some(value),
+            Self::Scalar(value) => value.small(),
             _ => None,
         }
     }
 
-    fn truthy(self) -> bool {
+    fn truthy(&self) -> bool {
         match self {
-            Self::Scalar(value) => value.payload != 0,
+            Self::Scalar(value) => value.truthy(),
             Self::Str(value) => !value.is_empty(),
             Self::Function(_) => true,
         }
     }
 
-    fn write(self, output: &mut String) -> Option<()> {
+    fn write(&self, output: &mut String) -> Option<()> {
         match self {
             Self::Scalar(value) => value.write(output)?,
             Self::Str(value) => output.push_str(value),
@@ -70,7 +70,7 @@ fn slot(addr: Addr) -> Option<usize> {
         .flatten()
 }
 
-fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize)> {
+fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usize)> {
     // Defer loader/runtime diagnostics and capabilities outside this
     // slice to the reference VM before any output is published.
     if !program.handlers.is_empty()
@@ -90,33 +90,36 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize)> {
     if count > MAIN_SLOT_LIMIT {
         return None;
     }
-    let mut frame = vec![Value::Scalar(Scalar::NONE); count];
+    let mut frame = vec![Value::Scalar(ScalarValue::Small(Scalar::NONE)); count];
     let mut pc = usize::try_from(main.entry).ok()?;
-    let mut retval = Value::Scalar(Scalar::NONE);
+    let mut retval = Value::Scalar(ScalarValue::Small(Scalar::NONE));
     let mut output = String::new();
     let mut backend = None;
 
     for _ in 0..MAIN_INSTRUCTION_LIMIT {
         match program.code.get(pc)? {
             RawInstr::Halt => {
-                let (compiled, calls) = backend
-                    .as_ref()
-                    .map_or((0, 0), |b: &Backend| (b.compiled_count(), b.native_calls));
-                return Some((output, compiled, calls));
+                let (compiled, calls, exits) = backend.as_ref().map_or((0, 0, 0), |b: &Backend| {
+                    (b.compiled_count(), b.native_calls, b.guard_exits)
+                });
+                return Some((output, compiled, calls, exits));
             }
             RawInstr::Loadk { k, dest } => {
                 let constant = program.constants.get(*k)?;
                 *frame.get_mut(slot(*dest)?)? = match constant {
                     Const::Str(s) => Value::Str(program.strings.get(*s)?),
-                    _ => Value::Scalar(Scalar::from_const(constant, &program.strings)?),
+                    _ => Value::Scalar(ScalarValue::Small(Scalar::from_const(
+                        constant,
+                        &program.strings,
+                    )?)),
                 };
             }
             RawInstr::Move { src, dest } => {
-                *frame.get_mut(slot(*dest)?)? = *frame.get(slot(*src)?)?
+                *frame.get_mut(slot(*dest)?)? = frame.get(slot(*src)?)?.clone()
             }
             RawInstr::Not { a, dest } => {
                 let value = !frame.get(slot(*a)?)?.truthy();
-                *frame.get_mut(slot(*dest)?)? = Value::Scalar(Scalar::boolean(value));
+                *frame.get_mut(slot(*dest)?)? = Value::Scalar(ScalarValue::boolean(value));
             }
             RawInstr::Jmp { target } if *target > pc => {
                 pc = *target;
@@ -144,7 +147,7 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize)> {
                 }
                 retval = Value::Scalar(backend.as_mut()?.call(program, func, args)?);
             }
-            RawInstr::Retval { dest } => *frame.get_mut(slot(*dest)?)? = retval,
+            RawInstr::Retval { dest } => *frame.get_mut(slot(*dest)?)? = retval.clone(),
             RawInstr::Native { native, args, dest } => {
                 let [value] = args.as_slice() else {
                     return None;
@@ -154,7 +157,7 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize)> {
                     output.push('\n');
                 }
                 if let Some(dest) = dest {
-                    *frame.get_mut(slot(*dest)?)? = Value::Scalar(Scalar::NONE);
+                    *frame.get_mut(slot(*dest)?)? = Value::Scalar(ScalarValue::Small(Scalar::NONE));
                 }
                 if output.len() > OUTPUT_LIMIT {
                     return None;
@@ -187,7 +190,7 @@ fn run_file(path: &str, args: &[String], stats: bool) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some((output, compiled, calls)) = run(&program, bytecode) {
+    if let Some((output, compiled, calls, exits)) = run(&program, bytecode) {
         if let Err(error) = io::stdout().lock().write_all(output.as_bytes()) {
             eprintln!("mah-llvm: {error}");
             return ExitCode::FAILURE;
@@ -197,6 +200,9 @@ fn run_file(path: &str, args: &[String], stats: bool) -> ExitCode {
                 "LLVM {}: {compiled} function(s) compiled, {calls} native call(s)",
                 if cfg!(feature = "jit") { "JIT" } else { "AOT" }
             );
+            if exits != 0 {
+                eprintln!("LLVM: {exits} guard exit(s) resumed locally");
+            }
         }
         return ExitCode::SUCCESS;
     }

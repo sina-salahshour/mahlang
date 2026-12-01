@@ -18,6 +18,20 @@ from mah.compiler.driver import compile_to_bytes
 
 LLVM_VM = ROOT / "runtime-llvm/target/release/mah-llvm"
 RUST_VM = ROOT / "runtime/target/release/mah-vm"
+AOT_RUNNER = ROOT / "runtime-llvm/target/aot/release/mah-llvm"
+
+OVERFLOW_LOOP = """
+fn work(n, total, step) {
+    let i = 0
+    while i < n {
+        i = i + 1
+        total = total + step * i
+    }
+    return total
+}
+print(work(10, 0, 3))
+print(work(10, 9223372036854775767, 3))
+"""
 
 
 class BackendSmokeTests(unittest.TestCase):
@@ -54,6 +68,55 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                     no_fallback=True,
                 )
                 self.assertEqual(result.stdout, b"23 -17 -9223372036854775808\n")
+
+    def test_native_loop_resumes_at_overflow_after_completed_updates(self):
+        stats = (
+            b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n"
+            b"LLVM: 1 guard exit(s) resumed locally\n"
+        )
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                result = self.compare(
+                    compile_to_bytes(text=OVERFLOW_LOOP, target=target), stats=stats, no_fallback=True
+                )
+                self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
+
+    @unittest.skipUnless(AOT_RUNNER.is_file(), "build the AOT launcher with make llvm")
+    def test_bundled_loop_resumes_locally(self):
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            source = work / "loop.mh"
+            source.write_text(OVERFLOW_LOOP)
+            artifact = work / "loop"
+            env = {**os.environ, "XDG_CACHE_HOME": str(work / "cache")}
+            subprocess.run(
+                [sys.executable, "-m", "mah", "build", "--self-contained-llvm", "--target", "release",
+                 source, "-o", artifact],
+                cwd=ROOT, env=env, check=True, timeout=30,
+            )
+            result = subprocess.run([artifact], env=env, check=True, capture_output=True, timeout=30)
+            self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
+            cache, = (work / "cache/mah/llvm").iterdir()
+            result = subprocess.run(
+                [cache / "bin/mah-llvm", "run", "--stats", artifact],
+                env={**env, "MAH_VM_FALLBACK": str(work / "missing")},
+                check=True, capture_output=True, timeout=30,
+            )
+            self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
+            self.assertIn(b"1 guard exit(s) resumed locally\n", result.stderr)
+
+    def test_guard_type_error_preserves_the_reference_diagnostic(self):
+        source = """
+fn work(a, b) { a - b }
+print("before")
+print(work(true, 1))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: using interpreter fallback\n",
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"before\n")
 
     def test_bytecode_1_0_runs_natively(self):
         program = Program(
