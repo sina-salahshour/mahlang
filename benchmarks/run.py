@@ -52,6 +52,14 @@ i""", N),
     "keyword": ("fn bump(x, by = 1) { x + by }", f"""let i = 0
 while i < {N} {{ i = bump(i, by: 1) }}
 i""", N),
+    "multi-keyword": ("fn bump(x, by = 1) { x + by }", f"""let i = 0
+while i < {N} {{ i = bump(by: 1, x: i) }}
+i""", N),
+    "method": ("""struct Counter { step }
+impl Counter { fn bump(self, x) { x + self.step } }
+let counter = Counter { step: 1 }""", f"""let i = 0
+while i < {N} {{ i = counter.bump(i) }}
+i""", N),
     "vector": ("""let values = []
 for let i in 0..20000 { values.push(i) }""", """let total = 0
 for let i in values { total = total + i }

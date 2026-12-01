@@ -6,7 +6,7 @@
 //! `Value::None` already gives every observable property the Python
 //! singleton `NONE_VALUE` has (including `none == none`).
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -78,8 +78,31 @@ pub struct FunctionInfo {
     /// Parallel to param slots `0..param_count-1`: `(name, has_default)`.
     /// `None` for a 1.0 file (unnamed, all-required parameters).
     pub params: Option<Vec<(Rc<str>, bool)>>,
+    // Built on the first multi-keyword call and shared by all closures of this function.
+    pub keyword_slots: OnceCell<HashMap<Rc<str>, usize>>,
     /// M41c: rest-parameter flags -- bit 0 `...`, bit 1 `**` (PARAMS, 1.16).
     pub rest: u8,
+}
+
+impl FunctionInfo {
+    pub fn accepts_positional(&self, count: usize) -> bool {
+        // Exact arity supplies all ordinary slots, including any with defaults.
+        self.rest == 0 && count == self.param_count && count <= self.slot_count
+    }
+
+    pub fn keyword_slots(&self) -> &HashMap<Rc<str>, usize> {
+        self.keyword_slots.get_or_init(|| {
+            let ordinary_count = self.param_count - self.rest.count_ones() as usize;
+            self.params
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .take(ordinary_count)
+                .enumerate()
+                .map(|(i, (name, _))| (name.clone(), i))
+                .collect()
+        })
+    }
 }
 
 pub struct ClosureData {

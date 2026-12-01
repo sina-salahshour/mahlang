@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::fmt;
 use std::io::{self, Read, Stdin, Write};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -19,7 +20,7 @@ use super::natives;
 use super::thread::{self as threads, NotSendable, Payload, Snapshot, ThreadRuntime};
 use super::value::{
     self, display_name, is_number, map_key, truthy, type_name_of, values_equal, BuiltinTypeNames, ClosureData, Continuation,
-    EnumData, FrameRef, MapData, Producer, PromiseData, StructData, TaskRef, Value,
+    EnumData, FrameRef, FunctionInfo, MapData, Producer, PromiseData, StructData, TaskRef, Value,
 };
 
 /// M25 (docs/MAHC_FORMAT.md #6.3): `matchtype` -- any variant matches, for
@@ -178,29 +179,66 @@ fn build_initial_method_table(names: &BuiltinTypeNames) -> HashMap<(Rc<str>, Rc<
 // `_bind_method_call` exactly (including every message).
 // ---------------------------------------------------------------------------
 
-pub fn bind_params(
-    param_count: usize,
-    params: Option<&[(Rc<str>, bool)]>,
+enum CallLabel<'a> {
+    Function(Option<&'a str>),
+    Method { name: &'a str, include_self: bool },
+}
+
+impl fmt::Display for CallLabel<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Function(None) => f.write_str("function"),
+            Self::Method { name, include_self: true } => write!(f, "method '{name}'"),
+            Self::Function(Some(name)) | Self::Method { name, include_self: false } => write!(f, "'{name}'"),
+        }
+    }
+}
+
+struct CallParams<'a> {
+    count: usize,
+    names: Option<&'a [(Rc<str>, bool)]>,
+    rest: u8,
+    keyword_slots: Option<(&'a HashMap<Rc<str>, usize>, usize)>,
+}
+
+fn bind_function(
+    func: &FunctionInfo,
+    skip: usize,
     values: Vec<Value>,
     kwargs: Vec<(Rc<str>, Value)>,
-    label: &str,
-    rest: u8,
+    label: CallLabel<'_>,
 ) -> RResult<Vec<Value>> {
+    let params = CallParams {
+        count: func.param_count - skip,
+        names: func.params.as_deref().map(|p| &p[skip..]),
+        rest: func.rest,
+        keyword_slots: (kwargs.len() > 1 && func.params.is_some()).then(|| (func.keyword_slots(), skip)),
+    };
+    bind_params(params, values, kwargs, label)
+}
+
+fn bind_params(
+    params: CallParams<'_>,
+    values: Vec<Value>,
+    kwargs: Vec<(Rc<str>, Value)>,
+    label: CallLabel<'_>,
+) -> RResult<Vec<Value>> {
+    let CallParams { count: n, names: params, rest, keyword_slots } = params;
     let m = values.len();
-    let n = param_count;
     // M41c: the last parameter slot(s) may be rest parameters (`...` collects
     // extra positional arguments into a Vector, `**` the keyword arguments
     // that match no ordinary parameter into a Map).
     let n_ord = n - (rest & 1) as usize - ((rest >> 1) & 1) as usize;
-    let has_any_default = params.is_some_and(|ps| ps.iter().any(|(_, d)| *d));
-    if kwargs.is_empty() && !has_any_default && rest == 0 {
-        if m != n {
+    if kwargs.is_empty() && rest == 0 {
+        if m == n {
+            return Ok(values);
+        }
+        if !params.is_some_and(|ps| ps.iter().any(|(_, has_default)| *has_default)) {
             return Err(RuntimeError::with_kind(
                 format!("Argument Count is invalid. {label} accepts {n} arguments but {m} was given"),
                 ErrorKind::ArgumentError,
             ));
         }
-        return Ok(values);
     }
     if m > n_ord && rest & 1 == 0 {
         return Err(RuntimeError::with_kind(
@@ -214,15 +252,17 @@ pub fn bind_params(
     let mut bound_flags: Vec<bool> = vec![true; bound.len()];
     bound.resize(n_ord, Value::Absent);
     bound_flags.resize(n_ord, false);
-    let name_to_index: HashMap<&str, usize> = match params {
-        Some(ps) => ps.iter().take(n_ord).enumerate().map(|(i, (name, _))| (name.as_ref(), i)).collect(),
-        None => HashMap::new(),
-    };
-    let extra_map = MapData::new();
+    let ordinary_params = params.map_or(&[][..], |ps| &ps[..n_ord]);
+    let extra_map = (rest & 2 != 0).then(MapData::new);
     for (k, w) in kwargs {
-        match name_to_index.get(k.as_ref()) {
+        let index = match keyword_slots {
+            Some((indices, skip)) => indices.get(k.as_ref()).and_then(|i| i.checked_sub(skip)),
+            // Match the index map's last-wins behavior for duplicate names.
+            None => ordinary_params.iter().rposition(|(name, _)| name == &k),
+        };
+        match index {
             None => {
-                if rest & 2 != 0 {
+                if let Some(extra_map) = &extra_map {
                     let mk = map_key(&Value::string(k.clone())).expect("a String is a Map key");
                     if extra_map.borrow().entries.contains_key(&mk) {
                         return Err(RuntimeError::with_kind(
@@ -238,7 +278,7 @@ pub fn bind_params(
                     ErrorKind::ArgumentError,
                 ));
             }
-            Some(&idx) => {
+            Some(idx) => {
                 if bound_flags[idx] {
                     return Err(RuntimeError::with_kind(
                         format!("{label} got multiple values for argument '{k}'"),
@@ -266,7 +306,7 @@ pub fn bind_params(
     if rest & 1 != 0 {
         bound.push(Value::Vector(Rc::new(RefCell::new(extra))));
     }
-    if rest & 2 != 0 {
+    if let Some(extra_map) = extra_map {
         bound.push(Value::Map(extra_map));
     }
     Ok(bound)
@@ -280,7 +320,7 @@ pub fn bind_method_call(
     values: Vec<Value>,
     kwargs: Vec<(Rc<str>, Value)>,
 ) -> RResult<Vec<Value>> {
-    let label = if include_self { format!("method '{name}'") } else { format!("'{name}'") };
+    let label = CallLabel::Method { name, include_self };
     match target {
         Callable::Closure(c) => {
             if include_self && c.func.rest & 1 != 0 && c.func.param_count == c.func.rest.count_ones() as usize {
@@ -290,17 +330,15 @@ pub fn bind_method_call(
                 let mut all = Vec::with_capacity(values.len() + 1);
                 all.push(recv);
                 all.extend(values);
-                bind_params(c.func.param_count, c.func.params.as_deref(), all, kwargs, &label, c.func.rest)
+                bind_function(&c.func, 0, all, kwargs, label)
             } else if include_self {
-                let rest_params: Option<Vec<(Rc<str>, bool)>> = c.func.params.as_ref().map(|p| p[1..].to_vec());
-                let bound_rest =
-                    bind_params(c.func.param_count - 1, rest_params.as_deref(), values, kwargs, &label, c.func.rest)?;
+                let bound_rest = bind_function(&c.func, 1, values, kwargs, label)?;
                 let mut out = Vec::with_capacity(bound_rest.len() + 1);
                 out.push(recv);
                 out.extend(bound_rest);
                 Ok(out)
             } else {
-                bind_params(c.func.param_count, c.func.params.as_deref(), values, kwargs, &label, c.func.rest)
+                bind_function(&c.func, 0, values, kwargs, label)
             }
         }
         Callable::Native(kind) => {
@@ -310,7 +348,8 @@ pub fn bind_method_call(
                 let mut params: Vec<(Rc<str>, bool)> =
                     (0..arity).map(|i| (Rc::from(format!("#{i}").as_str()), false)).collect();
                 params.extend(optional.iter().map(|(name, _)| (Rc::from(*name), true)));
-                let mut bound = bind_params(params.len(), Some(&params), values, kwargs, &label, 0)?;
+                let layout = CallParams { count: params.len(), names: Some(&params), rest: 0, keyword_slots: None };
+                let mut bound = bind_params(layout, values, kwargs, label)?;
                 for (i, (_name, default)) in optional.iter().enumerate() {
                     if matches!(bound[arity + i], Value::Absent) {
                         bound[arity + i] = default.value();
@@ -779,18 +818,8 @@ impl<'p> Vm<'p> {
         closure: &Rc<ClosureData>,
         values: Vec<Value>,
     ) -> RResult<Result<Snapshot, NotSendable>> {
-        let label = match &closure.func.name {
-            Some(n) => format!("'{n}'"),
-            None => "function".to_string(),
-        };
-        let bound = bind_params(
-            closure.func.param_count,
-            closure.func.params.as_deref(),
-            values,
-            Vec::new(),
-            &label,
-            closure.func.rest,
-        )?;
+        let label = CallLabel::Function(closure.func.name.as_deref());
+        let bound = bind_function(&closure.func, 0, values, Vec::new(), label)?;
         let mut methods: Vec<(String, String, Option<String>, Value, bool)> = Vec::new();
         for ((tn, mn), entry) in &self.method_table {
             if let Some((Callable::Closure(c), is_method)) = &entry.inherent {
@@ -1117,15 +1146,20 @@ impl<'p> Vm<'p> {
         }
     }
 
-    fn compare(&self, op: &BinOp, a: &Value, b: &Value) -> RResult<Value> {
+    fn compare(&self, op: &BinOp, a: &Value, b: &Value) -> RResult<bool> {
+        match op {
+            BinOp::Eq => return Ok(values_equal(a, b)),
+            BinOp::Neq => return Ok(!values_equal(a, b)),
+            _ => {}
+        }
         match (a, b) {
-            (Value::Number(_), Value::Number(_)) | (Value::Str(_), Value::Str(_)) => Ok(Value::Bool(match op {
+            (Value::Number(_), Value::Number(_)) | (Value::Str(_), Value::Str(_)) => Ok(match op {
                 BinOp::Lt => value_cmp_lt(a, b),
                 BinOp::Gt => value_cmp_lt(b, a),
                 BinOp::Le => value_cmp_le(a, b),
                 BinOp::Ge => value_cmp_le(b, a),
                 _ => unreachable!(),
-            })),
+            }),
             _ => Err(RuntimeError::with_kind(
                 format!(
                     "Cannot compare {} and {} with '{}'",
@@ -1345,11 +1379,8 @@ impl<'p> Vm<'p> {
     }
 
     pub fn invoke_sync(&mut self, closure: &Rc<ClosureData>, arg_values: Vec<Value>, label: &str) -> RResult<Value> {
-        let call_label = match &closure.func.name {
-            Some(n) => format!("'{n}'"),
-            None => "function".to_string(),
-        };
-        let bound = bind_params(closure.func.param_count, closure.func.params.as_deref(), arg_values, Vec::new(), &call_label, closure.func.rest)?;
+        let call_label = CallLabel::Function(closure.func.name.as_deref());
+        let bound = bind_function(&closure.func, 0, arg_values, Vec::new(), call_label)?;
         let frame = value::new_frame(closure.func.slot_count, Some(closure.defining_frame.clone()));
         {
             let mut fb = frame.borrow_mut();
@@ -1384,7 +1415,7 @@ impl<'p> Vm<'p> {
         }
     }
 
-    fn enter_closure(&mut self, task: &TaskRef, closure: &Rc<ClosureData>, args: Vec<Value>) {
+    fn enter_closure(task: &TaskRef, closure: &ClosureData, args: Vec<Value>) {
         let new_frame = value::new_frame(closure.func.slot_count, Some(closure.defining_frame.clone()));
         {
             let mut fb = new_frame.borrow_mut();
@@ -1392,12 +1423,37 @@ impl<'p> Vm<'p> {
                 fb.slots[i] = v;
             }
         }
+        Self::enter_frame(task, closure.func.entry, new_frame);
+    }
+
+    fn enter_positional(
+        task: &TaskRef,
+        closure: &ClosureData,
+        caller: &FrameRef,
+        args: &[Addr],
+        receiver: Option<Value>,
+    ) -> RResult<()> {
+        let frame = value::new_frame(closure.func.slot_count, Some(closure.defining_frame.clone()));
+        {
+            let mut callee = frame.borrow_mut();
+            let offset = usize::from(receiver.is_some());
+            if let Some(receiver) = receiver {
+                callee.slots[0] = receiver;
+            }
+            for (slot, &addr) in callee.slots[offset..].iter_mut().zip(args) {
+                *slot = value::read_addr(caller, addr)?;
+            }
+        }
+        Self::enter_frame(task, closure.func.entry, frame);
+        Ok(())
+    }
+
+    fn enter_frame(task: &TaskRef, entry: usize, new_frame: FrameRef) {
         let mut t = task.borrow_mut();
         let old_pc = t.pc;
-        let old_frame = t.current_frame.clone();
+        let old_frame = std::mem::replace(&mut t.current_frame, new_frame);
         t.return_stack.push((old_pc, old_frame));
-        t.current_frame = new_frame;
-        t.pc = closure.func.entry;
+        t.pc = entry;
     }
 
     fn spawn_detached(&mut self, closure: &Rc<ClosureData>, args: Vec<Value>) -> RResult<Rc<RefCell<PromiseData>>> {
@@ -1516,8 +1572,12 @@ impl<'p> Vm<'p> {
             }
         }
         loop {
-            let current_pc = task.borrow().pc;
-            task.borrow_mut().pc = current_pc + 1;
+            let current_pc = {
+                let mut t = task.borrow_mut();
+                let pc = t.pc;
+                t.pc = pc + 1;
+                pc
+            };
             match self.exec_one(task, current_pc) {
                 Ok(Some(outcome)) => return Ok(outcome),
                 Ok(None) => continue,
@@ -1705,13 +1765,18 @@ impl<'p> Vm<'p> {
                     BinOp::Sub | BinOp::Div | BinOp::Idiv | BinOp::Mod | BinOp::Pow => {
                         self.numeric_binop(op, &av, &bv)?
                     }
-                    BinOp::Eq => Value::Bool(values_equal(&av, &bv)),
-                    BinOp::Neq => Value::Bool(!values_equal(&av, &bv)),
-                    BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => self.compare(op, &av, &bv)?,
+                    BinOp::Eq | BinOp::Neq | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => {
+                        Value::Bool(self.compare(op, &av, &bv)?)
+                    }
                     BinOp::And => Value::Bool(truthy(&av) && truthy(&bv)),
                     BinOp::Or => Value::Bool(truthy(&av) || truthy(&bv)),
                 };
                 wr!(*dest, result);
+            }
+            LinkedInstr::CompareBranch { op, a, b, dest, target } => {
+                let result = self.compare(op, &rd(*a)?, &rd(*b)?)?;
+                wr!(*dest, Value::Bool(result));
+                task.borrow_mut().pc = if result { pc + 2 } else { *target };
             }
             LinkedInstr::Neg { a, dest } => {
                 let v = rd(*a)?;
@@ -1743,14 +1808,14 @@ impl<'p> Vm<'p> {
                         ErrorKind::TypeMismatch,
                     ));
                 };
-                let label = match &c.func.name {
-                    Some(n) => format!("'{n}'"),
-                    None => "function".to_string(),
-                };
+                if c.func.accepts_positional(args.len()) {
+                    Self::enter_positional(task, c, &frame, args, None)?;
+                    return Ok(None);
+                }
+                let label = CallLabel::Function(c.func.name.as_deref());
                 let values: Vec<Value> = args.iter().map(|a| rd(*a)).collect::<RResult<_>>()?;
-                let bound = bind_params(c.func.param_count, c.func.params.as_deref(), values, Vec::new(), &label, c.func.rest)?;
-                let c = c.clone();
-                self.enter_closure(task, &c, bound);
+                let bound = bind_function(&c.func, 0, values, Vec::new(), label)?;
+                Self::enter_closure(task, c, bound);
             }
             LinkedInstr::CallKw { callee, args, kwnames } => {
                 let closure_val = rd(*callee)?;
@@ -1760,19 +1825,15 @@ impl<'p> Vm<'p> {
                         ErrorKind::TypeMismatch,
                     ));
                 };
-                let label = match &c.func.name {
-                    Some(n) => format!("'{n}'"),
-                    None => "function".to_string(),
-                };
+                let label = CallLabel::Function(c.func.name.as_deref());
                 let npos = args.len() - kwnames.len();
                 let values: Vec<Value> = args[..npos].iter().map(|a| rd(*a)).collect::<RResult<_>>()?;
                 let mut kwargs = Vec::with_capacity(kwnames.len());
                 for (j, kw) in kwnames.iter().enumerate() {
                     kwargs.push((kw.clone(), rd(args[npos + j])?));
                 }
-                let bound = bind_params(c.func.param_count, c.func.params.as_deref(), values, kwargs, &label, c.func.rest)?;
-                let c = c.clone();
-                self.enter_closure(task, &c, bound);
+                let bound = bind_function(&c.func, 0, values, kwargs, label)?;
+                Self::enter_closure(task, c, bound);
             }
             LinkedInstr::Ret { value } => {
                 let v = rd(*value)?;
@@ -1791,12 +1852,17 @@ impl<'p> Vm<'p> {
             LinkedInstr::CallMethod { recv, name, args, trait_ } => {
                 let recv_v = rd(*recv)?;
                 let (target, include_self) = self.find_method(&recv_v, name, trait_.as_ref())?;
+                if let Callable::Closure(c) = &target {
+                    if c.func.accepts_positional(args.len() + usize::from(include_self)) {
+                        Self::enter_positional(task, c, &frame, args, include_self.then_some(recv_v))?;
+                        return Ok(None);
+                    }
+                }
                 let values: Vec<Value> = args.iter().map(|a| rd(*a)).collect::<RResult<_>>()?;
                 let bound = bind_method_call(recv_v, &target, include_self, name, values, Vec::new())?;
                 match &target {
                     Callable::Closure(c) => {
-                        let c = c.clone();
-                        self.enter_closure(task, &c, bound);
+                        Self::enter_closure(task, c, bound);
                     }
                     Callable::Native(kind) => {
                         let r = call_native_method(*kind, &bound, self)?;
@@ -1816,8 +1882,7 @@ impl<'p> Vm<'p> {
                 let bound = bind_method_call(recv_v, &target, include_self, name, values, kwargs)?;
                 match &target {
                     Callable::Closure(c) => {
-                        let c = c.clone();
-                        self.enter_closure(task, &c, bound);
+                        Self::enter_closure(task, c, bound);
                     }
                     Callable::Native(kind) => {
                         let r = call_native_method(*kind, &bound, self)?;
@@ -1833,14 +1898,10 @@ impl<'p> Vm<'p> {
                         ErrorKind::TypeMismatch,
                     ));
                 };
-                let label = match &c.func.name {
-                    Some(n) => format!("'{n}'"),
-                    None => "function".to_string(),
-                };
+                let label = CallLabel::Function(c.func.name.as_deref());
                 let (values, kwargs) = spread_arguments(&rd(*args)?, &rd(*kwargs)?);
-                let bound = bind_params(c.func.param_count, c.func.params.as_deref(), values, kwargs, &label, c.func.rest)?;
-                let c = c.clone();
-                self.enter_closure(task, &c, bound);
+                let bound = bind_function(&c.func, 0, values, kwargs, label)?;
+                Self::enter_closure(task, c, bound);
             }
             LinkedInstr::CallMethodSpread { recv, name, args, kwargs, trait_ } => {
                 let recv_v = rd(*recv)?;
@@ -1849,8 +1910,7 @@ impl<'p> Vm<'p> {
                 let bound = bind_method_call(recv_v, &target, include_self, name, values, kwargs)?;
                 match &target {
                     Callable::Closure(c) => {
-                        let c = c.clone();
-                        self.enter_closure(task, &c, bound);
+                        Self::enter_closure(task, c, bound);
                     }
                     Callable::Native(kind) => {
                         let r = call_native_method(*kind, &bound, self)?;
@@ -1908,12 +1968,9 @@ impl<'p> Vm<'p> {
                         ErrorKind::TypeMismatch,
                     ));
                 };
-                let label = match &c.func.name {
-                    Some(n) => format!("'{n}'"),
-                    None => "function".to_string(),
-                };
+                let label = CallLabel::Function(c.func.name.as_deref());
                 let values: Vec<Value> = args.iter().map(|a| rd(*a)).collect::<RResult<_>>()?;
-                let bound = bind_params(c.func.param_count, c.func.params.as_deref(), values, Vec::new(), &label, c.func.rest)?;
+                let bound = bind_function(&c.func, 0, values, Vec::new(), label)?;
                 let c = c.clone();
                 let promise = self.spawn_detached(&c, bound)?;
                 wr!(*dest, Value::Promise(promise));
@@ -1929,17 +1986,14 @@ impl<'p> Vm<'p> {
                         ErrorKind::TypeMismatch,
                     ));
                 };
-                let label = match &c.func.name {
-                    Some(n) => format!("'{n}'"),
-                    None => "function".to_string(),
-                };
+                let label = CallLabel::Function(c.func.name.as_deref());
                 let npos = args.len() - kwnames.len();
                 let values: Vec<Value> = args[..npos].iter().map(|a| rd(*a)).collect::<RResult<_>>()?;
                 let mut kwargs = Vec::with_capacity(kwnames.len());
                 for (j, kw) in kwnames.iter().enumerate() {
                     kwargs.push((kw.clone(), rd(args[npos + j])?));
                 }
-                let bound = bind_params(c.func.param_count, c.func.params.as_deref(), values, kwargs, &label, c.func.rest)?;
+                let bound = bind_function(&c.func, 0, values, kwargs, label)?;
                 let c = c.clone();
                 let promise = self.spawn_detached(&c, bound)?;
                 wr!(*dest, Value::Promise(promise));

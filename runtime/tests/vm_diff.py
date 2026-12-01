@@ -172,6 +172,27 @@ f(a: 1)
 fn f(a, b = 2) { return a + b }
 f(1, 2, 3)
 """, b""),
+    ("positional_and_keyword_call_paths", """
+let defaults = 0
+fn fallback() { defaults = defaults + 1; 3 }
+fn add(a, b = fallback()) { a + b }
+print(add(1, 2), add(1), add(1, b: 4), add(b: 5, a: 2), defaults)
+struct Counter { step, callback }
+impl Counter { fn bump(self, x, scale = 1) { x + self.step * scale } }
+let c = Counter { step: 2, callback: fn(x) { add(x, 1) } }
+print(c.bump(1, 2), c.bump(1), c.bump(scale: 3, x: 2), c.callback(4))
+c.callback = fn(x) { add(x, 2) }
+print(c.callback(4))
+fn wait(p) { p.await }
+print(wait(detach { c.bump(2, 3) }))
+""", b""),
+    ("comparison_branch_type_mismatch", """
+fn less_than(value) {
+    if value < 1 { return true }
+    false
+}
+less_than("text")
+""", b""),
     ("method_no_such_method", """
 struct Point { x, y }
 let p = Point { x: 1, y: 2 }

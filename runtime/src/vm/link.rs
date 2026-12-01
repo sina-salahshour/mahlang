@@ -320,6 +320,7 @@ pub enum LinkedInstr {
     Jmpf { cond: Addr, target: usize },
     Jmpset { param: Addr, target: usize },
     BinOp { op: BinOp, a: Addr, b: Addr, dest: Addr },
+    CompareBranch { op: BinOp, a: Addr, b: Addr, dest: Addr, target: usize },
     Neg { a: Addr, dest: Addr },
     Not { a: Addr, dest: Addr },
     Closure { func: Rc<FunctionInfo>, dest: Addr },
@@ -504,6 +505,7 @@ fn build_functions(decls: &[FunctionDecl], interned: &[Rc<str>]) -> Vec<Rc<Funct
                 param_count: fd.param_count as usize,
                 name,
                 params,
+                keyword_slots: Default::default(),
                 rest: fd.rest,
             })
         })
@@ -666,6 +668,18 @@ pub fn check_modes(program: &Program) -> Result<(), super::error::RuntimeError> 
     Ok(())
 }
 
+fn fuse_comparison_branches(code: &mut [LinkedInstr]) {
+    for pc in 0..code.len().saturating_sub(1) {
+        let [LinkedInstr::BinOp { op, a, b, dest }, LinkedInstr::Jmpf { cond, target }] = &code[pc..pc + 2] else {
+            continue;
+        };
+        if dest == cond && matches!(op, BinOp::Eq | BinOp::Neq | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge) {
+            // Keep the jump at its original PC for entries from elsewhere.
+            code[pc] = LinkedInstr::CompareBranch { op: op.clone(), a: *a, b: *b, dest: *dest, target: *target };
+        }
+    }
+}
+
 pub fn link(program: &Program) -> decode::FResult<LinkedProgram> {
     let interned: Vec<Rc<str>> = program.strings.iter().map(|s| Rc::from(s.as_str())).collect();
     let constants: Vec<Value> =
@@ -673,8 +687,9 @@ pub fn link(program: &Program) -> decode::FResult<LinkedProgram> {
     let types = build_types(&program.types, &interned, program.minor);
     let natives = validate_natives(&program.natives, &program.strings)?;
     let functions = build_functions(&program.functions, &interned);
-    let code: Vec<LinkedInstr> =
+    let mut code: Vec<LinkedInstr> =
         program.code.iter().map(|i| link_instr(i, &interned, &constants, &functions, &natives, &types)).collect();
+    fuse_comparison_branches(&mut code);
     let debug = program.debug.as_ref().map(|d| DebugIndex {
         pcs: d.runs.iter().map(|r| r.0).collect(),
         runs: d.runs.iter().map(|r| (r.1, r.2, r.3)).collect(),

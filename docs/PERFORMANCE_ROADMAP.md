@@ -136,6 +136,31 @@ First streamline exact-arity positional calls. Cache immutable parameter informa
 
 Done when small-call or method-heavy workloads improve outside baseline noise and the differential tests cover defaults, keyword/rest arguments, callable fields, decorators, errors, and suspension. Internal changes to linked instructions can use the existing file format. New serialized instructions require versioning and updates to both decoders and VMs.
 
+Implemented direct argument placement for exact-arity positional closure
+calls, including methods and callable fields. The binder formats labels only
+on errors, scans the parameter names for a single keyword, and lazily caches
+ordinary parameter indices for multi-keyword closure calls. It allocates a
+keyword rest map only for functions that declare one.
+
+The Rust linker fuses a comparison with an immediately following conditional
+jump that reads its result. It still stores the comparison result and keeps
+the jump at its original address for other control-flow entries. This keeps
+handler and debug addresses valid and uses the existing bytecode format.
+
+Paired Rust release measurements used identical bytecode and alternated the
+two binaries on one CPU for 11 pairs per workload. The table shows median
+time and the median paired reduction. Each call workload makes 100,000 calls.
+
+| Workload | Before | After | Paired reduction |
+|---|---:|---:|---:|
+| Positional | 38 ms | 29 ms | 26% |
+| One keyword | 54 ms | 42 ms | 23% |
+| Two keywords | 55 ms | 42 ms | 24% |
+| Method | 45 ms | 37 ms | 20% |
+| While loop | 29 ms | 27 ms | 7% |
+| Bounded range | 28 ms | 26 ms | 7% |
+| Custom iterator | 14 ms | 13 ms | 0% |
+
 ### P5 Exact decimal fast paths
 
 Profile `%`, `//`, mixed-exponent small-coefficient addition, and comparison. Start with the costliest case. Consider reusing the division remainder and adding checked fixed-width paths with the existing bigint fallback. Preserve 28-digit decimal semantics, round-half-even, canonical equality and hashing, and the existing errors.
