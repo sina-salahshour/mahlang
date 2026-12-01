@@ -1419,7 +1419,6 @@ class Checker:
             return self._check_binary(expr)
         if isinstance(expr, Call):
             result = self._check_call(expr)
-            self._warn_shared_args(expr.args)
             return result
         if isinstance(expr, SleepAsyncExpr):
             self._expect(self._check_expr(expr.arg), NUMBER, expr.arg.position)
@@ -1465,7 +1464,6 @@ class Checker:
             return self._check_field_access(expr)
         if isinstance(expr, MethodCall):
             result = self._check_method_call(expr)
-            self._warn_shared_args(expr.args)
             return result
         if isinstance(expr, IfStmt):
             return self._check_if(expr, hint, used)
@@ -1945,71 +1943,7 @@ class Checker:
         prefix = pp.std_prefix("thread") if pp is not None and hasattr(pp, "std_prefix") else None
         return prefix is not None and isinstance(t, TCon) and t.name == prefix + name
 
-    def _copied_shared_type(self, t) -> bool:
-        """W2/W3: a shared value whose changes would be lost on a copy."""
-        t = prune(t)
-        if not isinstance(t, TCon):
-            return False
-        if t.name in ("Vector", "Map", "Bytes"):
-            return True
-        if t.name in ("Option", "Promise", "RuntimeError"):
-            return False
-        if any(self._is_std_thread_type(t, n) for n in ("Thread", "Semaphore", "Channel")):
-            return False
-        return t.name in self.structs or t.name in self.enums
-
-    def _warn_shared_args(self, args: list) -> None:
-        """W2: a shared variable passed directly to a call outside `atomic { }`."""
-        for arg in args:
-            if isinstance(arg, Ident) and arg.shared_index is not None and not arg.shared_atomic:
-                if self._copied_shared_type(self._ident_type(arg)):
-                    name = arg.shared_name
-                    self._warn(
-                        arg.position,
-                        f"shared variable '{name}' is passed as a copy: changes the callee makes to it are "
-                        f"lost; to change it, call inside 'atomic {{ ... }}'",
-                    )
-
-    def _warn_shared_loop(self, expr: ForStmt) -> None:
-        """W3: assigning into the loop variable of a loop over a shared
-        variable (outside `atomic { }`)."""
-        iterable = expr.iterable
-        if not (isinstance(iterable, Ident) and iterable.shared_index is not None and not iterable.shared_atomic):
-            return
-        item = self._sym(expr.value_position)
-        if item is None:
-            return
-        found = None
-        stack = [expr.body]
-        while stack:
-            n = stack.pop()
-            if isinstance(n, (list, tuple)):
-                stack.extend(n)
-                continue
-            if isinstance(n, FnExpr) and not n.atomic:
-                continue
-            if isinstance(n, AssignStmt) and isinstance(n.target, (FieldAccess, Index)):
-                root = n.target
-                while isinstance(root, (FieldAccess, Index)):
-                    root = root.obj
-                if isinstance(root, Ident) and self._sym(root.position) is item:
-                    if found is None or n.position < found:
-                        found = n.position
-            if dataclasses.is_dataclass(n) and not isinstance(n, type):
-                for f in dataclasses.fields(n):
-                    value = getattr(n, f.name)
-                    if isinstance(value, (list, tuple)) or dataclasses.is_dataclass(value):
-                        stack.append(value)
-        if found is not None:
-            name = iterable.shared_name
-            self._warn(
-                found,
-                f"'{expr.value_name}' is a copy of an element of shared variable '{name}': assigning into it "
-                f"changes nothing shared; loop inside 'atomic {{ ... }}'",
-            )
-
     def _check_for(self, expr: ForStmt, used: bool):
-        self._warn_shared_loop(expr)
         iterable = prune(self._check_expr(expr.iterable))
         element = self._element_type(iterable, expr.iterable.position)
         value_symbol = self._sym(expr.value_position)

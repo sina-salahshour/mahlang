@@ -134,31 +134,23 @@ KEYWORD_DOCS = {
     "`detach(t)`.\n\n"
     "```mah\nimport thread from \"std:thread\"\nlet t = thread.spawn(name: \"worker\")\n"
     "let r = detach(t) checksum(data)\nprint(r.await)\n```",
-    # M44 (docs/contracts/M44_threads.md): contextual, see
-    # `_is_thread_contextual_keyword`.
-    "shared": "`shared let NAME = value` (top level only) declares a variable every "
-    "thread shares. Reading it gives a copy and never waits; assigning it "
-    "(`NAME = value`) is atomic; to change it in place (`push`, `x[k] = v`) or to "
-    "read and write it together, do it inside `atomic { ... }`. Contextual -- "
-    "still usable as an ordinary name elsewhere.\n\n"
-    "```mah\nshared let hits = 0\nshared let seen: Vector<Number> = []\n```",
     # M45 (docs/contracts/M45_atomic.md): contextual, see
     # `_is_thread_contextual_keyword`.
     "atomic": "`atomic { body }` runs `body` as one transaction: it reads a "
-    "consistent snapshot of the shared variables, and its changes are published "
+    "consistent snapshot of the shared cells, and its changes are published "
     "all at once when it ends. If another thread changed what it read in the "
     "meantime, it runs again from the start, so the body can't do I/O, wait or "
     "start tasks (ThreadError `in_atomic`). A throw out of it publishes nothing. "
     "Its value is the body's value; an `atomic` inside another joins it. "
     "Contextual -- still usable as an ordinary name elsewhere.\n\n"
-    "```mah\natomic { hits = hits + 1 }\nlet next = atomic {\n    hits = hits + 1\n"
-    "    hits\n}\n```",
+    "```mah\natomic { hits.set(hits.get() + 1) }\nlet next = atomic {\n    hits.set(hits.get() + 1)\n"
+    "    hits.get()\n}\n```",
     "retry": "`retry` (only inside `atomic { }`) gives up this run of the "
-    "transaction and waits until a shared variable it read changes, then runs it "
+    "transaction and waits until a shared cell it read changes, then runs it "
     "again -- the way to wait for a condition. Contextual -- an ordinary name "
     "outside `atomic` bodies.\n\n"
-    "```mah\nshared let queue = []\nfn take() {\n    atomic {\n"
-    "        if queue.len() == 0 { retry }\n        queue.pop_start()\n    }\n}\n```",
+    "```mah\nlet queue = thread.ref([])\nfn take() {\n    atomic {\n"
+    "        if queue.get().len() == 0 { retry }\n        queue.get().pop_start()\n    }\n}\n```",
     "await": "Suspend the current execution until this `Promise` settles "
     "(`Promise.Settled { value }`), then yield `value`. Written as a "
     "postfix pseudo-field (`value.await`), not a prefix keyword. Only "
@@ -502,36 +494,19 @@ def _is_error_contextual_keyword(token: Token, tokens: list[Token]) -> bool:
     return i >= 0 and tokens[i].type is TokenType.PAREN_CLOSE
 
 
-def _is_thread_contextual_keyword(token: Token, tokens: list[Token], text: str = "") -> bool:
-    """M44/M45 (docs/contracts/M44_threads.md, M45_atomic.md): `shared`,
-    `atomic` and `retry` stay ordinary `ID` tokens (`let atomic = 2` keeps
-    working), so hover recognizes them positionally, like the real parser
-    does: `shared` right before `let` on the same line; `atomic` and `retry`
-    exactly where the compiler reads them as keywords (#2.2/#2.3). For those
-    two this reuses the preprocessor's token-level mirror of the parser's
-    rules (`_contextual_keywords`), so hover can never disagree with the
-    compiler: a keyword `retry` hovers as the keyword even when a variable
-    `retry` is in scope (the compiler reports E6b there)."""
-    if token.type != TokenType.ID or token.literal not in ("shared", "atomic", "retry"):
+def _is_thread_contextual_keyword(token: Token, text: str) -> bool:
+    """Match the parser's contextual atomic and retry positions."""
+    if token.type != TokenType.ID or token.literal not in ("atomic", "retry"):
         return False
-    if token.literal in ("atomic", "retry"):
-        if not text:
-            return False
-        try:
-            ptoks = _pp_scan(text)
-        except Exception:
-            return False
-        atomic_kw, retry_kw = _contextual_keywords(text, ptoks)
-        wanted = atomic_kw if token.literal == "atomic" else retry_kw
-        return any(ptoks[i].start == token.position for i in wanted)
-    pos = next((i for i, t in enumerate(tokens) if t.position == token.position), None)
-    if pos is None or pos + 1 >= len(tokens):
+    if not text:
         return False
-    nxt = tokens[pos + 1]
-    if nxt.type is not TokenType.LET:
+    try:
+        ptoks = _pp_scan(text)
+    except Exception:
         return False
-    between = text[token.position + len(token.literal) : nxt.position] if text else ""
-    return "\n" not in between
+    atomic_kw, retry_kw = _contextual_keywords(text, ptoks)
+    wanted = atomic_kw if token.literal == "atomic" else retry_kw
+    return any(ptoks[i].start == token.position for i in wanted)
 
 
 def _is_soft_keyword(token: Token, tokens: list[Token]) -> bool:
@@ -1424,7 +1399,6 @@ def _resolver_symbol_completion_item(symbol) -> dict:
     kind = COMPLETION_FUNCTION if symbol.kind == "fn" else COMPLETION_VARIABLE
     detail = {
         "let": "variable",
-        "shared": "shared variable",
         "fn": "function",
         "param": "parameter",
         "binding": "binding",
@@ -1628,7 +1602,7 @@ def get_hover(text: str, line: int, character: int, path: Optional[str] = None) 
         value = f"**keyword** `{token.literal}`\n\n" + KEYWORD_DOCS.get(token.literal, "")
     elif token.type is TokenType.ID and _is_error_contextual_keyword(token, tokens):
         value = f"**keyword** `{token.literal}`\n\n" + KEYWORD_DOCS.get(token.literal, "")
-    elif token.type is TokenType.ID and _is_thread_contextual_keyword(token, tokens, text):
+    elif token.type is TokenType.ID and _is_thread_contextual_keyword(token, text):
         value = f"**keyword** `{token.literal}`\n\n" + KEYWORD_DOCS.get(token.literal, "")
     elif (
         token.type is TokenType.ID
@@ -1653,7 +1627,6 @@ def get_hover(text: str, line: int, character: int, path: Optional[str] = None) 
             pp, resolver, symbol = found
             kind_label = {
                 "let": "variable",
-                "shared": "shared variable",
                 "fn": "function",
                 "param": "parameter",
                 "binding": "binding",

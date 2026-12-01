@@ -98,6 +98,15 @@ class _Absent:
 ABSENT = _Absent()
 
 
+class RefToken:
+    """Opaque identity of a thread.ref cell in the current run."""
+
+    __slots__ = ()
+
+    def __repr__(self):
+        return "<ref>"
+
+
 class TypeValue:
     """M41a: a `Type` value -- what a bare type name evaluates to. `kind` 0:
     `index` is a TYPES-section index (the built-in enums 0-2, then user

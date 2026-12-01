@@ -917,34 +917,21 @@ class ThreadTypeTests(_Base):
         )
 
     def test_atomic_has_its_body_type(self):
-        self.assertTypes("shared let n = 0\nlet v = atomic { n + 1 }", v="Number")
-        self.assertTypes("shared let n = 0\nlet w = atomic {\n    if n > 0 { n } else { retry }\n}", w="Number")
+        self.assertTypes("let n = 0\nlet v = atomic { n + 1 }", v="Number")
+        self.assertTypes("let n = 0\nlet w = atomic {\n    if n > 0 { n } else { retry }\n}", w="Number")
 
     def test_w1(self):
         src = self.THREAD + "let t = thread.spawn()\ndetach(t)\nprint(1)"
         # (lines count in the combined text, which inlines std:thread)
         self.assertIn(self.W1, [m for m, _line in self.warnings(src)])
 
-    def test_w2(self):
-        message = (
-            "shared variable 'xs' is passed as a copy: changes the callee makes to it are lost; to change it, "
-            "call inside 'atomic { ... }'"
+    def test_ref_infers_its_value_type(self):
+        self.assertTypes(self.THREAD + "let x = thread.ref(0)\nlet y = atomic { x.get() }", y="Number")
+        diagnostics, _ = check(self.THREAD + 'let x = thread.ref(0)\natomic { x.set("wrong") }')
+        self.assertIn(
+            ("mismatch", "Type mismatch in an argument: expected Number, found String"),
+            [(kind, message) for kind, message, _ in diagnostics],
         )
-        self.assertIn((message, 3), self.warnings("shared let xs = [1]\nfn f(v) { v.push(2) }\nf(xs)"))
-        self.assertEqual(self.warnings("shared let xs = [1]\nfn f(v) { v.push(2) }\natomic { f(xs) }"), [])
-
-    def test_w3(self):
-        message = (
-            "'s' is a copy of an element of shared variable 'ss': assigning into it changes nothing shared; "
-            "loop inside 'atomic { ... }'"
-        )
-        src = "struct S { n: Number }\nshared let ss = [S { n: 1 }]\nfor let s in ss { s.n = 2 }"
-        self.assertIn((message, 3), self.warnings(src))
-        locked = "struct S { n: Number }\nshared let ss = [S { n: 1 }]\natomic {\n    for let s in ss { s.n = 2 }\n}"
-        self.assertEqual(self.warnings(locked), [])
-
-    def test_no_warning_for_plain_values(self):
-        self.assertEqual(self.warnings("shared let n = 0\nprint(n + 1)\nfn g(v) { v }\ng(n)"), [])
 
 
 if __name__ == "__main__":

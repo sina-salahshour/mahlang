@@ -11,7 +11,7 @@ use crate::decimal::Decimal;
 use super::error::{ErrorKind, RuntimeError};
 use super::exec::Vm;
 use super::link::NativeFn;
-use super::value::Value;
+use super::value::{TaskRef, Value};
 
 /// The first code point of every contiguous "0..9" Unicode Nd digit block
 /// (spec-provided; matches Python's `unicodedata.digit`/`str.isdigit` for
@@ -481,7 +481,7 @@ fn expect_number(v: &Value) -> Result<&Decimal, RuntimeError> {
     }
 }
 
-pub fn call_native(vm: &mut Vm, native: NativeFn, args: &[Value]) -> Result<Value, RuntimeError> {
+pub fn call_native(vm: &mut Vm, task: &TaskRef, native: NativeFn, args: &[Value]) -> Result<Value, RuntimeError> {
     match native {
         NativeFn::IoPrint => io_print(vm, args),
         NativeFn::IoWrite => io_write(vm, args),
@@ -606,6 +606,9 @@ pub fn call_native(vm: &mut Vm, native: NativeFn, args: &[Value]) -> Result<Valu
         NativeFn::ThreadPending => super::thread::pending(vm, args),
         NativeFn::ThreadCurrent => super::thread::current(vm, args),
         NativeFn::ThreadCores => super::thread::cores(vm, args),
+        NativeFn::RefNew => super::thread::ref_new(vm, &args[0]),
+        NativeFn::RefGet => super::thread::ref_get(vm, task, &args[0]),
+        NativeFn::RefSet => super::thread::ref_set(vm, task, &args[0], &args[1]),
         NativeFn::SemaphoreNew => super::thread::semaphore_new(vm, args),
         NativeFn::SemaphoreAcquire => super::thread::semaphore_acquire(vm, args),
         NativeFn::SemaphoreTryAcquire => super::thread::semaphore_try_acquire(vm, args),

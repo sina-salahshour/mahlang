@@ -27,13 +27,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from mah.bytecode.decode import decode
 from mah.bytecode.disasm import disassemble
 from mah.bytecode.encode import encode
-from mah.bytecode.format import SEC_HANDLERS, SEC_PARAMS, SHEBANG, MahcFormatError
+from mah.bytecode.format import MINOR, SEC_HANDLERS, SEC_PARAMS, SHEBANG, MahcFormatError
 from mah.bytecode.leb128 import read_varint, read_varuint, write_varint, write_varuint
 from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program, TypeDecl
 from mah.cli.main import main as cli_main
 from mah.code_interpreter import run_bytes
 from mah.runtime_values import MahRuntimeError
-from tests.support import EXAMPLES_DIR, compile_bytes, compile_program, example_path, run_file, run_source
+from tests.support import EXAMPLES_DIR, _run, compile_bytes, compile_program, example_path, run_file, run_source
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _EXAMPLE_FILES = sorted(f for f in os.listdir(EXAMPLES_DIR) if f.endswith(".mh"))
@@ -130,8 +130,8 @@ class RoundTripTests(unittest.TestCase):
                     # M42: std:http's server; 1.20 since std:socket declares
                     # the server-TLS natives (M42 part B).
                     "http_server.mh": 20,
-                    # M44: std:thread, shared variables and lock.
-                    "threads.mh": 21,
+                    # std:thread includes the 1.22 shared cell natives.
+                    "threads.mh": 22,
                 }.get(name, 4)
                 self.assertEqual(data[:8], b"MAHC\x01\x00" + bytes([minor, 0]))
 
@@ -170,22 +170,40 @@ class SharedOpcodeTests(unittest.TestCase):
     """M44/M45 (1.21): the shared-variable and transaction opcodes and
     std:thread's natives."""
 
-    def test_shared_program_is_minor_21_and_disassembles(self):
+    def test_ref_compiles_to_natives_and_transaction_opcodes(self):
         from mah.bytecode.disasm import disassemble
 
-        data = compile_bytes(text="shared let x = 1\natomic { x = x + 1 }\nprint(x)")
-        self.assertEqual(data[6], 21)
-        text = disassemble(decode(data))
-        for op in ("sharedset", "sharedget", "atomicbegin", "atomicend", "atomicabort"):
+        data = compile_bytes(text=(
+            'import thread from "std:thread"\nlet x = thread.ref(0)\n'
+            'atomic { if x.get() == 0 { x.set(1) } else { retry } }'
+        ))
+        self.assertEqual(data[6], 22)
+        program = decode(data)
+        text = disassemble(program)
+        for op in ("thread.ref_new", "thread.ref_get", "thread.ref_set", "atomicbegin", "atomicend", "atomicabort", "retry"):
             self.assertIn(op, text)
-        self.assertIn('name="x"', text)
-        self.assertIn("mode=working", text)
-        self.assertIn("mode=copy", text)
-        text = disassemble(decode(compile_bytes(text="shared let x = 0\natomic {\n    if x == 0 { retry }\n}")))
-        self.assertIn("retry", text)
+        self.assertFalse(any(instr.op in ("sharedget", "sharedset") for instr in program.code))
+
+    def test_legacy_shared_bytecode_still_runs(self):
+        program = _minimal_program(
+            [
+                Instr("loadk", (0, (0, 0))),
+                Instr("sharedset", (0, 0, (0, 0))),
+                Instr("sharedget", (0, 0, 0, (0, 0))),
+                Instr("native", (0, ((0, 0),), None)),
+                Instr("halt", ()),
+            ],
+            strings=["cell", "io.print"],
+            constants=[Const(3, 42)],
+            natives=[NativeRef(1, 1)],
+        )
+        program.minor = 21
+        self.assertEqual(_run(encode(program), ""), "42\n")
 
     def test_shared_opcodes_need_minor_21(self):
-        data = bytearray(compile_bytes(text="shared let x = 1\natomic { x = x + 2 }"))
+        legacy = _minimal_program([Instr("sharedget", (0, 0, 0, (0, 0))), Instr("halt", ())], strings=["x"])
+        legacy.minor = 21
+        data = bytearray(encode(legacy))
         program = decode(bytes(data))
         first = next(
             i for i, instr in enumerate(program.code) if instr.op.startswith(("shared", "atomic"))
@@ -211,9 +229,15 @@ class SharedOpcodeTests(unittest.TestCase):
             decode(bytes(data))
         self.assertIn("unknown opcode 0x72 at instruction 0", str(cm.exception))
 
-    def test_std_thread_is_minor_21(self):
-        data = compile_bytes(text='import thread from "std:thread"\nprint(thread.cores() > 0)')
-        self.assertEqual(data[6], 21)
+    def test_ref_natives_require_minor_22(self):
+        program = _minimal_program(
+            [Instr("native", (0, ((0, 0),), (0, 0))), Instr("halt", ())],
+            strings=["thread.ref_new"],
+            natives=[NativeRef(0, 1)],
+        )
+        program.minor = 21
+        with self.assertRaisesRegex(MahcFormatError, "requires minor version >= 22"):
+            decode(encode(program))
 
 
 class LoaderValidationTests(unittest.TestCase):
@@ -232,10 +256,8 @@ class LoaderValidationTests(unittest.TestCase):
         self.assertIn("major", str(cm.exception))
 
     def test_unsupported_minor_version(self):
-        # M44: this VM implements minor version 21, so the smallest
-        # unsupported one is 22.
         data = bytearray(compile_bytes(text="print(1)"))
-        data[6] = 22
+        data[6] = MINOR + 1
         with self.assertRaises(MahcFormatError) as cm:
             decode(bytes(data))
         self.assertIn("minor", str(cm.exception))
@@ -248,13 +270,11 @@ class LoaderValidationTests(unittest.TestCase):
         data = compile_bytes(text='import math from "std:math"\nprint(math.tan(1))')
         self.assertIn(b"math.tan", data)
         data = bytearray(data.replace(b"math.tan", b"math.zzz"))
-        # M44: this VM implements minor version 21, so the smallest
-        # unsupported one is 22.
-        data[6] = 22
+        data[6] = MINOR + 1
         with self.assertRaises(MahcFormatError) as cm:
             decode(bytes(data))
         message = str(cm.exception)
-        self.assertIn("unsupported minor version 22", message)
+        self.assertIn(f"unsupported minor version {MINOR + 1}", message)
         self.assertIn("natives this VM doesn't have ('math.zzz')", message)
 
     def test_minor_is_the_lowest_the_program_needs(self):

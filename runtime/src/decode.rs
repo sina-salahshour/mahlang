@@ -15,7 +15,7 @@ use std::fmt;
 
 pub const MAGIC: &[u8; 4] = b"MAHC";
 pub const MAJOR: u16 = 1;
-pub const MINOR: u16 = 21;
+pub const MINOR: u16 = 22;
 
 const SEC_STRINGS: u8 = 0x01;
 const SEC_CONSTANTS: u8 = 0x02;
@@ -1058,6 +1058,7 @@ fn native_since_minor(name: &str) -> Option<u16> {
         | "thread.semaphore_release" | "thread.semaphore_available" | "thread.channel_new"
         | "thread.channel_send" | "thread.channel_recv" | "thread.channel_try_recv" | "thread.channel_close"
         | "thread.channel_len" | "thread.channel_closed" => Some(21),
+        "thread.ref_new" | "thread.ref_get" | "thread.ref_set" => Some(22),
         _ => None,
     }
 }
@@ -2123,6 +2124,9 @@ mod tests {
         );
         assert_eq!(native_since_minor("thread.submit"), Some(21));
         assert_eq!(native_since_minor("thread.channel_closed"), Some(21));
+        assert_eq!(native_since_minor("thread.ref_new"), Some(22));
+        assert_eq!(native_since_minor("thread.ref_get"), Some(22));
+        assert_eq!(native_since_minor("thread.ref_set"), Some(22));
         // M45: M44's unreleased `sharedlock` (0x72) is unassigned again
         let e = decode(&file_with_params(21, &[0], &[2, 0x72, 3, 0, 0, 1, 0x00])).unwrap_err();
         assert_eq!(e.0, "unknown opcode 0x72 at instruction 0");
@@ -2205,10 +2209,9 @@ mod tests {
         data.extend_from_slice(&1u16.to_le_bytes());
         data.extend_from_slice(&99u16.to_le_bytes());
         let e = decode(&data).unwrap_err();
-        // M27: the current maximum is 5; the file has no sections at all,
-        // so there are no natives to name.
+        // The file has no sections, so there are no natives to name.
         assert_eq!(e.0, format!("unsupported minor version 99 (this VM supports up to minor version {MINOR})"));
-        assert_eq!(MINOR, 21);
+        assert_eq!(MINOR, 22);
     }
 
     #[test]

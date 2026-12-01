@@ -10,7 +10,7 @@
 #
 # A job sees a copy of every global and of everything it captures, taken when
 # it is queued; changing them changes the copy. Its result (or error) comes
-# back as a copy too. Share state with `shared let` variables changed inside
+# back as a copy too. Share state with `thread.ref` cells accessed inside
 # `atomic { }`, with a Semaphore, or with channels. A thread runs its jobs one
 # at a time, in the order they were queued; `workers: n` makes a pool that runs
 # n at a time.
@@ -39,6 +39,9 @@ extern fn native_try_recv(id: Number) -> Option<Unknown> = "thread.channel_try_r
 extern fn native_channel_close(id: Number) = "thread.channel_close"
 extern fn native_channel_len(id: Number) -> Number = "thread.channel_len"
 extern fn native_channel_closed(id: Number) -> Bool = "thread.channel_closed"
+extern fn native_ref_new(value: Unknown) -> Unknown = "thread.ref_new"
+extern fn native_ref_get(token: Unknown) -> Unknown = "thread.ref_get"
+extern fn native_ref_set(token: Unknown, value: Unknown) = "thread.ref_set"
 
 fn argument_error(message: String) -> Unknown {
     throw RuntimeError.ArgumentError { message: message }
@@ -110,6 +113,28 @@ export fn name() -> String { native_current()[1] }
 
 ## How many threads this machine can run at once (at least 1).
 export fn cores() -> Number { native_cores() }
+
+# -- shared cells ----------------------------------------------------------------
+
+## A reference to a cell shared across threads. Create it with `thread.ref`.
+export struct Ref<T> { token: Unknown }
+
+## Creates a shared cell initialized with a copy of `value`.
+export fn ref<T>(value: T) -> Ref<T> throws ThreadError {
+    Ref { token: native_ref_new(value) }
+}
+
+impl<T> Ref<T> {
+    ## Reads the working value in the current transaction.
+    fn get(self) -> T throws ThreadError { native_ref_get(self.token) }
+
+    ## Replaces the working value in the current transaction.
+    fn set(self, value: T) throws ThreadError { native_ref_set(self.token, value) }
+}
+
+impl<T> Printable for Ref<T> {
+    fn to_string(self) -> String { "Ref" }
+}
 
 # -- semaphores -------------------------------------------------------------------
 

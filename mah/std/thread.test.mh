@@ -4,8 +4,8 @@
 import "std:test"
 import thread from "./thread"
 
-shared let counter = 0
-shared let items = []
+let counter = thread.ref(0)
+let items = thread.ref([])
 let base = [1, 2]
 
 struct Oops { why: String }
@@ -20,14 +20,14 @@ fn emit(s: String) { print(s) }
 
 fn bump(times: Number) {
     for let i in 0..times {
-        atomic { counter = counter + 1 }
+        atomic { counter.set(counter.get() + 1) }
     }
 }
 
 fn add_twice(v: Unknown) {
     atomic {
-        items.push(v)
-        atomic { items.push(v) }
+        items.get().push(v)
+        atomic { items.get().push(v) }
     }
 }
 
@@ -128,26 +128,26 @@ test "a shared counter with 4 workers" {
     let jobs = []
     for let i in 0..4 { jobs.push(pool.run(bump, 50)) }
     for let j in jobs { j.await }
-    assert_eq(counter, 200)
+    assert_eq(atomic { counter.get() }, 200)
     pool.join()
 }
 
 test "atomic blocks nest" {
     add_twice("x")
-    let now = items
+    let now = atomic { items.get() }
     assert_eq(now.join(","), "x,x")
 }
 
 test "a throw inside atomic publishes nothing" {
     try {
         atomic {
-            items.push("lost")
+            items.get().push("lost")
             throw Oops { why: "stop" }
         }
     } catch {
         _ => { }
     }
-    let now = items
+    let now = atomic { items.get() }
     assert_eq(now.len(), 0)
 }
 
@@ -155,11 +155,11 @@ test "retry waits for a change" {
     let t = thread.spawn()
     let p = detach(t) {
         atomic {
-            if counter == 0 { retry }
-            counter
+            if counter.get() == 0 { retry }
+            counter.get()
         }
     }
-    counter = 7
+    atomic { counter.set(7) }
     assert_eq(p.await, 7)
     t.join()
 }

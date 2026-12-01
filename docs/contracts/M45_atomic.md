@@ -1,5 +1,10 @@
 # M45 contract: `atomic { }` (software transactional memory) replaces `lock` — bytecode 1.21, redefined
 
+> This contract describes bytecode 1.21. Current Mah source uses
+> `thread.ref` for shared state. See the [standard library reference](../STDLIB.md#stdthread)
+> and [bytecode 1.22](../MAHC_FORMAT.md#611-threads-jobs-shared-variables-and-transactions-121).
+
+
 Written by the thinker (`docs/DEVELOPMENT_WORKFLOW.md`) from the user's binding decision: **remove the
 `lock` block entirely and add `atomic { ... }`**, modeled on Haskell's STM and Clojure's `dosync`,
 adapted to Mah. It is the only spec the coders work from. Nothing here is open: where a choice was

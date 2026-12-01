@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from mah.bytecode.decode import decode  # noqa: E402
 from mah.bytecode.encode import encode  # noqa: E402
-from mah.bytecode.format import MahcFormatError  # noqa: E402
+from mah.bytecode.format import MINOR, MahcFormatError  # noqa: E402
 from tests.support import compile_bytes, compile_program, run_source  # noqa: E402
 from tests.test_typecheck import check  # noqa: E402
 
@@ -399,11 +399,10 @@ class MetaAndDecoderTests(unittest.TestCase):
         with self.assertRaises(MahcFormatError):
             decode(encode(program))
 
-    def test_unsupported_minor_is_22(self):
-        # M44: this VM implements minor 21
+    def test_future_minor_is_rejected(self):
         data = compile_bytes(text="print(1)")
         with self.assertRaises(MahcFormatError):
-            decode(_sections_with_minor(data, 22))
+            decode(_sections_with_minor(data, MINOR + 1))
 
 
 class ReflectionTests(unittest.TestCase):

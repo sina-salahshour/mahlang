@@ -28,7 +28,6 @@
 "from" @keyword
 "defer" @keyword
 "detach" @keyword
-"shared" @keyword
 "atomic" @keyword
 "throw" @keyword
 "try" @keyword
@@ -220,7 +219,7 @@
 (test_block keyword: (identifier) @keyword)
 
 ; M45: the contextual `retry` (it ends this run of an `atomic { }` block and
-; waits for a shared variable it read to change). It is an identifier in the
+; waits for a shared cell it read to change). It is an identifier in the
 ; grammar, so only statement position is colored -- alone as a statement,
 ; including a block's last statement (`if c { retry }`; a `match` arm body is
 ; always a block, so `none => { retry }` is covered too). `retry` as an

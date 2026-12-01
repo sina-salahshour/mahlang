@@ -43,6 +43,9 @@ pub const STUCK_MESSAGE: &str = "the wait can never finish: every thread is wait
 pub const JOB_STUCK_MESSAGE: &str = "the job never finished: it waits on a Promise nothing will settle";
 pub const AWAIT_DEADLOCK_MESSAGE: &str = "deadlock: this await would never end (it waits, through threads, for itself)";
 
+// Dynamic cell keys are disjoint from legacy bytecode's u64 indices.
+const REF_KEY_BASE: u128 = 1 << 64;
+
 // -- M45: transactions (docs/contracts/M45_atomic.md #5, #6) ------------------
 
 /// A transaction that failed this many attempts runs its next one exclusive.
@@ -104,6 +107,7 @@ pub const ATOMIC_REFUSED_NATIVES: &[&str] = &[
     "thread.channel_recv",
     "thread.channel_try_recv",
     "thread.channel_close",
+    "thread.ref_new",
 ];
 /// How long an exclusivity wait sleeps before looking again (#6.9).
 const EXCL_WAIT: Duration = Duration::from_millis(50);
@@ -122,6 +126,7 @@ pub enum SendValue {
     Number(SendDecimal),
     Str(String),
     Type { kind: u8, index: usize, name: String },
+    RefToken(u64),
     Ref(usize),
 }
 
@@ -282,6 +287,7 @@ impl Copier {
         Ok(match v {
             Value::None => SendValue::None,
             Value::Absent => SendValue::Absent,
+            Value::RefToken(k) => SendValue::RefToken(*k),
             Value::Bool(b) => SendValue::Bool(*b),
             Value::Number(n) => SendValue::Number(n.to_send()),
             Value::Str(s) => SendValue::Str(s.to_string()),
@@ -494,6 +500,7 @@ pub fn same_copy(a: &Payload, b: &Payload) -> bool {
             (SendValue::Bool(p), SendValue::Bool(q)) if p == q => continue,
             (SendValue::Number(p), SendValue::Number(q)) if p == q => continue,
             (SendValue::Str(p), SendValue::Str(q)) if p == q => continue,
+            (SendValue::RefToken(p), SendValue::RefToken(q)) if p == q => continue,
             (SendValue::Type { kind: k1, index: i1, .. }, SendValue::Type { kind: k2, index: i2, .. })
                 if k1 == k2 && i1 == i2 =>
             {
@@ -579,6 +586,7 @@ impl Materialized {
         match v {
             SendValue::None => Value::None,
             SendValue::Absent => Value::Absent,
+            SendValue::RefToken(k) => Value::RefToken(*k),
             SendValue::Bool(b) => Value::Bool(*b),
             SendValue::Number(n) => Value::Number(Decimal::from_send(n.clone())),
             SendValue::Str(s) => Value::Str(Rc::from(s.as_str())),
@@ -916,10 +924,11 @@ pub struct RtState {
     /// M45 (#6.1): index -> (stored strict copy, version); the version
     /// clock; retry waits by (vm id, pending id) with the indices they
     /// watch; the exclusivity token.
-    shared: HashMap<u64, (Arc<Payload>, u64)>,
+    shared: HashMap<u128, (Arc<Payload>, u64)>,
+    next_ref: u64,
     clock: u64,
-    watchers: HashMap<u64, BTreeSet<(u64, u64)>>,
-    retry_waits: HashMap<(u64, u64), Vec<u64>>,
+    watchers: HashMap<u128, BTreeSet<(u64, u64)>>,
+    retry_waits: HashMap<(u64, u64), Vec<u128>>,
     /// (tx serial, vm id)
     excl_owner: Option<(u64, u64)>,
     excl_queue: VecDeque<u64>,
@@ -962,7 +971,10 @@ pub struct ThreadRuntime {
 
 impl ThreadRuntime {
     pub fn new(program: Arc<Program>, args: &[String], test_mode: bool) -> ThreadRuntime {
-        let state = RtState { next_thread: 1, next_job: 1, next_semaphore: 1, next_channel: 1, ..RtState::default() };
+        let state = RtState {
+            next_thread: 1, next_job: 1, next_semaphore: 1, next_channel: 1,
+            ..RtState::default()
+        };
         ThreadRuntime {
             state: Mutex::new(state),
             excl_cv: Condvar::new(),
@@ -1059,7 +1071,7 @@ impl ThreadRuntime {
 
     /// The store's `(value, version)` of shared variable `k` (absent:
     /// `(none, 0)`).
-    pub fn read_shared(&self, k: u64) -> (Arc<Payload>, u64) {
+    pub fn read_shared(&self, k: u128) -> (Arc<Payload>, u64) {
         let st = self.lock();
         match st.shared.get(&k) {
             Some((p, v)) => (p.clone(), *v),
@@ -1069,7 +1081,7 @@ impl ThreadRuntime {
 
     /// A plain assignment outside a transaction (`stored` is a strict copy):
     /// a new version, waking `retry` waiters of `k`.
-    pub fn write_shared(&self, vm_id: u64, k: u64, stored: Payload) {
+    pub fn write_shared(&self, vm_id: u64, k: u128, stored: Payload) {
         let st = self.lock();
         let mut st = self.wait_no_excl(st, vm_id, None);
         st.clock += 1;
@@ -1090,7 +1102,7 @@ impl ThreadRuntime {
 
     /// Validate `reads` and publish `publish` atomically (a read-only
     /// transaction neither waits nor validates); releases the token.
-    pub fn tx_commit(&self, vm_id: u64, serial: u64, reads: &[(u64, u64)], publish: Vec<(u64, Payload)>) -> bool {
+    pub fn tx_commit(&self, vm_id: u64, serial: u64, reads: &[(u128, u64)], publish: Vec<(u128, Payload)>) -> bool {
         let mut st = self.lock();
         if !publish.is_empty() {
             st = self.wait_no_excl(st, vm_id, Some(serial));
@@ -1099,7 +1111,7 @@ impl ThreadRuntime {
             }
             st.clock += 1;
             let clock = st.clock;
-            let keys: Vec<u64> = publish.iter().map(|(k, _)| *k).collect();
+            let keys: Vec<u128> = publish.iter().map(|(k, _)| *k).collect();
             for (k, p) in publish {
                 st.shared.insert(k, (Arc::new(p), clock));
             }
@@ -1117,13 +1129,13 @@ impl ThreadRuntime {
 
     /// Register pending entry `pid` of VM `vm_id` as a retry wait on
     /// `reads`; false = one of them changed already (run again now).
-    pub fn register_retry(&self, vm_id: u64, pid: u64, reads: &[(u64, u64)]) -> bool {
+    pub fn register_retry(&self, vm_id: u64, pid: u64, reads: &[(u128, u64)]) -> bool {
         let mut st = self.lock();
         if !st.reads_valid(reads) {
             return false;
         }
         let key = (vm_id, pid);
-        let keys: Vec<u64> = reads.iter().map(|(k, _)| *k).collect();
+        let keys: Vec<u128> = reads.iter().map(|(k, _)| *k).collect();
         for &k in &keys {
             st.watchers.entry(k).or_default().insert(key);
         }
@@ -1330,12 +1342,12 @@ impl RtState {
         false
     }
 
-    fn reads_valid(&self, reads: &[(u64, u64)]) -> bool {
+    fn reads_valid(&self, reads: &[(u128, u64)]) -> bool {
         reads.iter().all(|(k, version)| self.shared.get(k).map_or(0, |(_, v)| *v) == *version)
     }
 
     /// M45 #6.5: wake every retry wait watching one of `keys`.
-    fn wake_watchers(&mut self, keys: &[u64]) {
+    fn wake_watchers(&mut self, keys: &[u128]) {
         for k in keys {
             let Some(waiting) = self.watchers.remove(k) else { continue };
             for key in waiting {
@@ -1952,8 +1964,40 @@ pub fn owns_tx(task: &TaskRef) -> bool {
     matches!(&t.tx, Some(tx) if tx.borrow().owner == task_key(task))
 }
 
+pub fn ref_new(vm: &Vm, value: &Value) -> RResult<Value> {
+    let Ok(stored) = payload_of(value) else {
+        return shared_not_sendable(None);
+    };
+    let mut state = vm.rt.lock();
+    let index = state.next_ref;
+    state.next_ref = index.checked_add(1).ok_or_else(|| RuntimeError::new("too many shared cells"))?;
+    state.shared.insert(REF_KEY_BASE + u128::from(index), (Arc::new(stored), 0));
+    Ok(Value::RefToken(index))
+}
+
+fn ref_index(task: &TaskRef, token: &Value, operation: &str) -> RResult<u128> {
+    let Value::RefToken(index) = token else {
+        return Err(RuntimeError::with_kind("invalid thread.Ref handle", ErrorKind::TypeMismatch));
+    };
+    if task.borrow().tx.is_none() {
+        return throw_thread_error("outside_atomic", &format!("Ref.{operation} must run inside 'atomic {{ }}'"));
+    }
+    Ok(REF_KEY_BASE + u128::from(*index))
+}
+
+pub fn ref_get(vm: &mut Vm, task: &TaskRef, token: &Value) -> RResult<Value> {
+    let index = ref_index(task, token, "get")?;
+    get(vm, task, index, None, true)
+}
+
+pub fn ref_set(vm: &mut Vm, task: &TaskRef, token: &Value, value: &Value) -> RResult<Value> {
+    let index = ref_index(task, token, "set")?;
+    set(vm, task, index, None, value.clone())?;
+    Ok(Value::None)
+}
+
 /// `sharedget k, name, mode` (`working` = mode 1).
-pub fn get(vm: &mut Vm, task: &TaskRef, k: u64, name: &Rc<str>, working: bool) -> RResult<Value> {
+pub fn get(vm: &mut Vm, task: &TaskRef, k: u128, name: Option<&Rc<str>>, working: bool) -> RResult<Value> {
     let tx = task.borrow().tx.clone();
     let Some(tx) = tx else {
         if working {
@@ -1975,7 +2019,7 @@ pub fn get(vm: &mut Vm, task: &TaskRef, k: u64, name: &Rc<str>, working: bool) -
             t.reads.push((k, version));
             t.entries.push(TxEntry {
                 index: k,
-                name: name.clone(),
+                name: name.cloned(),
                 base: Some(p),
                 working: working_value,
                 assigned: false,
@@ -1994,7 +2038,7 @@ pub fn get(vm: &mut Vm, task: &TaskRef, k: u64, name: &Rc<str>, working: bool) -
 }
 
 /// `sharedset k, name, src`.
-pub fn set(vm: &mut Vm, task: &TaskRef, k: u64, name: &Rc<str>, v: Value) -> RResult<()> {
+pub fn set(vm: &mut Vm, task: &TaskRef, k: u128, name: Option<&Rc<str>>, v: Value) -> RResult<()> {
     let tx = task.borrow().tx.clone();
     if let Some(tx) = tx {
         let w = copy_local(&v);
@@ -2006,7 +2050,7 @@ pub fn set(vm: &mut Vm, task: &TaskRef, k: u64, name: &Rc<str>, v: Value) -> RRe
             }
             None => t.entries.push(TxEntry {
                 index: k,
-                name: name.clone(),
+                name: name.cloned(),
                 base: None,
                 working: w,
                 assigned: true,
@@ -2016,10 +2060,18 @@ pub fn set(vm: &mut Vm, task: &TaskRef, k: u64, name: &Rc<str>, v: Value) -> RRe
         return Ok(());
     }
     let Ok(stored) = payload_of(&v) else {
-        return throw_thread_error("not_sendable", &format!("shared variable '{name}' can't hold a Promise"));
+        return shared_not_sendable(name.map(Rc::as_ref));
     };
     vm.rt.write_shared(vm.vm_id, k, stored);
     Ok(())
+}
+
+fn shared_not_sendable<T>(name: Option<&str>) -> RResult<T> {
+    let message = match name {
+        Some(name) => format!("shared variable '{name}' can't hold a Promise"),
+        None => "a shared cell can't hold a Promise".to_string(),
+    };
+    throw_thread_error("not_sendable", &message)
 }
 
 /// `tx_start`, guarded: any error but a restart ends the transaction.
@@ -2116,8 +2168,7 @@ fn end_in(rt: &ThreadRuntime, vm_id: u64, task: &TaskRef) -> RResult<()> {
         }
     }
     guarded(rt, task, &tx, |rt| {
-        let mut publish: Vec<(u64, Payload)> = Vec::new();
-        let mut refused: Option<Rc<str>> = None;
+        let mut publish: Vec<(u128, Payload)> = Vec::new();
         let (serial, reads) = {
             let t = tx.borrow();
             for entry in &t.entries {
@@ -2125,8 +2176,7 @@ fn end_in(rt: &ThreadRuntime, vm_id: u64, task: &TaskRef) -> RResult<()> {
                     continue;
                 }
                 let Ok(stored) = payload_of(&entry.working) else {
-                    refused = Some(entry.name.clone());
-                    break;
+                    return shared_not_sendable(entry.name.as_deref());
                 };
                 if !entry.assigned {
                     if let Some(base) = &entry.base {
@@ -2139,11 +2189,6 @@ fn end_in(rt: &ThreadRuntime, vm_id: u64, task: &TaskRef) -> RResult<()> {
             }
             (t.serial, t.reads.clone())
         };
-        if let Some(name) = refused {
-            rt.end_attempt(serial);
-            task.borrow_mut().tx = None;
-            return throw_thread_error("not_sendable", &format!("shared variable '{name}' can't hold a Promise"));
-        }
         if !rt.tx_commit(vm_id, serial, &reads, publish) {
             return Err(RuntimeError::restart(TxSignal::Conflict));
         }

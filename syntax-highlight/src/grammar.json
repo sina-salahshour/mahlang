@@ -31,10 +31,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "shared_let_stmt"
-        },
-        {
-          "type": "SYMBOL",
           "name": "struct_decl"
         },
         {
@@ -252,10 +248,6 @@
             },
             {
               "type": "SYMBOL",
-              "name": "shared_let_stmt"
-            },
-            {
-              "type": "SYMBOL",
               "name": "fn_stmt"
             },
             {
@@ -442,19 +434,6 @@
             "type": "SYMBOL",
             "name": "expr"
           }
-        }
-      ]
-    },
-    "shared_let_stmt": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "shared"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "let_stmt"
         }
       ]
     },

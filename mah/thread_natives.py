@@ -13,6 +13,7 @@ from .runtime_values import (
     Closure,
     MahRuntimeError,
     MahThrow,
+    RefToken,
     StructInstance,
     VectorValue,
     display_name,
@@ -150,6 +151,32 @@ def _channel_closed(ctx, args):
     return ctx.thread.rt.channel_closed(args[0])
 
 
+def _ref_new(ctx, args):
+    return ctx.thread.rt.new_ref(args[0])
+
+
+def _ref_access(ctx, token, operation):
+    if not isinstance(token, RefToken):
+        raise MahRuntimeError("invalid thread.Ref handle", kind="TypeMismatch")
+    task = ctx.current_task()
+    if task.tx is None:
+        raise MahThrow(thread_error("outside_atomic", f"Ref.{operation} must run inside 'atomic {{ }}'"))
+    return task
+
+
+def _ref_get(ctx, args):
+    (token,) = args
+    task = _ref_access(ctx, token, "get")
+    return ctx.thread.get(task, token, None, 1)
+
+
+def _ref_set(ctx, args):
+    token, value = args
+    task = _ref_access(ctx, token, "set")
+    ctx.thread.set(task, token, None, value)
+    return NONE_VALUE
+
+
 NATIVES = {
     "thread.spawn": (3, _spawn),
     "thread.submit": (3, _submit),
@@ -170,4 +197,7 @@ NATIVES = {
     "thread.channel_close": (1, _channel_close),
     "thread.channel_len": (1, _channel_len),
     "thread.channel_closed": (1, _channel_closed),
+    "thread.ref_new": (1, _ref_new),
+    "thread.ref_get": (1, _ref_get),
+    "thread.ref_set": (2, _ref_set),
 }

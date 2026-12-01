@@ -6,6 +6,9 @@ tags: [changelog]
 version: "0.4.0"
 ---
 
+> These examples describe the 0.4.0 syntax. The current [thread guide](/std/thread)
+> uses `thread.ref` for shared cells.
+
 This release (milestones M44 and M45) lets a Mah program use more than one core. A
 new module, `std:thread`, runs jobs on other OS threads; `shared let`
 variables and `atomic { }` blocks (software transactional memory) share state

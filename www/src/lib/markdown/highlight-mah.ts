@@ -44,9 +44,8 @@ const KEYWORDS = new Set([
 	'extern',
 	// M28: contextual, only before a test block's name; never a name in docs.
 	'test',
-	// M44/M45: contextual (`shared let`, `atomic { }`, `retry` inside it);
+	// M45: contextual (`atomic { }`, `retry` inside it);
 	// never a name in docs.
-	'shared',
 	'atomic',
 	'retry'
 ]);

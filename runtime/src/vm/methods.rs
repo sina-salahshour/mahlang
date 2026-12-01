@@ -95,6 +95,7 @@ pub fn format_value(val: &Value, recurse: &mut dyn FnMut(&Value) -> RResult<Stri
         Value::Type(t) => display_name(&t.name).to_string(),
         Value::Bytes(b) => super::bytes::to_string(&b.borrow()),
         Value::Absent => "<absent>".to_string(),
+        Value::RefToken(_) => "<ref>".to_string(),
     })
 }
 
@@ -296,7 +297,8 @@ pub fn map_remove(m: &MapRef, key: &Value, names: &BuiltinTypeNames) -> RResult<
 
 pub fn deep_copy(value: &Value, memo: &mut HashMap<usize, Value>) -> Value {
     match value {
-        Value::None | Value::Bool(_) | Value::Number(_) | Value::Str(_) | Value::Function(_) | Value::Promise(_) => {
+        Value::None | Value::Bool(_) | Value::Number(_) | Value::Str(_) | Value::Function(_) | Value::Promise(_)
+        | Value::RefToken(_) => {
             value.clone()
         }
         Value::Vector(v) => {

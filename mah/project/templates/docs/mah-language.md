@@ -733,182 +733,45 @@ worker.join()                                # close it and wait for its jobs
 - `t.close()` stops taking jobs (`close(cancel: true)` drops the queued
   ones), `t.join()` closes and waits, `t.pending()` counts jobs.
 
-**Shared variables.** `shared let NAME = value` (top level only) declares a
-variable every thread shares. Reading it gives a copy and never waits;
-assigning it (`NAME = value`) is atomic; to change it in place (`push`,
-`x[k] = v`) or to read and write it together, do it inside `atomic { ... }`:
+**Shared cells.** Create a shared cell with `thread.ref(value)` at module scope or inside a
+function. Each call creates a fresh cell. A closure, job argument, channel
+message, or job result can carry a reference to the same cell.
 
 ```mah
 import thread from "std:thread"
 
-shared let hits = 0
-shared let log: Vector<String> = []
-
-fn visit(n) {
-    atomic {
-        hits = hits + 1
-        log.push("visit " + n)
-    }
+fn count_jobs() {
+    let count = thread.ref(0)
+    let worker = thread.spawn()
+    let job = worker.run(fn(cell) {
+        atomic { cell.set(cell.get() + 1) }
+    }, count)
+    job.await
+    worker.join()
+    atomic { count.get() }
 }
 
-let pool = thread.spawn(workers: 4)
-let jobs = []
-for let n in 0..8 { jobs.push(pool.run(visit, n)) }
-for let j in jobs { j.await }
-let seen = log                               # a copy
-print(hits, seen.len())                      # 8 8
-let next = atomic {                          # an atomic's value is its body's
-    hits = hits + 1
-    hits
-}
-print(next)                                  # 9
+print(count_jobs())  # 1
 ```
 
-- `atomic { body }` runs `body` as one transaction: it reads a consistent
-  snapshot of the shared variables, and its changes are published all at
-  once when it ends. If another thread changed what it read in the meantime,
-  it runs again from the start, so the body can't do I/O, wait or start
-  tasks: `print`, `input`, `.await`, `sleep_async` and `detach` written in it
-  are compile errors, and a function it calls that does them throws
-  `ThreadError` `in_atomic`. A throw out of it publishes nothing. An `atomic`
-  inside another (directly or in a function it calls) joins it.
-- Several variables change together, and no thread ever sees half of it:
-
-```mah
-shared let checking = 100
-shared let savings = 50
-
-fn transfer(amount) {
-    atomic {
-        if checking < amount { throw RuntimeError.ArgumentError { message: "not enough" } }
-        checking = checking - amount
-        savings = savings + amount
-    }
-}
-
-transfer(30)
-let both = atomic { [checking, savings] }    # read both from one snapshot
-print(both[0], both[1], both[0] + both[1])   # 70 80 150
-```
-
-- `retry` (only inside `atomic { }`) gives up this run of the transaction and
-  waits until a shared variable it read changes, then runs it again — the
-  way to wait for a condition (other tasks keep running meanwhile):
-
-```mah
-import thread from "std:thread"
-
-shared let queue = []
-
-fn take() {
-    atomic {
-        if queue.len() == 0 { retry }
-        queue.pop_start()
-    }
-}
-
-let worker = thread.spawn()
-let got = worker.run(take)
-atomic { queue.push("job 1") }
-print(got.await)                             # job 1
-worker.join()
-```
-
-- A transaction that had to run again 8 times runs its next attempt alone:
-  while it does, every other thread's commits and shared assignments wait
-  for it. So every `atomic` finishes.
-- Compile errors outside `atomic`: a method call on a shared variable
-  (`xs.push(1)`, even `xs.len()`: read it into a local first), assigning into
-  it (`xs[0] = 1`), and `x = ... x ...`. A `shared let` holding a
-  `thread.channel()`/`semaphore()`/`spawn()` handle may call its methods
-  anywhere. Inside `atomic`: `return`/`break`/`continue` leaving the block
-  (use its value instead) and assigning a non-shared variable declared
-  outside it (`count = count + 1`; return what you need as the block's value).
-- These act on a copy and change nothing shared: `let s = xs; s.push(1)`,
-  passing `xs` to a function that changes its parameter, changing the loop
-  variable of `for let item in xs` (the checker warns about the last two).
-  Inside `atomic { }` they all work on the transaction's value. `x = g()`
-  where `g` reads `x` can lose updates: write `atomic { x = g() }`. A helper
-  that changes a shared variable in place must itself use `atomic { }`.
-- Not undone when the block runs again: anything that isn't a shared
-  variable — changing an object reached from an outer variable
-  (`outer.push(x)`), assigning an outer variable from a function or closure
-  the block calls, `std:random` draws; `ch.len()`/`s.available()` read live
-  state that isn't part of the snapshot.
-- Reads outside `atomic` happen one variable at a time; to read several
-  shared variables consistently, read them together:
-  `let both = atomic { [x, y] }`. A shared read happens at its place in
-  left-to-right evaluation, and every read outside `atomic` copies the whole
-  value: read a big one once into a local, or work inside one `atomic`.
-- Inside `atomic`, wait for a condition with `retry`, not a loop: the body
-  reads a snapshot, so `atomic { while !ready { } }` never sees `ready`
-  change. A plain read needs no `atomic`: `while !stop { ... }` sees changes.
-- `atomic {` needs its `{` on the same line, and in an `if`/`while`/`for`/
-  `match` head it must be in parentheses: `if (atomic { ready }) { ... }`.
-  `retry` is the keyword alone on its line or before `}`/`;`/`,`/`)`/`]`
-  inside `atomic`; a variable named `retry` that such a `retry` would see is a
-  compile error (rename it). Elsewhere `atomic` and `retry` are ordinary
-  names.
-- A job (and the program) stays alive while one of its tasks waits in
-  `retry`. A wait that can never end — every thread waiting, including a
-  `retry` nobody can wake — throws `ThreadError` `stuck`; an `.await`/`join`
-  cycle through threads throws `deadlock`.
-
-**Why these rules.**
-
-- *In-place changes and `x = f(x)` need `atomic`.* A shared variable's value
-  lives outside every thread, and outside a transaction a read gives a copy:
-  `xs.push(1)` would change a temporary copy and the push would be silently
-  lost, so it's a compile error. `count = count + 1` reads, then writes, and
-  another thread can write in between — two threads adding one each can
-  lose an increment:
-
-  ```text
-  thread A: reads count (5)    thread B: reads count (5)
-  thread A: writes 6           thread B: writes 6        # should be 7
-  ```
-
-  Inside `atomic { count = count + 1 }`, B's commit sees that `count` changed
-  after B read it, throws the attempt away and runs it again on 6. The
-  compiler only catches the read and the write in one statement: `let y =
-  count` and then `count = y + 1` compiles and has the same race. Rule: **to
-  change a shared value based on itself, or in place, do it inside
-  `atomic { }`.**
-- *No I/O, waiting or new tasks inside `atomic`.* The body can run more than
-  once, or be thrown away. Its shared-variable changes are private copies, so
-  undoing them is safe; effects on the outside world are not: a `print`
-  would print twice, an HTTP request or file write would happen twice, a
-  channel message from an attempt that never counted would still arrive, a
-  `recv` would take a message the rerun then doesn't get, a semaphore permit
-  would never be given back, a `detach`ed task would escape. Waiting
-  (`.await`, sleeps) widens the window for conflicts, and in exclusive mode
-  it would hold up every other thread's commits — if what it waits for needs
-  one of them, that's a deadlock. `retry` is the safe way to wait. The
-  compiler rejects what it can see; a call can hide an effect (`fn log(m) {
-  print(m) }` called in the block), so the runtime throws `ThreadError`
-  `in_atomic` too. (Haskell enforces the same rule with its type system,
-  Clojure with `io!`.) Decide inside, act outside:
-
-```mah
-shared let stock = 3
-
-let sold = atomic {
-    if stock > 0 {
-        stock = stock - 1
-        true
-    } else {
-        false
-    }
-}
-if sold { print("sold one") }                # runs once, after the commit
-```
-
-- *`shared let` is top level only.* Every thread runs its own copy of the
-  program, and locals exist per call and are copied into jobs. A top-level
-  `shared let` has one identity every thread agrees on, the compiler can see
-  every use of it (so it can enforce these rules), and its value lives as
-  long as the program. First-class shared cells (`thread.ref`), made at run
-  time and passed around, are planned as a follow-up.
+- `cell.get()` reads the transaction's working value. If it is a collection
+  or struct, you can mutate the working value inside that transaction.
+  `cell.set(value)` replaces it with a copy. Both methods need an active
+  transaction, including when called through a helper.
+- `atomic { body }` publishes changes to all the cells together. The
+  runtime reruns the body on a conflict. An error escaping the transaction
+  discards its changes. Nested `atomic` blocks join the outer transaction.
+  Put related reads and writes in the same block.
+- `let snapshot = atomic { cell.get() }` gives you a local value. Changing
+  that value afterward has no effect on the cell. Reads from several cells
+  belong in one block when they need to agree.
+- `retry` ends the current attempt, waits until a cell it read changes, and
+  runs the body again. For a queue, use
+  `atomic { if queue.get().len() == 0 { retry }; queue.get().pop_start() }`.
+- Allocate cells, do I/O, and wait on jobs outside transactions. The runtime
+  reports `ThreadError` with kind `outside_atomic` for cell access without a
+  transaction and `in_atomic` for disallowed effects inside one. A cell
+  cannot hold a value containing a Promise.
 
 **Semaphores and channels** are shared by every thread too:
 

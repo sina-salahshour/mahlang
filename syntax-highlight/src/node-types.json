@@ -125,10 +125,6 @@
           "named": true
         },
         {
-          "type": "shared_let_stmt",
-          "named": true
-        },
-        {
           "type": "struct_decl",
           "named": true
         },
@@ -429,10 +425,6 @@
         },
         {
           "type": "return_stmt",
-          "named": true
-        },
-        {
-          "type": "shared_let_stmt",
           "named": true
         },
         {
@@ -760,10 +752,6 @@
         },
         {
           "type": "let_stmt",
-          "named": true
-        },
-        {
-          "type": "shared_let_stmt",
           "named": true
         },
         {
@@ -1981,21 +1969,6 @@
     }
   },
   {
-    "type": "shared_let_stmt",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "let_stmt",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "sleep_async_call",
     "named": true,
     "fields": {},
@@ -2143,10 +2116,6 @@
         },
         {
           "type": "return_stmt",
-          "named": true
-        },
-        {
-          "type": "shared_let_stmt",
           "named": true
         },
         {
@@ -2930,10 +2899,6 @@
   },
   {
     "type": "return",
-    "named": false
-  },
-  {
-    "type": "shared",
     "named": false
   },
   {

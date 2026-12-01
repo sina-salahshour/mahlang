@@ -1,12 +1,8 @@
 """M44/M45 (docs/contracts/M44_threads.md §11.3, M45_atomic.md §11.3): the
 LSP on threads syntax.
 
-`shared`, `atomic` and `retry` are contextual keywords (ordinary `ID`
-tokens), so hover recognizes them positionally, exactly where the compiler
-reads them as keywords; a `shared let` hovers as a shared variable; rename
-works through `atomic` bodies; completion offers the three keywords;
-resolver errors (E1, E6b, E9) and checker warnings (W1) show up as
-diagnostics. Calls `mah.lsp.analysis` directly, like the other LSP tests.
+`atomic` and `retry` are contextual keywords. Test their hover and
+completion, navigation through atomic bodies, and transaction diagnostics.
 """
 
 import os
@@ -45,16 +41,10 @@ def _apply_edits(text: str, edits: list) -> str:
     return text
 
 
-SOURCE = "shared let n = 0\natomic { n = n + 1 }\nprint(n)\n"
+SOURCE = "let n = 0\natomic { n + 1 }\nprint(n)\n"
 
 
 class ThreadHoverTests(unittest.TestCase):
-    def test_shared_is_a_keyword_before_let(self):
-        value = _hover(SOURCE, SOURCE.index("shared"))
-        self.assertIsNotNone(value)
-        self.assertTrue(value.startswith("**keyword** `shared`"), value)
-        self.assertIn("atomic { ... }", value)
-
     def test_atomic_is_a_keyword_before_a_block(self):
         value = _hover(SOURCE, SOURCE.index("atomic"))
         self.assertIsNotNone(value)
@@ -62,7 +52,7 @@ class ThreadHoverTests(unittest.TestCase):
         self.assertIn("transaction", value)
 
     def test_retry_is_a_keyword_inside_atomic(self):
-        text = "shared let n = 0\natomic {\n    if n == 0 { retry }\n}\n"
+        text = "let n = 0\natomic {\n    if n == 0 { retry }\n}\n"
         value = _hover(text, text.index("retry"))
         self.assertIsNotNone(value)
         self.assertTrue(value.startswith("**keyword** `retry`"), value)
@@ -110,7 +100,7 @@ class ThreadHoverTests(unittest.TestCase):
 
     def test_retry_in_a_function_written_inside_atomic_is_not_the_keyword(self):
         # #2.2: a `fn` body inside an atomic body is not inside it
-        text = "shared let n = 0\nlet retry = 1\natomic {\n    let f = fn() { retry }\n    n = f()\n}\n"
+        text = "let n = 0\nlet retry = 1\natomic {\n    let f = fn() { retry }\n    f()\n}\n"
         value = _hover(text, text.rindex("retry"))
         self.assertIsNotNone(value)
         self.assertTrue(value.startswith("**variable** `retry`"), value)
@@ -129,10 +119,10 @@ class ThreadHoverTests(unittest.TestCase):
         self.assertIsNotNone(value)
         self.assertTrue(value.startswith("**variable** `shared`"), value)
 
-    def test_a_shared_variable_hovers_as_one_with_its_type(self):
+    def test_a_variable_hovers_with_its_type(self):
         value = _hover(SOURCE, SOURCE.index("print(n)") + len("print("))
         self.assertIsNotNone(value)
-        self.assertTrue(value.startswith("**shared variable** `n`"), value)
+        self.assertTrue(value.startswith("**variable** `n`"), value)
         self.assertIn("n: Number", value)
 
     def test_detach_hover_mentions_the_thread_form(self):
@@ -142,7 +132,7 @@ class ThreadHoverTests(unittest.TestCase):
 
 class ThreadSymbolTests(unittest.TestCase):
     def test_an_atomic_block_is_not_a_document_symbol(self):
-        text = "shared let n = 0\nfn f() { atomic { n = n + 1 } }\n"
+        text = "let n = 0\nfn f() { atomic { n + 1 } }\n"
         names = [s["name"] for s in analysis.get_document_symbols(text)]
         self.assertEqual(sorted(names), ["f", "n"])
 
@@ -166,47 +156,25 @@ class ThreadNavigationTests(unittest.TestCase):
         edits = next(iter(result["changes"].values()))
         self.assertEqual(
             _apply_edits(SOURCE, edits),
-            "shared let hits = 0\natomic { hits = hits + 1 }\nprint(hits)\n",
+            "let hits = 0\natomic { hits + 1 }\nprint(hits)\n",
         )
 
 
 class ThreadCompletionTests(unittest.TestCase):
-    def test_shared_atomic_and_retry_are_offered_as_keywords(self):
+    def test_atomic_and_retry_are_offered_as_keywords(self):
         items = analysis.get_completions("let x = 1\n")
         keywords = {item["label"] for item in items if item.get("detail") == "keyword"}
-        self.assertIn("shared", keywords)
+        self.assertNotIn("shared", keywords)
         self.assertIn("atomic", keywords)
         self.assertIn("retry", keywords)
         self.assertNotIn("lock", keywords)
 
-    def test_a_shared_variable_completes_as_one(self):
-        text = "shared let counter = 0\nprint(counter)\n"
-        offset = text.index("print(") + len("print(")
-        p = _pos(text, offset)
-        items = analysis.get_completions(text, None, p["line"], p["character"])
-        details = [item["detail"] for item in items if item["label"] == "counter"]
-        self.assertIn("shared variable", details)
-
-
 class ThreadDiagnosticsTests(unittest.TestCase):
-    def test_a_method_call_outside_atomic_is_an_error(self):
-        text = "shared let xs = []\nxs.push(1)\n"
-        diagnostics = analysis.get_diagnostics(text)
-        messages = [d["message"] for d in diagnostics]
-        self.assertTrue(
-            any(
-                "Method call on shared variable 'xs' outside 'atomic { }': it would act on a copy; "
-                "wrap it in 'atomic { ... }'" in m
-                for m in messages
-            ),
-            messages,
-        )
-        error = next(d for d in diagnostics if "Method call on shared variable" in d["message"])
+    def test_removed_shared_let_suggests_ref(self):
+        diagnostics = analysis.get_diagnostics("shared let xs = []\n")
+        error = next(d for d in diagnostics if "'shared let' was removed" in d["message"])
+        self.assertIn("thread.ref", error["message"])
         self.assertEqual(error["severity"], analysis.SEVERITY_ERROR)
-        start = analysis.position_to_offset(
-            text, error["range"]["start"]["line"], error["range"]["start"]["character"]
-        )
-        self.assertEqual(start, text.index("xs.push"))
 
     def test_assigning_an_outer_variable_inside_atomic_is_an_error(self):
         diagnostics = analysis.get_diagnostics("let total = 0\natomic { total = total + 1 }\n")
@@ -220,7 +188,7 @@ class ThreadDiagnosticsTests(unittest.TestCase):
         )
 
     def test_a_clean_threads_program_has_no_errors(self):
-        text = "shared let n = 0\nfn bump() { atomic { n = n + 1 } }\nbump()\nprint(n)\n"
+        text = "let n = 0\nfn bump() { atomic { n + 1 } }\nbump()\nprint(n)\n"
         diagnostics = analysis.get_diagnostics(text)
         self.assertEqual(
             [d for d in diagnostics if d["severity"] == analysis.SEVERITY_ERROR], [], diagnostics

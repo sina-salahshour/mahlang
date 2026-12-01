@@ -63,6 +63,7 @@ class TreeSitterGrammarTests(unittest.TestCase):
         generated = json.loads(_read("syntax-highlight", "src", "grammar.json"))
         self.assertIn("atomic_expr", generated["rules"])
         self.assertNotIn("lock_expr", generated["rules"])
+        self.assertNotIn("shared_let_stmt", generated["rules"])
         self.assertNotIn("_lock_target", generated["rules"])
 
     def test_highlights_color_atomic_and_statement_retry_last(self):
@@ -81,7 +82,8 @@ class WebsiteHighlighterTests(unittest.TestCase):
         source = _read("www", "src", "lib", "markdown", "highlight-mah.ts")
         keywords = source[source.index("const KEYWORDS") : source.index("]);")]
         words = set(re.findall(r"'([a-z_]+)'", keywords))
-        self.assertTrue({"shared", "atomic", "retry"} <= words, words)
+        self.assertTrue({"atomic", "retry"} <= words, words)
+        self.assertNotIn("shared", words)
         self.assertNotIn("lock", words)
 
 

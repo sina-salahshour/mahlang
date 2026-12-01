@@ -257,7 +257,7 @@ let x = input("decimal: ").to_number()   # warning: unhandled NumberParseError, 
 
 ## Threads (M44, M45, landed)
 
-`std:thread`, `detach(t)`, `shared let`/`atomic { }` and channels
+`std:thread`, `detach(t)`, `thread.ref`/`atomic { }` and channels
 (docs/contracts/M44_threads.md, docs/contracts/M45_atomic.md, docs/STDLIB.md)
 add one error type,
 `ThreadError`, declared in the **prelude** (so it needs no import, and its
@@ -277,10 +277,11 @@ impl Error for ThreadError {
 | `cancelled` | a queued job dropped by `close(cancel: true)` (`thread 'NAME' was closed before this job started`) |
 | `deadlock` | an `.await` or `t.join()` that would wait, through jobs or joins, for itself (`deadlock: this await would never end (it waits, through threads, for itself)`); `t.join()` from one of `t`'s own jobs (`deadlock: a thread can't join itself`) |
 | `stuck` | a semaphore, channel, join, job-reply or `retry` wait while every thread of the run is waiting (`the wait can never finish: every thread is waiting`); a job whose root waits on a Promise nothing will settle (`the job never finished: it waits on a Promise nothing will settle`); `retry` in a transaction attempt that read no shared variable (`retry can never wake up: this transaction read no shared variable`) |
-| `not_sendable` | a Promise inside `t.run`'s arguments, a job's result or error, or a channel message (`a Promise can't be sent to another thread`); a shared variable assigned, or an `atomic` block committing, a value with a Promise inside (`shared variable 'VAR' can't hold a Promise`) |
+| `not_sendable` | a Promise inside `t.run`'s arguments, a job's result or error, or a channel message (`a Promise can't be sent to another thread`); a shared cell initialized or committed with a value containing a Promise (`a shared cell can't hold a Promise`) |
 | `foreign_promise` | `.await`, in a job, of a Promise that was still pending when it was copied into the job |
 | `over_release` | `Semaphore.release` with every permit free |
-| `in_atomic` | `.await`, `detach` or one of the 53 side-effecting natives (all of io, fs and socket, timers, settling Promises, `process.exit`/`run`/`env_set`/`env_remove`, the `std:thread` operations that act on other threads) while the task is in an `atomic` transaction, lexically or in a function it calls (`'NAME' can't run inside 'atomic { }': its body may run more than once`; NAME is `.await`, `detach` or the native's name, e.g. `io.write` for `print`) |
+| `outside_atomic` | `Ref.get()` or `Ref.set(value)` without an active transaction |
+| `in_atomic` | `.await`, `detach` or a disallowed native (all of io, fs and socket, timers, settling Promises, `process.exit`/`run`/`env_set`/`env_remove`, the `std:thread` operations that act on other threads) while the task is in an `atomic` transaction, lexically or in a function it calls (`'NAME' can't run inside 'atomic { }': its body may run more than once`; NAME is `.await`, `detach` or the native's name, e.g. `io.write` for `print`) |
 
 - **Tracked where declared**: `std:thread`'s functions that can throw it
   declare `throws ThreadError` (like `std:socket`'s `SocketError`), so in a
@@ -307,35 +308,12 @@ impl Error for ThreadError {
   store a Promise publishes nothing and throws `not_sendable` at the end of
   the `atomic`, outside the transaction. A `retry` wait that fails (`stuck`)
   is thrown at the `atomic` expression.
-- **Compile errors** (resolver/codegen, exact texts in
-  docs/contracts/M45_atomic.md §4): outside `atomic`, a method call on a
-  shared variable (`Method call on shared variable 'xs' outside 'atomic { }':
-  it would act on a copy; wrap it in 'atomic { ... }'`), an assignment into
-  one (`Assignment into shared variable 'xs' outside 'atomic { }': it would
-  change a copy; wrap it in 'atomic { ... }'`), `x = ... x ...` (`'x = ...'
-  reads shared variable 'x' outside 'atomic { }': another thread can change
-  it in between; wrap it in 'atomic { ... }'`); inside `atomic`, `.await`,
-  `sleep_async`, `print`, `input` or `detach` (`'WHAT' can't be used inside
-  'atomic { }': its body may run more than once`), `return`/`break`/
-  `continue` leaving it (`'KEYWORD' can't leave an 'atomic { }' block (use
-  the block's value instead)`), assigning a non-shared variable declared
-  outside it (`'NAME' is declared outside 'atomic { }', and changing it there
-  isn't undone when the block runs again; return what you need as the
-  block's value`); `retry` outside `atomic` (`'retry' is only allowed inside
-  'atomic { }'`), the keyword `retry` where a variable `retry` is visible
-  (`'retry' here is the keyword (it ends this 'atomic { }' run); rename the
-  variable 'retry'`); `'shared let' is only allowed at the top level of a
-  file`, `'x' is a shared variable and can't be declared again in the same
-  scope`. Two `detach(t)` parse errors: `detach(t) needs an
-  expression; write 'detach(t) { ... }'` (a statement after `detach(t)` on
-  the same line) and `detach(t) and its operand must be on the same line;
-  write 'detach(t) {' on one line` (`detach (name)` then `{` on the next
-  line). The checker reports `detach(...) needs a thread.Thread, got T` when
-  it knows the type, and three warnings: `detach (...)` that isn't the
-  thread form although its parenthesized expression is a Thread, a shared
-  variable passed as a copy to a call (`... to change it, call inside
-  'atomic { ... }'`), and assigning into the loop variable of `for let item
-  in shared_vec` (`... loop inside 'atomic { ... }'`).
+- **Compile errors.** An `atomic` block rejects direct `.await`,
+  `sleep_async`, `print`, `input`, and `detach`. A `return`, `break`, or
+  `continue` cannot leave the block. The resolver also rejects assignments
+  to bindings declared outside the block and the use of `retry` as a
+  keyword where a binding named `retry` is visible. The compiler reports a
+  migration error for the removed `shared let` declaration.
 
 **M44 compatibility notes.** Three things that compiled before mean
 something else or stop compiling:

@@ -286,21 +286,13 @@ contracts docs/contracts/M44_threads.md and docs/contracts/M45_atomic.md, and
 the discussion paper docs/contracts/M44_threads_options.md. A `std:thread` Thread is a queue of
 jobs; `detach(t) expr` and `t.run(f, ...args)` run work on it, in an isolated
 VM, on a copy of every global and of what it captures, taken when the job is
-queued. `shared let` variables live outside every VM and change in place only
-inside `atomic { }` transactions (which rerun on conflict, wait with `retry`,
+queued. `thread.ref` creates shared cells whose identity survives those
+copies. Read or modify a cell inside `atomic { }` transactions (which rerun on conflict, wait with `retry`,
 and go exclusive after 8 failed attempts); `Semaphore` and `Channel` are
 process-wide.
 
 Deferred (follow-ups):
 
-- First-class shared cells, `thread.ref(value)`: a shared value made at run
-  time and passed around (to functions, into jobs, inside structs), read and
-  changed only inside `atomic { }` like a `shared let`. Today shared state is
-  top-level `shared let` only, because a top-level name is the one identity
-  every thread (each running its own copy of the program) agrees on and the
-  compiler can see every use; a ref's identity would travel with the value
-  instead, so copying a ref into a job must keep it pointing at the same
-  cell.
 - Copying only the globals a job uses (free-variable slicing), instead of the
   whole main frame per job.
 - Acquire timeouts; `select` over several channels; `WaitGroup`.
@@ -329,8 +321,8 @@ Deferred (follow-ups):
   owner-less; the docs say to release with `defer`).
 - Reporting several unobserved job failures in a deterministic order (today:
   the order the replies arrived).
-- Cheaper shared reads (copy-on-write or immutable sharing of shared values);
-  every read outside `atomic` copies the whole value.
+- Cheaper shared reads through copy-on-write or immutable sharing of
+  cell values.
 - A runtime test for a job Promise settled by hand (no exported std function
   can settle another Promise today, so that path is reachable only from std
   code).

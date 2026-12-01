@@ -630,24 +630,24 @@ address, description }`.
 
 Run jobs on other threads. A thread is a queue of jobs; `detach(t) expr`
 and `t.run(f, ...args)` give Promises. A job works on a copy of every global
-and of what it captures; `shared let` variables, changed in place inside
+and of what it captures; `thread.ref` cells, accessed inside
 `atomic { }` transactions, are shared by every thread, and so are semaphores
 and channels.
 
 ```mah
 import thread from "std:thread"
 
-shared let total = 0
+let total = thread.ref(0)
 
 fn add(n) {
-    atomic { total = total + n }
+    atomic { total.set(total.get() + n) }
 }
 
 let pool = thread.spawn(workers: 4)
 let jobs = []
 for let n in 1..=10 { jobs.push(pool.run(add, n)) }
 for let j in jobs { j.await }
-print(total)                                   # 55
+print(atomic { total.get() })                  # 55
 pool.join()
 ```
 

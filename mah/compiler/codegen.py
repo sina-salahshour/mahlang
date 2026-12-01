@@ -725,10 +725,6 @@ class Codegen:
             if id(stmt) in self._hoisted_fns:
                 return  # M41b: its closure was created up front
             src = self.gen_expr(stmt.value)
-            if stmt.shared:
-                # M44: `shared let x = e` -- an atomic assignment to the store.
-                self.buf.emit(("sharedset", stmt.shared_index, self._display(stmt.name), src))
-                return
             self.buf.emit(("=", src, None, (0, stmt.address)))
         elif isinstance(stmt, AssignStmt):
             src = self.gen_expr(stmt.value)
@@ -951,9 +947,7 @@ class Codegen:
         return dest
 
     def _gen_store(self, target, src_addr) -> None:
-        if isinstance(target, Ident) and target.shared_index is not None:
-            self.buf.emit(("sharedset", target.shared_index, target.shared_name, src_addr))
-        elif isinstance(target, Ident):
+        if isinstance(target, Ident):
             self.buf.emit(("=", src_addr, None, target.address))
         elif isinstance(target, FieldAccess):
             obj_addr = self.gen_expr(target.obj)
@@ -1318,13 +1312,6 @@ class Codegen:
                 # M41a: a bare type name -- `loadtype` (docs/MAHC_FORMAT.md #4.6).
                 dest = self._temp()
                 self.buf.emit(("loadtype", expr.type_value, None, dest))
-                return dest
-            if expr.shared_index is not None:
-                # M44: a shared variable is read here, at its place in
-                # left-to-right evaluation (a copy, unless lexically inside
-                # `atomic { }`: the transaction's working value, M45).
-                dest = self._temp()
-                self.buf.emit(("sharedget", (expr.shared_index, 1 if expr.shared_atomic else 0), expr.shared_name, dest))
                 return dest
             return expr.address
         if isinstance(expr, SpreadArg):

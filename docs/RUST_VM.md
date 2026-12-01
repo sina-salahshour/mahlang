@@ -181,7 +181,9 @@ plain copies do.
   cycles survive, and refuses Promises in strict mode before the memo;
   `copy_in` rebuilds it in the receiving VM in three passes (shells,
   closures over the receiver's linked functions, fields). Numbers cross as
-  `SendDecimal`, because `Decimal` holds an `Rc`. A job's `Snapshot` is a
+  `SendDecimal`, because `Decimal` holds an `Rc`. A shared cell token crosses
+  as its runtime identity and refers to the same entry in the shared store.
+  A job's `Snapshot` is a
   `SendGraph` of the callee, its arguments, the user method table,
   decorators and hooks, plus the environment table.
 - **Workers** are `std::thread`s named `mah-NAME-I`, with the same stack

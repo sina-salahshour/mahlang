@@ -254,7 +254,7 @@ class DecoratorTests(unittest.TestCase):
 
 
 class ThreadSyntaxTests(unittest.TestCase):
-    """M44/M45 (M44_threads.md §11.4, M45_atomic.md §11.4): `detach(t)`, `shared let`,
+    """M44/M45 (M44_threads.md §11.4, M45_atomic.md §11.4): `detach(t)`,
     `atomic { }` and `retry`."""
 
     def check(self, source: str, expected: str):
@@ -270,13 +270,9 @@ class ThreadSyntaxTests(unittest.TestCase):
         self.check("let p = detach (a + b)\n", "let p = detach (a + b)\n")
         self.check("let p = detach (a + b).await\n", "let p = detach (a + b).await\n")
 
-    def test_shared_let(self):
-        self.check("shared  let x=1\n", "shared let x = 1\n")
-        self.check("shared let v: Vector<Number> =[]\n", "shared let v: Vector<Number> = []\n")
-
-    def test_export_shared_let_is_unchanged(self):
-        self.check("export shared let x = 1\n", "export shared let x = 1\n")
-        self.check("export   shared let x=1\n", "export shared let x = 1\n")
+    def test_ref(self):
+        self.check("let x=thread.ref(1)\natomic{x.set(x.get()+1)}\n",
+                   "let x = thread.ref(1)\natomic { x.set(x.get() + 1) }\n")
 
     def test_atomic(self):
         self.check("atomic{n=n+1}\n", "atomic { n = n + 1 }\n")

@@ -338,15 +338,8 @@ class Parser:
                     stmts.append(self._parse_decorated_item(end_type))
                     continue
 
-                if self._at_shared_let():
-                    # M44: `shared let NAME = value` (top level only -- the
-                    # resolver's E5).
-                    shared_tok = self.advance()
-                    stmt = self.parse_stmt()
-                    stmt.shared = True
-                    stmt.position = shared_tok.position
-                    stmts.append(stmt)
-                    continue
+                if self._at_removed_shared_let():
+                    raise SyntaxError("'shared let' was removed. Use 'let NAME = thread.ref(value)'")
 
                 if self.current.type in _STATEMENT_LEADING:
                     stmts.append(self.parse_stmt())
@@ -494,13 +487,13 @@ class Parser:
                     self.advance()
         return stmts, tail
 
-    # -- M44/M45: `shared let`, `atomic`, `retry` (contextual words) ----------
+    # -- M45: `atomic` and `retry` (contextual words) ----------
 
     def _next_on_same_line(self, tok: Token, nxt: Token) -> bool:
         start = tok.position + len(tok.literal)
         return "\n" not in self.lexer.input_str[start : nxt.position]
 
-    def _at_shared_let(self) -> bool:
+    def _at_removed_shared_let(self) -> bool:
         tok = self.current
         if tok.type is not TokenType.ID or tok.literal != "shared":
             return False

@@ -34,7 +34,7 @@ from .runtime_values import (
 
 
 class NativeContext:
-    __slots__ = ("_to_string", "_schedule_timer", "_read_line", "_cancel_timer", "_started", "io", "reflect", "thread")
+    __slots__ = ("_to_string", "_schedule_timer", "_read_line", "_cancel_timer", "_started", "io", "reflect", "thread", "current_task")
 
     def __init__(
         self,
@@ -46,6 +46,7 @@ class NativeContext:
         reflect=None,
         started=None,
         thread=None,
+        current_task=None,
     ):
         import time
 
@@ -58,6 +59,7 @@ class NativeContext:
         # M44: this VM's `VmThreads` (mah/thread_runtime.py) -- its runtime
         # and line buffer -- or None outside a VM run.
         self.thread = thread
+        self.current_task = current_task
         # M35: code_interpreter's `_IoHub` -- `submit(promise, job)` and the
         # open-file table (mah/fs_natives.py).
         self.io = io

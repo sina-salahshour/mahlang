@@ -184,8 +184,6 @@ from __future__ import annotations
 import os
 import re
 
-import dataclasses
-
 from .ast_nodes import (
     AtomicExpr,
     RetryExpr,
@@ -292,16 +290,10 @@ class Symbol:
     own actual scoping rules -- see docs/V2_DESIGN.md's M7 milestone and its
     "LSP rename" design section."""
 
-    __slots__ = ("name", "decl_position", "kind", "references", "type_hint", "top_level_let", "shared_index", "handle")
+    __slots__ = ("name", "decl_position", "kind", "references", "type_hint", "top_level_let")
 
     def __init__(self, name: str, decl_position: int, kind: str):
         self.name = name
-        # M44: a `shared let` variable's index in the process-wide store
-        # (kind "shared"), and whether it holds a std:thread handle (a
-        # Thread/Semaphore/Channel struct: method calls on it need no
-        # `atomic { }`).
-        self.shared_index = None
-        self.handle = False
         # M41b: a top-level `let` variable (not a `fn` declaration) -- what a
         # decorator of the same module may not use, see `_lookup`.
         self.top_level_let = False
@@ -659,11 +651,6 @@ class Resolver:
         # with the impl's/trait's own type params before resolving each
         # method body.
         self._fn_type_param_stack: list = []
-        # M44: `shared let` variables -- how many so far, their demangled
-        # names by index (for the LSP) and symbols by index.
-        self._shared_count = 0
-        self.shared_names: list = []
-        self._shared_symbols: list = []
         # M45 (docs/contracts/M45_atomic.md #8.5): whether the code being
         # resolved is lexically inside an `atomic { }` body (same function; a
         # `defer` closure keeps it, a nested `fn`/`detach` closure doesn't),
@@ -691,10 +678,6 @@ class Resolver:
                 f"'self' is reserved (only valid as a method's first parameter) at position {position}"
             )
         scope = self.scopes[-1]
-        if name in scope and scope[name][2].shared_index is not None:
-            raise NameError(
-                f"'{name}' is a shared variable and can't be declared again in the same scope at position {position}"
-            )
         # M21: Rust-style same-scope `let` shadowing -- a `let` statement
         # redeclaring a name already in this exact scope replaces the
         # scope's binding (a fresh Symbol/slot, which the caller already
@@ -762,16 +745,9 @@ class Resolver:
 
     def _bind_ident(self, ident: Ident):
         """Look `ident` up (recording the reference; the usual NameError when
-        undefined). M44: a shared variable gets `shared_index`/`shared_name`/
-        `shared_atomic` instead of an address. Returns its Symbol."""
+        undefined). Returns its Symbol."""
         frame_level, slot = self._lookup(ident.name, ident.position)
         symbol = self.position_index[ident.position]
-        if symbol.shared_index is not None:
-            ident.address = None
-            ident.shared_index = symbol.shared_index
-            ident.shared_name = display_name(symbol.name)
-            ident.shared_atomic = self._in_atomic[-1]
-            return symbol
         ident.address = (self.frame_stack[-1].depth - frame_level.depth, slot)
         return symbol
 
@@ -788,68 +764,6 @@ class Resolver:
         while isinstance(node, (FieldAccess, Index)):
             node = node.obj
         return node
-
-    def _shared_outside_atomic(self, node) -> bool:
-        return isinstance(node, Ident) and node.shared_index is not None and not self._in_atomic[-1]
-
-    @staticmethod
-    def _mentions_shared(node, index: int) -> bool:
-        stack = [node]
-        while stack:
-            n = stack.pop()
-            if isinstance(n, (list, tuple)):
-                stack.extend(n)
-                continue
-            if isinstance(n, Ident) and n.shared_index == index:
-                return True
-            if dataclasses.is_dataclass(n) and not isinstance(n, type):
-                for f in dataclasses.fields(n):
-                    value = getattr(n, f.name)
-                    if isinstance(value, (list, tuple)) or dataclasses.is_dataclass(value):
-                        stack.append(value)
-        return False
-
-    def _check_shared_method_call(self, expr: MethodCall) -> None:
-        """M44 E1: a method call on a shared variable (or a chain rooted at
-        one) outside `atomic { }` -- unless it's a handle variable itself."""
-        root = self._chain_root(expr.obj)
-        if not self._shared_outside_atomic(root):
-            return
-        symbol = self._shared_symbols[root.shared_index]
-        if symbol.handle and root is expr.obj:
-            return
-        name = root.shared_name
-        raise Exception(
-            f"Method call on shared variable '{name}' outside 'atomic {{ }}': it would act on a copy; "
-            f"wrap it in 'atomic {{ ... }}' at position {root.position}"
-        )
-
-    def _is_handle_let(self, stmt: LetStmt) -> bool:
-        prefix = self._pp.std_prefix("thread") if self._pp is not None and hasattr(self._pp, "std_prefix") else None
-        if prefix is None:
-            return False
-        if stmt.type_ann is not None:
-            return getattr(stmt.type_ann, "name", None) in (prefix + "Thread", prefix + "Semaphore", prefix + "Channel")
-        value = stmt.value
-        return (
-            isinstance(value, Call)
-            and isinstance(value.callee, Ident)
-            and value.callee.name in (prefix + "spawn", prefix + "semaphore", prefix + "channel")
-        )
-
-    def _resolve_shared_let(self, stmt: LetStmt, name_position: int) -> None:
-        if not self._at_top_level():
-            raise Exception(f"'shared let' is only allowed at the top level of a file at position {stmt.position}")
-        self.resolve_expr(stmt.value)
-        symbol = self._declare(stmt.name, None, name_position, kind="shared")
-        symbol.top_level_let = True
-        symbol.type_hint = self._type_hint(stmt.value)
-        symbol.shared_index = self._shared_count
-        symbol.handle = self._is_handle_let(stmt)
-        self._shared_count += 1
-        self.shared_names.append(display_name(stmt.name))
-        self._shared_symbols.append(symbol)
-        stmt.shared_index = symbol.shared_index
 
     def _resolve_retry(self, expr: RetryExpr) -> None:
         if not self._in_atomic[-1]:
@@ -1545,9 +1459,7 @@ class Resolver:
             name_position = stmt.name_position if stmt.name_position is not None else stmt.position
             if stmt.type_ann is not None:
                 self._record_type_expr(stmt.type_ann)
-            if stmt.shared:
-                self._resolve_shared_let(stmt, name_position)
-            elif isinstance(stmt.value, FnExpr):
+            if isinstance(stmt.value, FnExpr):
                 # Declare before resolving the body -- enables self-reference
                 # (recursion) for named function bindings. See module docstring.
                 slot = self.frame_stack[-1].alloc()
@@ -1582,31 +1494,12 @@ class Resolver:
                     f"{stmt.target.field}' at position {stmt.position}"
                 )
             self.resolve_expr(stmt.value)
-            # M44/M45: assignments to / into shared variables outside atomic
-            # (E2, E3).
-            target = stmt.target
-            if isinstance(target, Ident) and target.shared_index is not None:
-                if not self._in_atomic[-1] and self._mentions_shared(stmt.value, target.shared_index):
-                    name = target.shared_name
-                    raise Exception(
-                        f"'{name} = ...' reads shared variable '{name}' outside 'atomic {{ }}': another thread "
-                        f"can change it in between; wrap it in 'atomic {{ ... }}' at position {stmt.position}"
-                    )
-            elif isinstance(target, (FieldAccess, Index)):
-                root = self._chain_root(target)
-                if self._shared_outside_atomic(root):
-                    name = root.shared_name
-                    raise Exception(
-                        f"Assignment into shared variable '{name}' outside 'atomic {{ }}': it would change a "
-                        f"copy; wrap it in 'atomic {{ ... }}' at position {stmt.position}"
-                    )
-            # M45 E9: a non-shared variable declared outside the atomic body.
-            root = self._chain_root(target)
+            # M45 E9: a transaction cannot roll back a write to an outer binding.
+            root = self._chain_root(stmt.target)
             af = self._atomic_frames[-1]
             if (
                 af is not None
                 and isinstance(root, Ident)
-                and root.shared_index is None
                 and root.address is not None
                 and self.frame_stack[-1].depth - root.address[0] < af
             ):
@@ -2510,7 +2403,6 @@ class Resolver:
                     except NameError:
                         pass  # not a variable -- a type/trait path, below
                     else:
-                        self._check_shared_method_call(expr)
                         for arg in expr.args:
                             self.resolve_expr(arg)
                         self._resolve_kwargs(expr.kwargs)
@@ -2519,7 +2411,6 @@ class Resolver:
                 self._resolve_path_call(expr)
                 return
             self.resolve_expr(expr.obj)
-            self._check_shared_method_call(expr)
             for arg in expr.args:
                 self.resolve_expr(arg)
             self._resolve_kwargs(expr.kwargs)

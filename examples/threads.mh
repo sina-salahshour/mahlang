@@ -1,21 +1,16 @@
-# M44/M45: threads -- jobs on other threads, shared variables, atomic blocks and channels.
+# Jobs on other threads, shared cells, atomic blocks and channels.
 import thread from "std:thread"
-
-# Shared variables live outside every thread; `atomic` changes them safely.
-shared let hits = 0
-shared let seen = []
-shared let ready = ""
 
 fn fib(n) {
     if n < 2 { return n }
     fib(n - 1) + fib(n - 2)
 }
 
-fn visit(n) {
+fn visit(hits: thread.Ref<Number>, seen: thread.Ref<Vector<Number>>, n: Number) throws ThreadError {
     for let i in 0..50 {
-        atomic { hits = hits + 1 }
+        atomic { hits.set(hits.get() + 1) }
     }
-    atomic { seen.push(n) }
+    atomic { seen.get().push(n) }
 }
 
 fn square_all(tasks: thread.Channel, results: thread.Channel) throws ThreadError {
@@ -37,15 +32,17 @@ fn main() throws ThreadError {
     }
     print(copy_job.await, "/", greeting)
 
-    # 3. Shared variables: every job changes the same ones.
+    # 3. Local refs: every job updates the same cells.
+    let hits = thread.ref(0)
+    let seen: thread.Ref<Vector<Number>> = thread.ref([])
     let pool = thread.spawn(name: "pool", workers: 4)
     let jobs = []
-    for let n in 0..8 { jobs.push(pool.run(visit, n)) }
+    for let n in 0..8 { jobs.push(pool.run(visit, hits, seen, n)) }
     for let job in jobs { job.await }
-    let snapshot = seen
+    let snapshot = atomic { seen.get() }
     let total = 0
     for let n in snapshot { total = total + n }
-    print("hits:", hits, "seen:", snapshot.len(), "sum:", total)
+    print("hits:", atomic { hits.get() }, "seen:", snapshot.len(), "sum:", total)
 
     # 4. Channels pass messages between threads.
     let tasks = thread.channel()
@@ -57,14 +54,15 @@ fn main() throws ThreadError {
     for let i in 0..5 { sum = sum + results.recv() }
     print("sum of squares:", sum)
 
-    # 5. `retry` waits until a shared variable it read changes.
+    # 5. `retry` waits until a shared cell it read changes.
+    let ready = thread.ref("")
     let waiter = detach(worker) {
         atomic {
-            if ready == "" { retry }
-            ready
+            if ready.get() == "" { retry }
+            ready.get()
         }
     }
-    ready = "go"
+    atomic { ready.set("go") }
     print("waited for:", waiter.await)
 
     # 6. A job's error comes back through its Promise.

@@ -244,7 +244,7 @@ pub struct Tx {
     pub implicit: Option<Rc<str>>,
     pub depth: u32,
     pub rv: u64,
-    pub reads: Vec<(u64, u64)>,
+    pub reads: Vec<(u128, u64)>,
     pub entries: Vec<TxEntry>,
     pub attempts: u32,
     pub irrevocable: bool,
@@ -253,8 +253,8 @@ pub struct Tx {
 
 /// M45: a transaction's working copy of one shared variable.
 pub struct TxEntry {
-    pub index: u64,
-    pub name: Rc<str>,
+    pub index: u128,
+    pub name: Option<Rc<str>>,
     /// the stored value it was copied from (`None` for a blind write)
     pub base: Option<std::sync::Arc<super::thread::Payload>>,
     pub working: Value,
@@ -414,6 +414,8 @@ pub enum Value {
     Type(Rc<TypeData>),
     /// M37 (1.17): Bytes.
     Bytes(BytesRef),
+    /// Opaque identity of a thread.ref cell in the current run.
+    RefToken(u64),
     /// Interpreter-internal only: a defaulted-but-unbound parameter slot,
     /// until the callee's own `jmpset`-guarded default-computation code
     /// runs. Type name "Unknown"; never a real Mah value.
@@ -533,7 +535,7 @@ pub fn type_name_of(v: &Value, names: &BuiltinTypeNames) -> Rc<str> {
         Value::Map(_) => names.map_.clone(),
         Value::Type(_) => names.type_.clone(),
         Value::Bytes(_) => names.bytes.clone(),
-        Value::Absent => names.unknown.clone(),
+        Value::Absent | Value::RefToken(_) => names.unknown.clone(),
     }
 }
 
@@ -567,6 +569,7 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
         (Value::Map(x), Value::Map(y)) => Rc::ptr_eq(x, y),
         (Value::Type(x), Value::Type(y)) => x.kind == y.kind && x.index == y.index,
         (Value::Bytes(x), Value::Bytes(y)) => *x.borrow() == *y.borrow(),
+        (Value::RefToken(x), Value::RefToken(y)) => x == y,
         _ => false,
     }
 }

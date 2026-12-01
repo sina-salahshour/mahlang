@@ -1081,61 +1081,61 @@ try { bad.await } catch {
 """, b""),
     ("threads_shared", """
 import thread from "std:thread"
-shared let n = 0
-shared let xs = []
+let n = thread.ref(0)
+let xs = thread.ref([])
 fn bump() {
     atomic {
-        n = n + 1
-        n
+        n.set(n.get() + 1)
+        n.get()
     }
 }
 print(atomic {
     bump()
     bump()
 })
-print(n)
-atomic { xs.push("a") }
-let mine = xs
-atomic { xs.push("b") }
-print(xs, mine)
+print(atomic { n.get() })
+atomic { xs.get().push("a") }
+let mine = atomic { xs.get() }
+atomic { xs.get().push("b") }
+print(atomic { xs.get() }, mine)
 let t = thread.spawn()
 print(detach(t) {
-    atomic { xs.push("c") }
-    atomic { xs.len() }
+    atomic { xs.get().push("c") }
+    atomic { xs.get().len() }
 }.await)
-print(xs)
-xs = ["reset"]
-print(t.run(fn() { xs }).await)
-shared let slot = none
-try { slot = [detach { 1 }] } catch {
-    e: ThreadError => { print(e.kind, e.message, slot) }
+print(atomic { xs.get() })
+atomic { xs.set(["reset"]) }
+print(t.run(fn() { atomic { xs.get() } }).await)
+let slot = thread.ref(none)
+try { thread.ref([detach { 1 }]) } catch {
+    e: ThreadError => { print(e.kind, e.message, atomic { slot.get() }) }
 }
 let p2 = detach { 2 }
-try { atomic { slot = [p2] } } catch {
-    e: ThreadError => { print(e.kind, e.message, slot) }
+try { atomic { slot.set([p2]) } } catch {
+    e: ThreadError => { print(e.kind, e.message, atomic { slot.get() }) }
 }
 t.join()
 """, b""),
     ("threads_pool", """
 import thread from "std:thread"
-shared let total = 0
-shared let log = []
+let total = thread.ref(0)
+let log = thread.ref([])
 let pool = thread.spawn(name: "pool", workers: 4)
 fn work(n) {
     for let i in 0..100 {
-        atomic { total = total + 1 }
+        atomic { total.set(total.get() + 1) }
     }
-    atomic { log.push(n) }
+    atomic { log.get().push(n) }
     n * 2
 }
 let jobs = []
 for let n in 0..8 { jobs.push(pool.run(work, n)) }
 let doubled = 0
 for let j in jobs { doubled = doubled + j.await }
-let snapshot = log
+let snapshot = atomic { log.get() }
 let sum = 0
 for let n in snapshot { sum = sum + n }
-print(total, snapshot.len(), sum, doubled)
+print(atomic { total.get() }, snapshot.len(), sum, doubled)
 pool.join()
 """, b""),
     ("threads_semaphore", """
@@ -1148,17 +1148,17 @@ try { s.release() } catch {
     e: ThreadError => { print(e.kind, e.message) }
 }
 let gate = thread.semaphore(2)
-shared let inside = 0
-shared let most = 0
+let inside = thread.ref(0)
+let most = thread.ref(0)
 fn job(n) {
     gate.acquire()
     defer gate.release()
     atomic {
-        inside = inside + 1
-        if inside > most { most = inside }
+        inside.set(inside.get() + 1)
+        if inside.get() > most.get() { most.set(inside.get()) }
     }
     sleep_async(20)
-    atomic { inside = inside - 1 }
+    atomic { inside.set(inside.get() - 1) }
     n
 }
 let pool = thread.spawn(workers: 4)
@@ -1166,7 +1166,7 @@ let ps = []
 for let n in 0..6 { ps.push(pool.run(job, n)) }
 let total = 0
 for let p in ps { total = total + p.await }
-print(most <= 2, most >= 1, inside, total, gate.available())
+print(atomic { most.get() } <= 2, atomic { most.get() } >= 1, atomic { inside.get() }, total, gate.available())
 pool.join()
 """, b""),
     ("threads_channels", """
@@ -1266,33 +1266,42 @@ let t = thread.spawn()
 let p = detach(t) { throw RuntimeError.ArgumentError { message: "bad" } }
 """, b""),
     ("threads_implicit", """
-shared let n = 0
+import thread from "std:thread"
+let n = thread.ref(0)
 struct P { x: Number }
 impl Printable for P {
     fn to_string(self) {
-        atomic { n = n + 1 }
-        "P(" + self.x + ", n=" + n + ")"
+        atomic { n.set(n.get() + 1) }
+        "P(" + self.x + ", n=" + atomic { n.get() } + ")"
     }
 }
 let s = atomic {
-    n = 10
+    n.set(10)
     "" + P { x: 1 }
 }
-print(s, n)
+print(s, atomic { n.get() })
 print(P { x: 2 })
 """, b""),
     ("threads_reads", """
-shared let xs = [1]
+import thread from "std:thread"
+let xs = thread.ref([1])
 fn count_with(v) {
-    let s = xs
+    let s = xs.get()
     s.push(v)
     s.len()
 }
-print(count_with(2), xs)
+let snapshot = atomic { xs.get() }
+snapshot.push(2)
+print(snapshot.len(), atomic { xs.get() })
 print(atomic {
-    xs.push(5)
-    [count_with(9), xs.len()]
-}, xs)
+    xs.get().push(5)
+    [count_with(9), xs.get().len()]
+}, atomic { xs.get() })
+""", b""),
+    ("threads_ref_access_outside", """
+import thread from "std:thread"
+let cell = thread.ref(0)
+cell.get()
 """, b""),
     ("threads_stuck", """
 import thread from "std:thread"
@@ -1314,90 +1323,93 @@ print("end")
 """, b""),
     ("threads_handles", """
 import thread from "std:thread"
-shared let jobs = thread.channel()
-shared let gate: thread.Semaphore = thread.semaphore(1)
+let jobs = thread.channel()
+let gate = thread.semaphore(1)
 jobs.send(1)
 gate.acquire()
 print(jobs.recv(), gate.available(), jobs.len())
 gate.release()
 """, b""),
     ("threads_nested", """
-shared let a = 0
-shared let b = 0
+import thread from "std:thread"
+let a = thread.ref(0)
+let b = thread.ref(0)
 fn move(n) {
     atomic {
-        a = a - n
-        b = b + n
+        a.set(a.get() - n)
+        b.set(b.get() + n)
     }
 }
 fn move_twice(n) {
     atomic {
         move(n)
         move(n)
-        [a, b]
+        [a.get(), b.get()]
     }
 }
-print(move_twice(5), a, b)
+print(move_twice(5), atomic { a.get() }, atomic { b.get() })
 let r = atomic {
-    a = 100
+    a.set(100)
     try {
         atomic {
-            b = 100
+            b.set(100)
             throw RuntimeError.ArgumentError { message: "inner" }
         }
     } catch {
         e => { "caught " + e.message() }
     }
 }
-print(r, a, b)
+print(r, atomic { a.get() }, atomic { b.get() })
 """, b""),
     ("threads_atomic_throw", """
-shared let xs = [1]
-shared let n = 0
+import thread from "std:thread"
+let xs = thread.ref([1])
+let n = thread.ref(0)
 try {
     atomic {
-        xs.push(2)
-        n = 5
+        xs.get().push(2)
+        n.set(5)
         throw RuntimeError.ArgumentError { message: "stop" }
     }
 } catch {
     e => { print("caught", e.message()) }
 }
-print(xs, n)
-shared let slot = []
+print(atomic { xs.get() }, atomic { n.get() })
+let slot = thread.ref([])
 let p = detach { 1 }
 try {
     atomic {
-        n = 7
-        slot.push(p)
+        n.set(7)
+        slot.get().push(p)
     }
 } catch {
     e: ThreadError => { print(e.kind, "|", e.message) }
 }
-print(slot, n)
+print(atomic { slot.get() }, atomic { n.get() })
 """, b""),
     ("threads_retry_local", """
-shared let box = ""
+import thread from "std:thread"
+let box = thread.ref("")
 let waiter = detach {
     atomic {
-        if box == "" { retry }
-        box
+        if box.get() == "" { retry }
+        box.get()
     }
 }
-box = "filled"
+atomic { box.set("filled") }
 print(waiter.await)
 """, b""),
     ("threads_retry_queue", """
 import thread from "std:thread"
-shared let queue = []
+let queue = thread.ref([])
 fn take() {
     atomic {
-        if queue.len() == 0 { retry }
-        queue.pop_start()
+        if queue.get().len() == 0 { retry }
+        queue.get().pop_start()
     }
 }
 fn put(v) {
-    atomic { queue.push(v) }
+    atomic { queue.get().push(v) }
 }
 let t = thread.spawn(name: "consumer")
 let got = t.run(fn() {
@@ -1410,10 +1422,11 @@ print(got.await)
 t.join()
 """, b""),
     ("threads_retry_stuck", """
-shared let flag = false
+import thread from "std:thread"
+let flag = thread.ref(false)
 try {
     atomic {
-        if !flag { retry }
+        if !flag.get() { retry }
         1
     }
 } catch {
@@ -1445,11 +1458,11 @@ print(ch.len())
 """, b""),
     ("threads_bank", """
 import thread from "std:thread"
-shared let accounts = [100, 100, 100, 100]
+let accounts = thread.ref([100, 100, 100, 100])
 fn transfer(from, to, amount) {
     atomic {
-        accounts[from] = accounts[from] - amount
-        accounts[to] = accounts[to] + amount
+        accounts.get()[from] = accounts.get()[from] - amount
+        accounts.get()[to] = accounts.get()[to] + amount
     }
 }
 fn worker(seed) {
@@ -1458,7 +1471,7 @@ fn worker(seed) {
         transfer((seed + i) % 4, (seed + i * 3 + 1) % 4, 1 + i % 7)
         let total = atomic {
             let s = 0
-            for let a in accounts { s = s + a }
+            for let a in accounts.get() { s = s + a }
             s
         }
         if total != 400 { bad = bad + 1 }
@@ -1470,7 +1483,7 @@ let jobs = []
 for let s in 0..4 { jobs.push(pool.run(worker, s)) }
 let bad = 0
 for let j in jobs { bad = bad + j.await }
-let final = accounts
+let final = atomic { accounts.get() }
 let sum = 0
 for let a in final { sum = sum + a }
 print(bad, sum, final.len())
@@ -1478,23 +1491,23 @@ pool.join()
 """, b""),
     ("threads_exclusive", """
 import thread from "std:thread"
-shared let hot = 0
-shared let stop = false
+let hot = thread.ref(0)
+let stop = thread.ref(false)
 fn hammer() {
     let n = 0
-    while !stop {
-        atomic { hot = hot + 1 }
+    while !(atomic { stop.get() }) {
+        atomic { hot.set(hot.get() + 1) }
         n = n + 1
     }
     n
 }
 fn slow() {
-    while hot < 50 { }
+    while (atomic { hot.get() }) < 50 { }
     atomic {
-        let seen = hot
+        let seen = hot.get()
         let s = 0
         for let i in 0..20000 { s = s + i }
-        hot = seen + 1000000
+        hot.set(seen + 1000000)
         s
     }
 }
@@ -1503,10 +1516,10 @@ let hs = []
 for let i in 0..3 { hs.push(pool.run(hammer)) }
 let t = thread.spawn(name: "slow")
 let s = t.run(slow).await
-stop = true
+atomic { stop.set(true) }
 let total = 0
 for let h in hs { total = total + h.await }
-print(s, hot - total)
+print(s, atomic { hot.get() } - total)
 pool.join()
 t.join()
 """, b""),
@@ -1535,13 +1548,13 @@ print(ra == "joined" | rb == "joined", ra == msg | rb == msg)
 """, b""),
     ("threads_teardown_retry", """
 import thread from "std:thread"
-shared let k = 0
+let k = thread.ref(0)
 let t = thread.spawn()
 let p = detach(t) {
     detach {
         atomic {
-            if k == 0 { retry }
-            k
+            if k.get() == 0 { retry }
+            k.get()
         }
     }
     sleep_async(10)
@@ -1550,79 +1563,82 @@ let p = detach(t) {
 try { p.await } catch {
     e => { print("failed") }
 }
-k = 1
-print(k)
+atomic { k.set(1) }
+print(atomic { k.get() })
 t.join()
 """, b""),
     ("threads_alias", """
-shared let xs = [1]
-shared let ys = []
+import thread from "std:thread"
+let xs = thread.ref([1])
+let ys = thread.ref([])
 print(atomic {
-    ys = xs
-    ys.push(2)
-    xs.len()
-}, xs, ys)
+    ys.set(xs.get())
+    ys.get().push(2)
+    xs.get().len()
+}, atomic { xs.get() }, atomic { ys.get() })
 let v = [1]
 atomic {
-    xs = v
-    xs.push(3)
+    xs.set(v)
+    xs.get().push(3)
 }
-print(v, xs)
+print(v, atomic { xs.get() })
 """, b""),
     ("threads_rerun_alias", """
 import thread from "std:thread"
-shared let xs = [0]
-shared let ys = []
-shared let stop = false
+let xs = thread.ref([0])
+let ys = thread.ref([])
+let stop = thread.ref(false)
 fn hammer() {
     let n = 0
-    while !stop {
+    while !(atomic { stop.get() }) {
         n = n + 1
-        xs = [n]
+        atomic { xs.set([n]) }
     }
     n
 }
 let t = thread.spawn(name: "hammer")
 let h = t.run(hammer)
-while xs[0] == 0 { }
+while (atomic { xs.get() })[0] == 0 { }
 let v = [1]
 let r = atomic {
-    let seen = xs
-    ys = v
-    ys.push(0)
+    let seen = xs.get()
+    ys.set(v)
+    ys.get().push(0)
     let i = 0
     while i < 20000 { i = i + 1 }
     seen.len()
 }
-stop = true
+atomic { stop.set(true) }
 h.await
-print(r, v, ys)
+print(r, v, atomic { ys.get() })
 t.join()
 """, b""),
     ("threads_atomic_uncaught", """
-shared let n = 0
+import thread from "std:thread"
+let n = thread.ref(0)
 fn bad() { throw RuntimeError.ArgumentError { message: "inside" } }
 atomic {
-    n = 1
+    n.set(1)
     bad()
 }
 """, b""),
     # M45 review: retry waiters wake in the order they started waiting
     ("threads_retry_order", """
-shared let go = 0
-shared let other = 0
+import thread from "std:thread"
+let go = thread.ref(0)
+let other = thread.ref(0)
 fn waiter(i) {
     atomic {
         if i % 2 == 0 {
-            let o = other
+            let o = other.get()
         }
-        if go == 0 { retry }
+        if go.get() == 0 { retry }
     }
     print(i)
 }
 let ps = []
 for let i in 0..12 { ps.push(detach waiter(i)) }
-go = 1
+atomic { go.set(1) }
 for let p in ps { p.await }
 """, b""),
     ("std_csv", """
@@ -1640,33 +1656,35 @@ print(try { csv.parse("a\\n\\"b") } catch { e => { e.message() } })
 # `struct atomic` / `fn retry` (the preprocessor must not mangle them).
 MODULE_PROGRAMS: list[tuple[str, dict[str, str], bytes]] = [
     ("threads_modules_keywords", {
-        "lib.mh": """struct atomic { v: Number }
+        "lib.mh": """import thread from "std:thread"
+struct atomic { v: Number }
 export fn retry(n) { n + 1 }
-export shared let k = 0
+export let k = thread.ref(0)
 export fn both() {
     let s = atomic { v: 1 }
     atomic {
-        k = retry(k)
-        k + s.v
+        k.set(retry(k.get()))
+        k.get() + s.v
     }
 }
 """,
         "main.mh": """import lib from "lib.mh"
-print(lib.both(), lib.both(), lib.k)
+print(lib.both(), lib.both(), atomic { lib.k.get() })
 """,
     }, b""),
     ("threads_modules_retry", {
-        "lib.mh": """export shared let k = 0
+        "lib.mh": """import thread from "std:thread"
+export let k = thread.ref(0)
 export fn wait_k() {
     atomic {
-        if k == 0 { retry }
-        k
+        if k.get() == 0 { retry }
+        k.get()
     }
 }
 """,
         "main.mh": """import lib from "lib.mh"
 let p = detach { lib.wait_k() }
-lib.k = 4
+atomic { lib.k.set(4) }
 print(p.await)
 """,
     }, b""),

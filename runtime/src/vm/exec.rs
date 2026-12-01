@@ -2194,7 +2194,7 @@ impl<'p> Vm<'p> {
                     }
                 }
                 let vals: Vec<Value> = args.iter().map(|a| rd(*a)).collect::<RResult<_>>()?;
-                let r = natives::call_native(self, *native, &vals)?;
+                let r = natives::call_native(self, task, *native, &vals)?;
                 match dest {
                     Some(d) => wr!(*d, r),
                     None => self.return_register = r,
@@ -2203,12 +2203,12 @@ impl<'p> Vm<'p> {
             // M44/M45 (1.21, docs/contracts/M45_atomic.md #6.3): shared
             // variables and transactions.
             LinkedInstr::SharedGet { index, name, working, dest } => {
-                let v = threads::get(self, task, *index, name, *working)?;
+                let v = threads::get(self, task, u128::from(*index), Some(name), *working)?;
                 wr!(*dest, v);
             }
             LinkedInstr::SharedSet { index, name, src } => {
                 let v = rd(*src)?;
-                threads::set(self, task, *index, name, v)?;
+                threads::set(self, task, u128::from(*index), Some(name), v)?;
             }
             LinkedInstr::AtomicBegin => threads::begin(self, task, pc)?,
             LinkedInstr::AtomicEnd => threads::end(self, task)?,

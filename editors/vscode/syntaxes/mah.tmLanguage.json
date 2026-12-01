@@ -85,11 +85,6 @@
           "match": "\\b(if|elif|else|while|for|in|break|continue|return|match|defer|detach)\\b"
         },
         {
-          "comment": "M44/M45: `shared`, `atomic` and `retry` are contextual -- `shared` is a keyword only right before `let` (`shared let n = 0`), `atomic` only right before `{` (`atomic { n = n + 1 }`), `retry` only alone at the end of a statement (`if q.len() == 0 { retry }`), so `let shared = 1`, `let atomic = 2` and `let retry = 3` stay plain names.",
-          "name": "keyword.control.mah",
-          "match": "\\bshared(?=\\s+let\\b)"
-        },
-        {
           "name": "keyword.control.mah",
           "match": "\\batomic(?=\\s*\\{)"
         },

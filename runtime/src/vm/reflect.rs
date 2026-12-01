@@ -169,7 +169,7 @@ pub fn type_of(vm: &mut Vm, args: &[Value]) -> R {
             Some(i) => type_value(vm, 0, i),
             None => return Err(cant_tell(vm, value)),
         },
-        Value::Absent => return Err(cant_tell(vm, value)),
+        Value::Absent | Value::RefToken(_) => return Err(cant_tell(vm, value)),
     })
 }
 

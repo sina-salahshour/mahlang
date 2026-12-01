@@ -23,6 +23,42 @@ THREAD = 'import thread from "std:thread"\n'
 
 
 class ThreadProgramTests(unittest.TestCase):
+    def test_local_refs_survive_captures_arguments_channels_and_results(self):
+        src = THREAD + """fn start(n) {
+    let cell = thread.ref(n)
+    let queue = thread.channel()
+    let worker = thread.spawn()
+    let result = worker.run(fn(ch) {
+        let alias = ch.recv()[0]
+        atomic {
+            cell.set(cell.get() + 1)
+            alias.set(alias.get() + 1)
+        }
+        alias
+    }, queue)
+    queue.send([cell])
+    let returned = result.await
+    worker.join()
+    atomic { returned.set(returned.get() + 1) }
+    cell
+}
+let a = start(10)
+let b = start(20)
+print(atomic { [a.get(), b.get()] })
+"""
+        self.assertEqual(run_source(src), "[13, 23]\n")
+
+    def test_ref_access_requires_a_transaction(self):
+        src = THREAD + """let cell = thread.ref(0)
+for let f in [fn() { cell.get() }, fn() { cell.set(1) }, fn() { atomic { thread.ref(1) } }] {
+    try { f() } catch { e: ThreadError => { print(e.kind) } }
+}
+let forged = thread.Ref { token: 0 }
+try { atomic { forged.get() } } catch { e: RuntimeError => { print(e.message()) } }
+print(atomic { cell.get() })
+"""
+        self.assertEqual(run_source(src), "outside_atomic\noutside_atomic\nin_atomic\ninvalid thread.Ref handle\n0\n")
+
     maxDiff = None
 
     def test_t1_basics(self):
@@ -143,68 +179,68 @@ try { bad.await } catch {
         )
 
     def test_t7_shared_variables_and_atomic(self):
-        src = THREAD + """shared let n = 0
-shared let xs = []
+        src = THREAD + """let n = thread.ref(0)
+let xs = thread.ref([])
 fn bump() {
     atomic {
-        n = n + 1
-        n
+        n.set(n.get() + 1)
+        n.get()
     }
 }
 print(atomic {
     bump()
     bump()
 })
-print(n)
-atomic { xs.push("a") }
-let mine = xs
-atomic { xs.push("b") }
-print(xs, mine)
+print(atomic { n.get() })
+atomic { xs.get().push("a") }
+let mine = atomic { xs.get() }
+atomic { xs.get().push("b") }
+print(atomic { xs.get() }, mine)
 let t = thread.spawn()
 print(detach(t) {
-    atomic { xs.push("c") }
-    atomic { xs.len() }
+    atomic { xs.get().push("c") }
+    atomic { xs.get().len() }
 }.await)
-print(xs)
-xs = ["reset"]
-print(t.run(fn() { xs }).await)
-shared let slot = none
-try { slot = [detach { 1 }] } catch {
-    e: ThreadError => { print(e.kind, e.message, slot) }
+print(atomic { xs.get() })
+atomic { xs.set(["reset"]) }
+print(t.run(fn() { atomic { xs.get() } }).await)
+let slot = thread.ref(none)
+try { thread.ref([detach { 1 }]) } catch {
+    e: ThreadError => { print(e.kind, e.message, atomic { slot.get() }) }
 }
 let p2 = detach { 2 }
-try { atomic { slot = [p2] } } catch {
-    e: ThreadError => { print(e.kind, e.message, slot) }
+try { atomic { slot.set([p2]) } } catch {
+    e: ThreadError => { print(e.kind, e.message, atomic { slot.get() }) }
 }
 t.join()
 """
         self.assertEqual(
             run_source(src),
             "2\n2\n[a, b] [a]\n3\n[a, b, c]\n[reset]\n"
-            "not_sendable shared variable 'slot' can't hold a Promise none\n"
-            "not_sendable shared variable 'slot' can't hold a Promise none\n",
+            "not_sendable a shared cell can't hold a Promise none\n"
+            "not_sendable a shared cell can't hold a Promise none\n",
         )
 
     def test_t8_pool_and_shared_counters(self):
         # the lost-update test: 4 workers incrementing one counter
-        src = THREAD + """shared let total = 0
-shared let log = []
+        src = THREAD + """let total = thread.ref(0)
+let log = thread.ref([])
 let pool = thread.spawn(name: "pool", workers: 4)
 fn work(n) {
     for let i in 0..100 {
-        atomic { total = total + 1 }
+        atomic { total.set(total.get() + 1) }
     }
-    atomic { log.push(n) }
+    atomic { log.get().push(n) }
     n * 2
 }
 let jobs = []
 for let n in 0..8 { jobs.push(pool.run(work, n)) }
 let doubled = 0
 for let j in jobs { doubled = doubled + j.await }
-let snapshot = log
+let snapshot = atomic { log.get() }
 let sum = 0
 for let n in snapshot { sum = sum + n }
-print(total, snapshot.len(), sum, doubled)
+print(atomic { total.get() }, snapshot.len(), sum, doubled)
 pool.join()
 """
         self.assertEqual(run_source(src), "800 8 28 56\n")
@@ -218,17 +254,17 @@ try { s.release() } catch {
     e: ThreadError => { print(e.kind, e.message) }
 }
 let gate = thread.semaphore(2)
-shared let inside = 0
-shared let most = 0
+let inside = thread.ref(0)
+let most = thread.ref(0)
 fn job(n) {
     gate.acquire()
     defer gate.release()
     atomic {
-        inside = inside + 1
-        if inside > most { most = inside }
+        inside.set(inside.get() + 1)
+        if inside.get() > most.get() { most.set(inside.get()) }
     }
     sleep_async(20)
-    atomic { inside = inside - 1 }
+    atomic { inside.set(inside.get() - 1) }
     n
 }
 let pool = thread.spawn(workers: 4)
@@ -236,7 +272,7 @@ let ps = []
 for let n in 0..6 { ps.push(pool.run(job, n)) }
 let total = 0
 for let p in ps { total = total + p.await }
-print(most <= 2, most >= 1, inside, total, gate.available())
+print(atomic { most.get() } <= 2, atomic { most.get() } >= 1, atomic { inside.get() }, total, gate.available())
 pool.join()
 """
         self.assertEqual(
@@ -330,12 +366,12 @@ me.join()
     def test_t13_modules(self):
         with tempfile.TemporaryDirectory() as td:
             with open(os.path.join(td, "lib.mh"), "w", encoding="utf-8") as f:
-                f.write("export shared let hits = 0\nexport fn hit() {\n    atomic { hits = hits + 1 }\n}\n")
+                f.write(THREAD + "export let hits = thread.ref(0)\nexport fn hit() {\n    atomic { hits.set(hits.get() + 1) }\n}\n")
             main = os.path.join(td, "main.mh")
             with open(main, "w", encoding="utf-8") as f:
                 f.write(
                     'import lib from "lib.mh"\n' + THREAD + "let t = thread.spawn()\nlib.hit()\n"
-                    "t.run(lib.hit).await\natomic { lib.hits = lib.hits + 1 }\nprint(lib.hits)\n"
+                    "t.run(lib.hit).await\natomic { lib.hits.set(lib.hits.get() + 1) }\nprint(atomic { lib.hits.get() })\n"
                 )
             self.assertEqual(run_file(main), "3\n")
 
@@ -352,24 +388,24 @@ me.join()
         # the module's `atomic {` is the keyword although it declares `struct
         # atomic`; `atomic { v: 1 }` stays its struct literal; `retry(k)`
         # calls its function
-        lib = (
-            "struct atomic { v: Number }\nexport fn retry(n) { n + 1 }\nexport shared let k = 0\n"
-            "export fn both() {\n    let s = atomic { v: 1 }\n    atomic {\n        k = retry(k)\n"
-            "        k + s.v\n    }\n}\n"
+        lib = (THREAD +
+            "struct atomic { v: Number }\nexport fn retry(n) { n + 1 }\nexport let k = thread.ref(0)\n"
+            "export fn both() {\n    let s = atomic { v: 1 }\n    atomic {\n        k.set(retry(k.get()))\n"
+            "        k.get() + s.v\n    }\n}\n"
         )
         self.assertEqual(
-            self._run_modules(lib, 'import lib from "lib.mh"\nprint(lib.both(), lib.both(), lib.k)\n'), "2 3 2\n"
+            self._run_modules(lib, 'import lib from "lib.mh"\nprint(lib.both(), lib.both(), atomic { lib.k.get() })\n'), "2 3 2\n"
         )
         # `retry` in a module really retries
-        lib = "export shared let k = 0\nexport fn wait_k() {\n    atomic {\n        if k == 0 { retry }\n        k\n    }\n}\n"
+        lib = THREAD + "export let k = thread.ref(0)\nexport fn wait_k() {\n    atomic {\n        if k.get() == 0 { retry }\n        k.get()\n    }\n}\n"
         self.assertEqual(
-            self._run_modules(lib, 'import lib from "lib.mh"\nlet p = detach { lib.wait_k() }\nlib.k = 4\nprint(p.await)\n'),
+            self._run_modules(lib, 'import lib from "lib.mh"\nlet p = detach { lib.wait_k() }\natomic { lib.k.set(4) }\nprint(p.await)\n'),
             "4\n",
         )
         # the keyword is never rewritten into a reference to `lib`'s `retry`
-        lib = (
-            "export fn retry(n) { n }\nexport shared let k = 0\nexport fn f() {\n    atomic {\n"
-            "        if k == 0 { retry }\n        k\n    }\n}\n"
+        lib = (THREAD +
+            "export fn retry(n) { n }\nexport let k = thread.ref(0)\nexport fn f() {\n    atomic {\n"
+            "        if k.get() == 0 { retry }\n        k.get()\n    }\n}\n"
         )
         with tempfile.TemporaryDirectory() as td:
             with open(os.path.join(td, "lib.mh"), "w", encoding="utf-8") as f:
@@ -394,7 +430,7 @@ me.join()
         )
         self.assertEqual(run_source("struct atomic { v: Number }\nlet a = atomic { v: 1 }\nprint(a.v)"), "1\n")
         self.assertEqual(run_source('let atomic = true\nif atomic { print("cond") }'), "cond\n")
-        self.assertEqual(run_source("shared let n = 1\nlet retry = 1\nprint(atomic { retry + n })"), "2\n")
+        self.assertEqual(run_source("let n = 1\nlet retry = 1\nprint(atomic { retry + n })"), "2\n")
         self.assertEqual(run_source("print(detach (1 + 2).await)"), "3\n")
 
     def test_t15_print_never_tears(self):
@@ -409,125 +445,132 @@ pool.join()
         self.assertEqual(sorted(out.splitlines()), sorted(f"line {n}-{i}" for n in range(4) for i in range(25)))
 
     def test_t19_implicit_calls_share_their_callers_transaction(self):
-        src = """shared let n = 0
+        src = """import thread from "std:thread"
+let n = thread.ref(0)
 struct P { x: Number }
 impl Printable for P {
     fn to_string(self) {
-        atomic { n = n + 1 }
-        "P(" + self.x + ", n=" + n + ")"
+        atomic { n.set(n.get() + 1) }
+        "P(" + self.x + ", n=" + atomic { n.get() } + ")"
     }
 }
 let s = atomic {
-    n = 10
+    n.set(10)
     "" + P { x: 1 }
 }
-print(s, n)
+print(s, atomic { n.get() })
 print(P { x: 2 })
 """
         self.assertEqual(run_source(src), "P(1, n=11) 11\nP(2, n=12)\n")
 
-    def test_t20_only_lexical_reads_alias(self):
-        src = """shared let xs = [1]
+    def test_t20_helpers_share_the_working_value(self):
+        src = """import thread from "std:thread"
+let xs = thread.ref([1])
 fn count_with(v) {
-    let s = xs
+    let s = xs.get()
     s.push(v)
     s.len()
 }
-print(count_with(2), xs)
+let snapshot = atomic { xs.get() }
+snapshot.push(2)
+print(snapshot.len(), atomic { xs.get() })
 print(atomic {
-    xs.push(5)
-    [count_with(9), xs.len()]
-}, xs)
+    xs.get().push(5)
+    [count_with(9), xs.get().len()]
+}, atomic { xs.get() })
 """
-        self.assertEqual(run_source(src), "2 [1]\n[3, 2] [1, 5]\n")
+        self.assertEqual(run_source(src), "2 [1]\n[3, 3] [1, 5, 9]\n")
 
     # -- M45 (docs/contracts/M45_atomic.md #12.1) ---------------------------
 
     def test_a1_nested_atomic_composes(self):
-        src = """shared let a = 0
-shared let b = 0
+        src = """import thread from "std:thread"
+let a = thread.ref(0)
+let b = thread.ref(0)
 fn move(n) {
     atomic {
-        a = a - n
-        b = b + n
+        a.set(a.get() - n)
+        b.set(b.get() + n)
     }
 }
 fn move_twice(n) {
     atomic {
         move(n)
         move(n)
-        [a, b]
+        [a.get(), b.get()]
     }
 }
-print(move_twice(5), a, b)
+print(move_twice(5), atomic { a.get() }, atomic { b.get() })
 let r = atomic {
-    a = 100
+    a.set(100)
     try {
         atomic {
-            b = 100
+            b.set(100)
             throw RuntimeError.ArgumentError { message: "inner" }
         }
     } catch {
         e => { "caught " + e.message() }
     }
 }
-print(r, a, b)
+print(r, atomic { a.get() }, atomic { b.get() })
 """
         self.assertEqual(run_source(src), "[-10, 10] -10 10\ncaught inner 100 100\n")
 
     def test_a2_a_throw_publishes_nothing(self):
-        src = """shared let xs = [1]
-shared let n = 0
+        src = """import thread from "std:thread"
+let xs = thread.ref([1])
+let n = thread.ref(0)
 try {
     atomic {
-        xs.push(2)
-        n = 5
+        xs.get().push(2)
+        n.set(5)
         throw RuntimeError.ArgumentError { message: "stop" }
     }
 } catch {
     e => { print("caught", e.message()) }
 }
-print(xs, n)
-shared let slot = []
+print(atomic { xs.get() }, atomic { n.get() })
+let slot = thread.ref([])
 let p = detach { 1 }
 try {
     atomic {
-        n = 7
-        slot.push(p)
+        n.set(7)
+        slot.get().push(p)
     }
 } catch {
     e: ThreadError => { print(e.kind, "|", e.message) }
 }
-print(slot, n)
+print(atomic { slot.get() }, atomic { n.get() })
 """
         self.assertEqual(
             run_source(src),
-            "caught stop\n[1] 0\nnot_sendable | shared variable 'slot' can't hold a Promise\n[] 0\n",
+            "caught stop\n[1] 0\nnot_sendable | a shared cell can't hold a Promise\n[] 0\n",
         )
 
     def test_a3_retry_waits_for_a_change(self):
-        src = """shared let box = ""
+        src = """import thread from "std:thread"
+let box = thread.ref("")
 let waiter = detach {
     atomic {
-        if box == "" { retry }
-        box
+        if box.get() == "" { retry }
+        box.get()
     }
 }
-box = "filled"
+atomic { box.set("filled") }
 print(waiter.await)
 """
         self.assertEqual(run_source(src), "filled\n")
 
     def test_a4_retry_as_a_blocking_queue(self):
-        src = THREAD + """shared let queue = []
+        src = THREAD + """let queue = thread.ref([])
 fn take() {
     atomic {
-        if queue.len() == 0 { retry }
-        queue.pop_start()
+        if queue.get().len() == 0 { retry }
+        queue.get().pop_start()
     }
 }
 fn put(v) {
-    atomic { queue.push(v) }
+    atomic { queue.get().push(v) }
 }
 let t = thread.spawn(name: "consumer")
 let got = t.run(fn() {
@@ -542,10 +585,11 @@ t.join()
         self.assertEqual(run_source(src), "[10, 20, 30, 40, 50]\n")
 
     def test_a5_hopeless_retry_is_stuck(self):
-        src = """shared let flag = false
+        src = """import thread from "std:thread"
+let flag = thread.ref(false)
 try {
     atomic {
-        if !flag { retry }
+        if !flag.get() { retry }
         1
     }
 } catch {
@@ -587,11 +631,11 @@ print(ch.len())
         self.assertEqual(run_source(src), expected + "0\n")
 
     def test_a8_bank_transfers_keep_the_total(self):
-        src = THREAD + """shared let accounts = [100, 100, 100, 100]
+        src = THREAD + """let accounts = thread.ref([100, 100, 100, 100])
 fn transfer(from, to, amount) {
     atomic {
-        accounts[from] = accounts[from] - amount
-        accounts[to] = accounts[to] + amount
+        accounts.get()[from] = accounts.get()[from] - amount
+        accounts.get()[to] = accounts.get()[to] + amount
     }
 }
 fn worker(seed) {
@@ -600,7 +644,7 @@ fn worker(seed) {
         transfer((seed + i) % 4, (seed + i * 3 + 1) % 4, 1 + i % 7)
         let total = atomic {
             let s = 0
-            for let a in accounts { s = s + a }
+            for let a in accounts.get() { s = s + a }
             s
         }
         if total != 400 { bad = bad + 1 }
@@ -612,7 +656,7 @@ let jobs = []
 for let s in 0..4 { jobs.push(pool.run(worker, s)) }
 let bad = 0
 for let j in jobs { bad = bad + j.await }
-let final = accounts
+let final = atomic { accounts.get() }
 let sum = 0
 for let a in final { sum = sum + a }
 print(bad, sum, final.len())
@@ -626,23 +670,23 @@ pool.join()
     def test_a9_exclusive_mode_ends_starvation(self):
         from mah.thread_runtime import TX_STATS
 
-        src = THREAD + """shared let hot = 0
-shared let stop = false
+        src = THREAD + """let hot = thread.ref(0)
+let stop = thread.ref(false)
 fn hammer() {
     let n = 0
-    while !stop {
-        atomic { hot = hot + 1 }
+    while !(atomic { stop.get() }) {
+        atomic { hot.set(hot.get() + 1) }
         n = n + 1
     }
     n
 }
 fn slow() {
-    while hot < 50 { }
+    while (atomic { hot.get() }) < 50 { }
     atomic {
-        let seen = hot
+        let seen = hot.get()
         let s = 0
         for let i in 0..20000 { s = s + i }
-        hot = seen + 1000000
+        hot.set(seen + 1000000)
         s
     }
 }
@@ -651,10 +695,10 @@ let hs = []
 for let i in 0..3 { hs.push(pool.run(hammer)) }
 let t = thread.spawn(name: "slow")
 let s = t.run(slow).await
-stop = true
+atomic { stop.set(true) }
 let total = 0
 for let h in hs { total = total + h.await }
-print(s, hot - total)
+print(s, atomic { hot.get() } - total)
 pool.join()
 t.join()
 """
@@ -689,13 +733,13 @@ print(ra == "joined" | rb == "joined", ra == msg | rb == msg)
         self.assertEqual(run_source(src), "true true\n")
 
     def test_a11_a_failed_job_drops_its_retry_waits(self):
-        src = THREAD + """shared let k = 0
+        src = THREAD + """let k = thread.ref(0)
 let t = thread.spawn()
 let p = detach(t) {
     detach {
         atomic {
-            if k == 0 { retry }
-            k
+            if k.get() == 0 { retry }
+            k.get()
         }
     }
     sleep_async(10)
@@ -704,58 +748,59 @@ let p = detach(t) {
 try { p.await } catch {
     e => { print("failed") }
 }
-k = 1
-print(k)
+atomic { k.set(1) }
+print(atomic { k.get() })
 t.join()
 """
         self.assertEqual(run_source(src), "failed\n1\n")
 
     def test_a12_assigning_a_working_value_copies(self):
-        src = """shared let xs = [1]
-shared let ys = []
+        src = """import thread from "std:thread"
+let xs = thread.ref([1])
+let ys = thread.ref([])
 print(atomic {
-    ys = xs
-    ys.push(2)
-    xs.len()
-}, xs, ys)
+    ys.set(xs.get())
+    ys.get().push(2)
+    xs.get().len()
+}, atomic { xs.get() }, atomic { ys.get() })
 let v = [1]
 atomic {
-    xs = v
-    xs.push(3)
+    xs.set(v)
+    xs.get().push(3)
 }
-print(v, xs)
+print(v, atomic { xs.get() })
 """
         self.assertEqual(run_source(src), "1 [1] [1, 2]\n[1] [1, 3]\n")
 
     def test_a13_a_rerun_never_changes_what_it_assigned_from(self):
         from mah.thread_runtime import TX_STATS
 
-        src = THREAD + """shared let xs = [0]
-shared let ys = []
-shared let stop = false
+        src = THREAD + """let xs = thread.ref([0])
+let ys = thread.ref([])
+let stop = thread.ref(false)
 fn hammer() {
     let n = 0
-    while !stop {
+    while !(atomic { stop.get() }) {
         n = n + 1
-        xs = [n]
+        atomic { xs.set([n]) }
     }
     n
 }
 let t = thread.spawn(name: "hammer")
 let h = t.run(hammer)
-while xs[0] == 0 { }
+while (atomic { xs.get() })[0] == 0 { }
 let v = [1]
 let r = atomic {
-    let seen = xs
-    ys = v
-    ys.push(0)
+    let seen = xs.get()
+    ys.set(v)
+    ys.get().push(0)
     let i = 0
     while i < 20000 { i = i + 1 }
     seen.len()
 }
-stop = true
+atomic { stop.set(true) }
 h.await
-print(r, v, ys)
+print(r, v, atomic { ys.get() })
 t.join()
 """
         TX_STATS["conflicts"] = 0
@@ -768,20 +813,21 @@ t.join()
         # M45 review: one write wakes every waiter of the variable in the
         # order they started waiting, on both VMs (the Python VM used to
         # wake them in set-hash order)
-        src = """shared let go = 0
-shared let other = 0
+        src = """import thread from "std:thread"
+let go = thread.ref(0)
+let other = thread.ref(0)
 fn waiter(i) {
     atomic {
         if i % 2 == 0 {
-            let o = other
+            let o = other.get()
         }
-        if go == 0 { retry }
+        if go.get() == 0 { retry }
     }
     print(i)
 }
 let ps = []
 for let i in 0..12 { ps.push(detach waiter(i)) }
-go = 1
+atomic { go.set(1) }
 for let p in ps { p.await }
 """
         self.assertEqual(run_source(src), "".join(f"{i}\n" for i in range(12)))
@@ -808,8 +854,8 @@ print("end")
         )
 
     def test_t25_handle_variables_need_no_atomic(self):
-        src = THREAD + """shared let jobs = thread.channel()
-shared let gate: thread.Semaphore = thread.semaphore(1)
+        src = THREAD + """let jobs = thread.channel()
+let gate = thread.semaphore(1)
 jobs.send(1)
 gate.acquire()
 print(jobs.recv(), gate.available(), jobs.len())
@@ -905,45 +951,7 @@ def _compile_error(src: str) -> str:
     raise AssertionError(f"expected a compile error for {src!r}")
 
 
-def _compile_error_path(src: str) -> str:
-    with tempfile.TemporaryDirectory() as td:
-        path = os.path.join(td, "main.mh")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(src)
-        try:
-            compile_source(path=path)
-        except Exception as exc:  # noqa: BLE001
-            return str(exc)
-    raise AssertionError(f"expected a compile error for {src!r}")
-
-
-def _compiles(src: str) -> None:
-    with tempfile.TemporaryDirectory() as td:
-        path = os.path.join(td, "main.mh")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(src)
-        compile_source(path=path)
-
-
-class SharedCompileErrorTests(unittest.TestCase):
-    def e1(self, name: str) -> str:
-        return (
-            f"Method call on shared variable '{name}' outside 'atomic {{ }}': it would act on a copy; "
-            "wrap it in 'atomic { ... }'"
-        )
-
-    def e2(self, name: str) -> str:
-        return (
-            f"Assignment into shared variable '{name}' outside 'atomic {{ }}': it would change a copy; "
-            "wrap it in 'atomic { ... }'"
-        )
-
-    def e3(self, name: str) -> str:
-        return (
-            f"'{name} = ...' reads shared variable '{name}' outside 'atomic {{ }}': another thread can "
-            "change it in between; wrap it in 'atomic { ... }'"
-        )
-
+class AtomicCompileErrorTests(unittest.TestCase):
     def e4(self, what: str) -> str:
         return f"'{what}' can't be used inside 'atomic {{ }}': its body may run more than once"
 
@@ -959,37 +967,6 @@ class SharedCompileErrorTests(unittest.TestCase):
             "runs again; return what you need as the block's value"
         )
 
-    def test_e1_method_call(self):
-        self.assertIn(self.e1("v"), _compile_error("shared let v = []\nv.push(1)"))
-
-    def test_e1_through_an_index(self):
-        self.assertIn(self.e1("v"), _compile_error("shared let v = [[1]]\nv[0].push(2)"))
-
-    def test_e2_index(self):
-        self.assertIn(self.e2("v"), _compile_error("shared let v = [1]\nv[0] = 2"))
-
-    def test_e2_field(self):
-        self.assertIn(self.e2("s"), _compile_error("struct S { a: Number }\nshared let s = S { a: 1 }\ns.a = 2"))
-
-    def test_e3(self):
-        self.assertIn(self.e3("n"), _compile_error("shared let n = 0\nn = n + 1"))
-
-    def test_e3_through_a_closure(self):
-        self.assertIn(self.e3("n"), _compile_error("shared let n = 0\nn = (fn() { n })()"))
-
-    def test_e1_on_a_non_handle(self):
-        self.assertIn(self.e1("c"), _compile_error("shared let c = none\nc.send(1)"))
-
-    def test_handle_variables(self):
-        _compiles(THREAD + "shared let c = thread.channel()\nc.send(1)")
-        self.assertIn(
-            self.e1("c"), _compile_error_path(THREAD + "shared let c = thread.channel()\nc.id.to_string()")
-        )
-
-    def test_nested_closures_and_defer_inside_atomic(self):
-        self.assertIn(self.e1("v"), _compile_error("shared let v = []\natomic { let f = fn() { v.push(1) } }"))
-        compile_source(text="shared let v = []\natomic { defer v.push(1) }")
-
     def test_e4(self):
         for src, what in (
             ("let p = detach { 1 }\natomic { p.await }", ".await"),
@@ -1004,11 +981,10 @@ class SharedCompileErrorTests(unittest.TestCase):
         compile_source(text="atomic { let f = fn(p) { p.await } }")
         compile_source(text="fn input(x) { x }\natomic { input(1) }")
 
-    def test_e5(self):
-        self.assertIn(
-            "'shared let' is only allowed at the top level of a file",
-            _compile_error("fn f() {\n    shared let x = 1\n}"),
-        )
+    def test_shared_let_is_removed(self):
+        for source in ("shared let x = 1", "export shared let x = 1", "fn f() { shared let x = 1 }"):
+            with self.subTest(source=source):
+                self.assertIn("'shared let' was removed. Use 'let NAME = thread.ref(value)'", _compile_error(source))
 
     def test_e6(self):
         for src in ("retry", "fn f() {\n    retry\n}", "atomic { let f = fn() { retry } }"):
@@ -1024,13 +1000,7 @@ class SharedCompileErrorTests(unittest.TestCase):
         ):
             with self.subTest(src=src):
                 self.assertIn(self.E6B, _compile_error(src))
-        compile_source(text="let retry = 1\nshared let n = 0\natomic { n = retry + n }")
-
-    def test_e7(self):
-        self.assertIn(
-            "'a' is a shared variable and can't be declared again in the same scope",
-            _compile_error("shared let a = 0\nlet a = 1"),
-        )
+        compile_source(text="let retry = 1\natomic { let n = 0; n = retry + n }")
 
     def test_e8(self):
         for src, keyword in (
@@ -1277,7 +1247,7 @@ class RefusedNativesParityTests(unittest.TestCase):
         import mah.natives
         from mah.thread_runtime import ATOMIC_REFUSED_NATIVES
 
-        self.assertEqual(len(ATOMIC_REFUSED_NATIVES), 53)
+        self.assertEqual(len(ATOMIC_REFUSED_NATIVES), 54)
         self.assertLessEqual(ATOMIC_REFUSED_NATIVES, set(mah.natives.NATIVES))
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.join(root, "runtime", "src", "vm", "thread.rs")

@@ -756,14 +756,9 @@ class ThreadSyntaxTests(unittest.TestCase):
         _program, parser = _parse_with_parser("detach (a + b)\n{ 1 }")
         self.assertEqual(parser.errors, [])
 
-    def test_shared_let(self):
-        node = self.parse("shared let x = 1")[0]
-        self.assertIsInstance(node, LetStmt)
-        self.assertTrue(node.shared)
-        self.assertEqual(node.position, 0)
+    def test_shared_is_an_identifier(self):
         node = self.parse("let shared = [1]")[0]
         self.assertIsInstance(node, LetStmt)
-        self.assertFalse(node.shared)
         self.assertEqual(node.name, "shared")
 
     # -- M45 (docs/contracts/M45_atomic.md #2) ---------------------------------

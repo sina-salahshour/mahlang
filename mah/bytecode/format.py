@@ -106,7 +106,7 @@ MAGIC = b"MAHC"
 # `.mahc` extension).
 SHEBANG = b"#!/usr/bin/env -S mah runc\n"
 MAJOR = 1
-MINOR = 21
+MINOR = 22
 
 # -- section ids (docs/MAHC_FORMAT.md #3) -----------------------------------
 SEC_STRINGS = 0x01
@@ -316,6 +316,9 @@ NATIVE_ARITIES = {
     "thread.channel_close": 1,
     "thread.channel_len": 1,
     "thread.channel_closed": 1,
+    "thread.ref_new": 1,
+    "thread.ref_get": 1,
+    "thread.ref_set": 2,
 }
 
 # M16: which minor version introduced each 1.1+ native -- a 1.0 file
@@ -432,6 +435,9 @@ NATIVE_SINCE_MINOR = {
     "thread.channel_close": 21,
     "thread.channel_len": 21,
     "thread.channel_closed": 21,
+    "thread.ref_new": 22,
+    "thread.ref_get": 22,
+    "thread.ref_set": 22,
 }
 
 # M29: native inherent methods added after 1.0, by the minor that added

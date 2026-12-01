@@ -85,9 +85,7 @@ for the `defmethod`/`callmethod` opcodes they compile to).
 
 M44 (docs/contracts/M44_threads.md): `detach(t) expr` -- `DetachExpr` gains
 `thread` (the thread expression; `None` for today's same-thread form),
-`thread_position` and `paren_head`; `shared let` is a `LetStmt` with
-`shared=True`. Shared-variable `Ident`s carry the resolver's
-`shared_index`/`shared_name`/`shared_atomic`.
+`thread_position` and `paren_head`.
 
 M45 (docs/contracts/M45_atomic.md): `atomic { body }` is an `AtomicExpr`
 whose `closure` is a zero-parameter `FnExpr` with `atomic=True` (the body
@@ -186,13 +184,6 @@ class Ident:
     # built-in type -- `("struct" | "enum" | "prim", name)`. The expression
     # then evaluates to that type (a `Type` value); `address` stays None.
     type_value: Optional[tuple] = field(default=None, repr=False)
-    # M44: set by Resolver when this names a `shared let` variable -- its
-    # index in the process-wide store, its demangled source name, and
-    # whether it is written lexically inside an `atomic { }` (M45; `address`
-    # stays None).
-    shared_index: Optional[int] = field(default=None, repr=False)
-    shared_name: Optional[str] = field(default=None, repr=False)
-    shared_atomic: bool = field(default=False, repr=False)
 
 
 @dataclass
@@ -431,10 +422,6 @@ class LetStmt:
     # `let f = fn(...) { ... }`, which is a statement) -- decorators and the
     # decorator phase's "declaration vs statement" split (codegen.py) need it.
     is_decl: bool = field(default=False, repr=False)
-    # M44: `shared let NAME = value` (top level only); `position` is then the
-    # `shared` token's. `shared_index` is set by Resolver.
-    shared: bool = field(default=False)
-    shared_index: Optional[int] = field(default=None, repr=False)
 
 
 @dataclass

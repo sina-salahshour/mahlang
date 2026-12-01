@@ -1307,6 +1307,7 @@ def _execute_with(
         reflect=ReflectData(linked, method_table),
         started=rt.started,
         thread=threads,
+        current_task=lambda: stepping[-1],
     )
     out = threads.out
 

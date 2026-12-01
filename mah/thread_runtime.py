@@ -39,6 +39,7 @@ from .runtime_values import (
     MahThrow,
     MapValue,
     PromiseInstance,
+    RefToken,
     StructInstance,
     TypeValue,
     VectorValue,
@@ -86,7 +87,7 @@ ATOMIC_REFUSED_NATIVES: frozenset = frozenset(
         "socket.close", "socket.start_tls", "socket.tls_server_config", "socket.start_tls_server",
         "thread.spawn", "thread.submit", "thread.close", "thread.join", "thread.semaphore_acquire",
         "thread.semaphore_try_acquire", "thread.semaphore_release", "thread.channel_send", "thread.channel_recv",
-        "thread.channel_try_recv", "thread.channel_close",
+        "thread.channel_try_recv", "thread.channel_close", "thread.ref_new",
     }
 )
 # Debug counters for tests (never visible to Mah programs).
@@ -126,7 +127,7 @@ def _failed(error) -> PromiseInstance:
 # Copies (docs/contracts/M44_threads.md #4.2)
 # ---------------------------------------------------------------------------
 
-_IMMUTABLE = (bool, str, Decimal, int, float, TypeValue, _Absent)
+_IMMUTABLE = (bool, str, Decimal, int, float, TypeValue, RefToken, _Absent)
 
 
 def copy_values(roots: list, local: bool = False) -> list:
@@ -277,6 +278,10 @@ def same_copy(a, b) -> bool:
             continue
         if isinstance(x, TypeValue) or isinstance(y, TypeValue):
             if not (isinstance(x, TypeValue) and isinstance(y, TypeValue) and x.kind == y.kind and x.index == y.index):
+                return False
+            continue
+        if isinstance(x, RefToken) or isinstance(y, RefToken):
+            if x is not y:
                 return False
             continue
         if isinstance(x, _Absent) or isinstance(y, _Absent):
@@ -507,7 +512,7 @@ class VmThreads:
 
     # -- shared variables and transactions (docs/contracts/M45_atomic.md #6.3)
 
-    def get(self, task, k: int, name: str, mode: int):
+    def get(self, task, k: int | RefToken, name: str | None, mode: int):
         tx = task.tx
         rt = self.rt
         if tx is None:
@@ -527,7 +532,7 @@ class VmThreads:
             return entry.working
         return copy_value(entry.working, local=True)
 
-    def set(self, task, k: int, name: str, value) -> None:
+    def set(self, task, k: int | RefToken, name: str | None, value) -> None:
         tx = task.tx
         if tx is not None:
             working = copy_value(value, local=True)
@@ -579,22 +584,17 @@ class VmThreads:
         rt = self.rt
         try:
             publish = []
-            refused = None
             for k, entry in tx.entries.items():
                 if not (entry.assigned or entry.exposed):
                     continue
                 try:
                     stored = copy_value(entry.working, strict=True)
                 except NotSendable:
-                    refused = entry.name
-                    break
+                    subject = f"shared variable '{entry.name}'" if entry.name is not None else "a shared cell"
+                    raise MahThrow(thread_error("not_sendable", f"{subject} can't hold a Promise")) from None
                 if not entry.assigned and same_copy(stored, entry.base):
                     continue
                 publish.append((k, stored))
-            if refused is not None:
-                rt.end_attempt(tx)
-                task.tx = None
-                raise MahThrow(thread_error("not_sendable", f"shared variable '{refused}' can't hold a Promise"))
             if not rt.tx_commit(self, tx, publish):
                 raise TxRestart("conflict")
             task.tx = None
@@ -765,7 +765,17 @@ class ThreadRuntime:
 
     # -- shared variables and transactions (docs/contracts/M45_atomic.md #6) --
 
-    def read_shared(self, k: int):
+    def new_ref(self, value) -> RefToken:
+        try:
+            stored = copy_value(value, strict=True)
+        except NotSendable:
+            raise MahThrow(thread_error("not_sendable", "a shared cell can't hold a Promise")) from None
+        token = RefToken()
+        with self.lock:
+            self.shared[token] = (stored, 0)
+        return token
+
+    def read_shared(self, k: int | RefToken):
         with self.lock:
             return self.shared.get(k, (NONE_VALUE, 0))
 

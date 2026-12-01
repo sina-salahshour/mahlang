@@ -117,7 +117,6 @@ module.exports = grammar({
         $.import_stmt,
         $.export_stmt,
         $.let_stmt,
-        $.shared_let_stmt,
         $.struct_decl,
         $.enum_decl,
         $.trait_decl,
@@ -178,8 +177,6 @@ module.exports = grammar({
         "export",
         choice(
           $.let_stmt,
-          // M44: `export shared let NAME = ...`.
-          $.shared_let_stmt,
           $.fn_stmt,
           $.extern_fn_stmt,
           // M41s: types can be exported too.
@@ -228,14 +225,6 @@ module.exports = grammar({
         "=",
         field("value", $.expr),
       ),
-
-    // M44 (docs/contracts/M44_threads.md): `shared let NAME = value`, a
-    // variable every thread shares (top level only -- the real resolver
-    // enforces that). `shared` is contextual in the real parser (a keyword
-    // only right before `let`); here it is a keyword token, which only
-    // matters where an identifier named `shared` starts a statement
-    // (`let shared = 1` still parses: after `let` only a name is valid).
-    shared_let_stmt: ($) => seq("shared", $.let_stmt),
 
     // -- M21: type annotations (see docs/TYPES.md) ----------------------
     //
@@ -904,7 +893,7 @@ module.exports = grammar({
       ),
 
     // M45: `atomic { body }` runs `body` as one transaction (software
-    // transactional memory over the `shared let` variables). Like `shared`,
+    // transactional memory over cells made with `thread.ref`).
     // `atomic` is contextual in the real parser (a keyword only when `{`
     // follows on the same line and the braces can't be a struct literal);
     // here it is a keyword token, so `let atomic = 2` still parses but an

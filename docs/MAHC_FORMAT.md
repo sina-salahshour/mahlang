@@ -103,11 +103,11 @@ sections   (id u8, length varuint, payload bytes(length))*   until end of file
   `socket.start_tls_server`. std:socket declares them, so every program
   importing `std:socket` (or `std:http`) is 1.20; `std:url` alone still
   needs no newer VM.
-  *(1.21)* It writes 21 when the file uses a shared-variable or transaction
-  opcode (`sharedget`, `sharedset`, `atomicbegin`, `atomicend`,
-  `atomicabort`, `retry`: a program that declares a `shared let` or uses
-  `atomic { }`, even without a `shared let`) or lists a `thread.*` native
-  (every program importing `std:thread`).
+  *(1.21)* It writes 21 for transaction opcodes (`atomicbegin`,
+  `atomicend`, `atomicabort`, `retry`) when no later feature is needed.
+  *(1.22)* It writes 22 when the file lists any `thread.ref_*` native, which
+  the current `std:thread` always does. The 1.21 shared-variable opcodes
+  remain readable for existing bytecode.
 - **Required sections**, each present exactly once and in increasing id
   order: STRINGS (`0x01`), CONSTANTS (`0x02`), TYPES (`0x03`), NATIVES
   (`0x04`), FUNCTIONS (`0x05`), CODE (`0x06`), — in files with minor ≥ 1 —
@@ -319,6 +319,9 @@ Version 1.0 defines:
 | `thread.channel_close` | 1 | *(1.21)* `id` → `none`; idempotent |
 | `thread.channel_len` | 1 | *(1.21)* `id` → queued messages |
 | `thread.channel_closed` | 1 | *(1.21)* `id` → whether `close` was called |
+| `thread.ref_new` | 1 | *(1.22)* strict-copy the initial value and return an opaque token for a fresh shared cell. Disallowed inside a transaction |
+| `thread.ref_get` | 1 | *(1.22)* token → the working value in the active transaction |
+| `thread.ref_set` | 2 | *(1.22)* token, value → replace the working value in the active transaction with a local copy and return `none` |
 | `math.sin` | 1 | sine of a Number (radians); the result is computed in IEEE-754 double precision and converted to Number via its shortest round-trip decimal text |
 | `math.cos` | 1 | cosine, same rules |
 | `time.sleep_async` | 1 | returns a new pending Promise that the scheduler settles with `none` after the argument's number of milliseconds (§6.4) |
@@ -1703,7 +1706,22 @@ is released (a transaction running in it is simply gone: nothing of it was
 published); its wait-for edges are removed; a permit or message delivered to it too late is given
 back (a message to the front of its channel).
 
-**Shared variables.** The store maps a shared variable's index to
+**Shared cells (1.22).** The three `thread.ref_*` natives back `thread.Ref<T>`.
+Each new cell has a fresh runtime identity and starts with a strict copy at
+version zero. The token can be copied into jobs, messages, results, or other
+cells while preserving the original cell identity. Its contents are kept
+in the shared store for the run, under keys separate from static shared
+variables. Invalid tokens throw `RuntimeError.TypeMismatch` with
+`invalid thread.Ref handle`. Without an active transaction, the access
+natives throw `ThreadError` kind `outside_atomic` with
+`Ref.get must run inside 'atomic { }'` or
+`Ref.set must run inside 'atomic { }'`. A read exposes the working value
+to the calling task, and a write replaces it. The rules below for
+transactional working reads and writes also apply to cells. A Promise in a
+cell's initial or committed value throws `not_sendable` with
+`a shared cell can't hold a Promise`.
+
+**Legacy shared variables (1.21).** The store maps a shared variable's index to
 `(stored value, version)`: the stored value is a strict copy that is never
 mutated or handed out; absent = `(none, 0)`. A global `clock` (from 0) is the
 version of the last commit or plain write. Outside a transaction:
@@ -1711,8 +1729,8 @@ version of the last commit or plain write. Outside a transaction:
   waits. (Mode 1 outside a transaction is `RuntimeError.Internal`
   `sharedget in working mode outside a transaction`; the compiler never
   emits it.)
-- `sharedset k name src` (a **plain write**; `shared let x = e` and `x = e`
-  outside `atomic` compile to it): strict-copy the value (a Promise inside →
+- `sharedset k name src` (a **plain write**; historically emitted for `shared let x = e`
+  and `x = e` outside `atomic`): strict-copy the value (a Promise inside →
   `ThreadError not_sendable` `shared variable 'NAME' can't hold a Promise`,
   nothing stored); then, under the runtime lock, wait while another task's
   transaction is exclusive (below), `clock += 1`, store `(copy, clock)` and
@@ -1846,7 +1864,7 @@ called function), these throw `ThreadError in_atomic` `'NAME' can't run
 inside 'atomic { }': its body may run more than once` before doing
 anything: the `await` opcode (NAME `.await`, whatever the Promise's state),
 the four `detach*` opcodes (NAME `detach`), and a `native` call of one of
-these 53 (NAME = the native's name): `io.print`, `io.write`, `io.input`,
+these natives (NAME = the native's name): `io.print`, `io.write`, `io.input`,
 `io.read_line`; `time.sleep_async`, `time.cancel`; `promise.resolve`,
 `promise.fail`; every `fs.*` native (`fs.read_text`, `fs.write_text`,
 `fs.append_text`, `fs.info`, `fs.list_dir`, `fs.mkdir`, `fs.remove`,
@@ -1860,7 +1878,7 @@ every `socket.*` native (`socket.connect`, `socket.listen`, `socket.accept`,
 `thread.spawn`, `thread.submit`, `thread.close`, `thread.join`,
 `thread.semaphore_acquire`, `thread.semaphore_try_acquire`,
 `thread.semaphore_release`, `thread.channel_send`, `thread.channel_recv`,
-`thread.channel_try_recv`, `thread.channel_close`. Every other native is
+`thread.channel_try_recv`, `thread.channel_close`, `thread.ref_new`. Every other native is
 allowed (pure ones, `random.*`, `hooks.*`, clock and environment reads,
 `promise.new`, new semaphores/channels, live counts). The throw is an
 ordinary, catchable error.
@@ -2029,7 +2047,10 @@ abandons any job VM still blocked and the process exits.
   unassigned. No new section, type or constant tag; the prelude gains the
   `ThreadError` struct. The encoder writes 21 for a file that uses one of
   those opcodes or lists a `thread.*` native: a program that declares a
-  `shared let`, uses `atomic { }` or imports `std:thread`.
+  `shared let`, uses `atomic { }` or imports `std:thread` from that release.
+- **1.22** adds the shared-cell natives behind `thread.ref` (§4.4 and §6.11).
+  Current source uses `thread.ref` in place of `shared let`, and both VMs
+  still accept compiled 1.21 files.
 - Planned growth, for orientation: error-set checking (the static
   checker's `throws` inference and "unhandled error" diagnostics -- M26),
   string utilities, filesystem, networking, and process natives.
