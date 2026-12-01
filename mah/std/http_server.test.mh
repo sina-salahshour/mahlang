@@ -173,6 +173,21 @@ test "pipelining" {
     assert_eq(read_reply(c).body, "/second")
 }
 
+test "connection request limit" {
+    let server = http.serve(0, echo_path, max_requests_per_connection: 2)
+    defer server.close()
+    let c = connect(server)
+    defer c.close()
+    c.send_text(get("/first") + get("/second") + get("/ignored"))
+    let first = read_reply(c)
+    assert_eq(first.body, "/first")
+    assert_eq(first.header("connection"), none)
+    let last = read_reply(c)
+    assert_eq(last.body, "/second")
+    assert_eq(last.header("connection"), "close")
+    assert(closed(c), "no reply after the final allowed request")
+}
+
 test "HTTP/1.0" {
     let server = http.serve(0, echo_path)
     defer server.close()
@@ -926,6 +941,10 @@ test "serve errors" {
         [
             fn() { http.serve(0, echo_path, max_connections: text) },
             "http: max_connections must be a whole number of at least 1, got String"
+        ],
+        [
+            fn() { http.serve(0, echo_path, max_requests_per_connection: 0) },
+            "http: max_requests_per_connection must be a whole number of at least 1, got 0"
         ],
         [
             fn() { http.serve(0, echo_path, read_timeout: 0 - 1) },

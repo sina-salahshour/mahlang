@@ -1007,7 +1007,7 @@ the other owns outright (§3.1, §4.1).
 
 Deferred (recorded in NEXT_PHASES by Part A): HTTP/2, `Upgrade`/WebSockets/1xx replies, request
 **body streaming** (bodies are read whole), response compression, Range requests, static files,
-cookies helpers, routing/middleware (framework), per-connection request caps, write timeouts (a
+cookies helpers, routing/middleware (framework), write timeouts (a
 `send` waits until the client reads; shutdown's force-close ends it), client certificates, SNI /
 several certificates, ALPN, certificate reloading (load a new config and restart the server).
 

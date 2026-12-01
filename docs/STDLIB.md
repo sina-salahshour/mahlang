@@ -863,7 +863,7 @@ header helpers, chunked decoder). Client decisions:
 - **Surface**: `serve(port, handler, host = "127.0.0.1", tls = none,
   max_head = 16384, max_body = 10485760, read_timeout = 30000,
   idle_timeout = 5000, max_connections = 256, backlog = 128,
-  on_error = none)` listens (port 0 picks a free one), returns a
+  on_error = none, max_requests_per_connection = none)` listens (port 0 picks a free one), returns a
   **Server** `{ host, port, tls, state }` at once and serves in the
   background. Bad options are `RuntimeError.ArgumentError`s; bind failures
   throw `socket.SocketError` (`address_in_use`, ...) from `serve` itself.
@@ -888,7 +888,9 @@ header helpers, chunked decoder). Client decisions:
   (checked before reading it), a request not fully received within
   `read_timeout` ms of its first byte 408, more than `max_connections`
   open connections 503; a connection waiting longer than `idle_timeout`
-  for its next request is closed silently. Malformed requests (bad request
+  for its next request is closed silently. A positive
+  `max_requests_per_connection` closes the connection after that many
+  replies, even if the client pipelined more requests. Malformed requests (bad request
   line, missing or repeated Host, bad Content-Length, Transfer-Encoding
   with Content-Length, a coding other than a final `chunked`, obsolete
   line folding, bad header names) are 400, 501 or 505, always closing the

@@ -1437,6 +1437,7 @@ struct ServerState {
     read_timeout: Unknown,
     idle_timeout: Unknown,
     max_connections: Number,
+    max_requests_per_connection: Unknown,
     conns: Map<Number, ConnEntry>,
     closing: Bool,
     accepting: Bool,
@@ -1836,6 +1837,7 @@ fn run_connection(state: ServerState, conn: socket.Socket) throws socket.SocketE
         raw.start_tls_server(state.tls, state.read_timeout)
     }
     let keep = true
+    let remaining = state.max_requests_per_connection
     while keep {
         entry.busy = false
         if state.closing { return }
@@ -1849,7 +1851,10 @@ fn run_connection(state: ServerState, conn: socket.Socket) throws socket.SocketE
         let deadline = if state.read_timeout == none { none } else { now_ms() + state.read_timeout }
         let req = next_request(state, conn, Wait { each: none, deadline: deadline })
         if req == none { return }
-        keep = answer(state, conn, req, keeps_alive(req))
+        if remaining != none { remaining = remaining - 1 }
+        let capped = remaining == 0
+        keep = answer(state, conn, req, keeps_alive(req) & !capped)
+        if capped { linger(conn) }
     }
 }
 
@@ -1961,7 +1966,8 @@ fn wait_problem(name: String, value: Unknown) -> Unknown {
 ## request line and headers (414/431), `max_body` bytes of body (413),
 ## `read_timeout` ms to receive a whole request (408), `idle_timeout` ms for
 ## a connection to wait for its next request, `max_connections` open at once
-## (503). `on_error(error, request)` sees every error a handler throws and
+## (503), and `max_requests_per_connection` requests before closing
+## (none means unlimited). `on_error(error, request)` sees every error a handler throws and
 ## may return the Reply to send instead of the 500 (or the 400 for an
 ## HttpError kind "bad_request"). Stop it with `shutdown`, `wait` or `close`.
 export fn serve(
@@ -1975,7 +1981,8 @@ export fn serve(
     idle_timeout: Unknown = 5000,
     max_connections: Number = 256,
     backlog: Number = 128,
-    on_error: Unknown = none
+    on_error: Unknown = none,
+    max_requests_per_connection: Unknown = none
 ) -> Server throws socket.SocketError {
     if type_name(handler) != "Function" {
         argument_error("http: the handler must be a function, got " + type_name(handler))
@@ -1988,6 +1995,10 @@ export fn serve(
         wait_problem("idle_timeout", idle_timeout)
     ]
     for let problem in problems {
+        if problem != none { argument_error(problem) }
+    }
+    if max_requests_per_connection != none {
+        let problem = count_problem("max_requests_per_connection", max_requests_per_connection)
         if problem != none { argument_error(problem) }
     }
     if tls != none {
@@ -2015,6 +2026,7 @@ export fn serve(
         read_timeout: read_timeout,
         idle_timeout: idle_timeout,
         max_connections: max_connections,
+        max_requests_per_connection: max_requests_per_connection,
         conns: [:],
         closing: false,
         accepting: true,

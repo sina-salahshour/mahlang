@@ -265,9 +265,10 @@ right after errors and `std:` resolution.
 ✅ Landed as M42 -- see docs/V2_DESIGN.md's M42 entry and
 docs/contracts/M42_http_server.md. Deferred: HTTP/2, `Upgrade`/WebSockets/1xx
 replies, streaming request bodies (they are read whole), response
-compression, Range requests, static files, cookie helpers, per-connection
-request caps, write timeouts, client certificates, SNI/several certificates,
+compression, Range requests, static files, cookie helpers,
+write timeouts, client certificates, SNI/several certificates,
 ALPN and certificate reloading.
+The server supports an optional `max_requests_per_connection` limit.
 
 ## A NestJS/Hono-style web framework
 
