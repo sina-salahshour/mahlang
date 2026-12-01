@@ -469,6 +469,27 @@ and warm AOT took 18.54 ms. The function enters native code once and
 continues locally at the first method call. Moving these method calls
 behind guarded runtime helpers is the next optimization to measure.
 
+#### P10.4 keep String method loops native (complete)
+
+The JIT and AOT lowering now call guarded runtime helpers for the same
+four String methods. Native code keeps running after a successful method
+call. A private frame slot carries the method result through `retval`
+and across a guard exit. Incorrect argument types and potentially
+overridden methods still take the reference path when the local
+continuation cannot handle them.
+
+This adds native lowering for the guarded subset of `callmethod` and
+`retval`, bringing the native count to **15 of 68 opcode kinds (22.1%)**.
+In the updated nine-run String batch, Rust took 13.33 ms, JIT took
+19.34 ms, and warm AOT took 5.77 ms. Cold AOT was 42.35 ms. The result
+supports using AOT for this kernel when the extraction cache is warm.
+The directory-cached AOT launcher, JIT compilation latency, and wider
+application coverage remain separate performance questions.
+
+Next, profile a fuller application and use its fallback locations to
+choose additional method or collection coverage. The current backend
+still delegates programs that need unsupported dispatch or heap types.
+
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
 the first backend, keep heap references in registered frame slots

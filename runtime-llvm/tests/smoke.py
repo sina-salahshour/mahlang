@@ -88,7 +88,11 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
             source = work / "loop.mh"
             source.write_text(OVERFLOW_LOOP + """
 fn label() {
-    fn value() { "managed" }
+    fn value() {
+        let text = "managed"
+        if text.starts_with("man") { return text }
+        return "unexpected"
+    }
     return value()
 }
 print(label())
@@ -231,7 +235,7 @@ print(outer(5))
         )
         self.assertEqual(result.stdout, b"7\n")
 
-    def test_string_methods_in_the_local_continuation(self):
+    def test_string_methods_stay_native_across_helpers(self):
         source = """
 fn classify(text, prefix) {
     let n = text.len()
@@ -246,8 +250,7 @@ print(classify("aé!", "a"), classify("aé!", "b"), classify("aé", "a"))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 1 function(s) compiled, 3 native call(s)\n"
-                   b"LLVM: 3 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 1 function(s) compiled, 3 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"3 0 0\n")

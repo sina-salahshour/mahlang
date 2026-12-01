@@ -4,14 +4,74 @@ use std::ffi::c_void;
 
 use mah_vm::decode::Program;
 
-use crate::value::Scalar;
+use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 2;
+pub(crate) const VERSION: u64 = 3;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
+pub(crate) const UNSET_TAG: u64 = u64::MAX;
+
+#[derive(Clone, Copy)]
+pub(crate) enum StringMethod {
+    Len,
+    StartsWith,
+    EndsWith,
+    Contains,
+}
+
+impl StringMethod {
+    pub(crate) fn decode(name: &str) -> Option<Self> {
+        Some(match name {
+            "len" => Self::Len,
+            "starts_with" => Self::StartsWith,
+            "ends_with" => Self::EndsWith,
+            "contains" => Self::Contains,
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn mask(self) -> u8 {
+        1 << (self as u8)
+    }
+
+    pub(crate) fn evaluate(self, recv: &str, arg: Option<&str>) -> Option<ScalarValue> {
+        if let Self::Len = self {
+            let payload = i64::try_from(recv.chars().count()).ok()?;
+            return Some(ScalarValue::Small(Scalar {
+                payload,
+                tag: Scalar::NUMBER_TAG,
+            }));
+        }
+        let arg = arg?;
+        let matched = match self {
+            Self::StartsWith => recv.starts_with(arg),
+            Self::EndsWith => recv.ends_with(arg),
+            Self::Contains => recv.contains(arg),
+            Self::Len => unreachable!(),
+        };
+        Some(ScalarValue::boolean(matched))
+    }
+}
+
+impl StringMethod {
+    #[cfg(feature = "jit")]
+    pub(crate) fn operation(self) -> usize {
+        2 + self as usize
+    }
+
+    fn from_operation(operation: usize) -> Option<Self> {
+        match operation {
+            2 => Some(Self::Len),
+            3 => Some(Self::StartsWith),
+            4 => Some(Self::EndsWith),
+            5 => Some(Self::Contains),
+            _ => None,
+        }
+    }
+}
 
 pub(crate) type Helper =
-    unsafe extern "C" fn(*mut c_void, *mut Scalar, usize, usize, usize, usize, usize) -> u8;
+    unsafe extern "C" fn(*mut c_void, *mut Scalar, usize, usize, usize, usize, usize, usize) -> u8;
 pub(crate) type EntryPoint =
     unsafe extern "C" fn(*mut Scalar, *mut c_void, Helper, Option<Helper>) -> usize;
 
@@ -71,6 +131,7 @@ pub(crate) struct Context<'a> {
     pub(crate) program: &'a Program,
     pub(crate) heap: &'a mut Heap,
     pub(crate) visitor: Option<&'a mut RootVisitor<'a>>,
+    pub(crate) overridden_string_methods: u8,
 }
 
 pub(crate) unsafe extern "C" fn helper(
@@ -80,6 +141,7 @@ pub(crate) unsafe extern "C" fn helper(
     pc: usize,
     operation: usize,
     argument: usize,
+    aux: usize,
     dest: usize,
 ) -> u8 {
     // SAFETY: the entry point is called with an exclusive Context and
@@ -100,10 +162,24 @@ pub(crate) unsafe extern "C" fn helper(
         POLL => Some(()),
         LOAD_STRING => (|| {
             let value = ctx.program.strings.get(argument)?;
-            *slots.get_mut(dest)? = ctx.heap.allocate_string(value)?;
+            *slots.get_mut(aux)? = ctx.heap.allocate_string(value)?;
             Some(())
         })(),
-        _ => None,
+        _ => (|| {
+            let method = StringMethod::from_operation(operation)?;
+            if ctx.overridden_string_methods & method.mask() != 0 {
+                return None;
+            }
+            let recv = ctx.heap.string(*slots.get(argument)?)?;
+            let arg = if matches!(method, StringMethod::Len) {
+                None
+            } else {
+                Some(ctx.heap.string(*slots.get(aux)?)?)
+            };
+            let value = method.evaluate(recv, arg)?.small()?;
+            *slots.get_mut(dest)? = value;
+            Some(())
+        })(),
     };
     u8::from(result.is_some())
 }

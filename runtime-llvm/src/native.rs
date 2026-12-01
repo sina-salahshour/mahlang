@@ -12,7 +12,7 @@ use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
 use mah_vm::decode::{Addr, BinOp, RawInstr};
 
-use crate::abi::{self, Context, EntryPoint, Heap, RootVisitor};
+use crate::abi::{self, Context, EntryPoint, Heap, RootVisitor, StringMethod};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
 #[cfg(feature = "jit")]
@@ -112,48 +112,6 @@ impl Binary {
             Self::Ge => return Some(ScalarValue::boolean(a >= b)),
         };
         Some(ScalarValue::from_number(value.ok()?))
-    }
-}
-
-#[derive(Clone, Copy)]
-enum StringMethod {
-    Len,
-    StartsWith,
-    EndsWith,
-    Contains,
-}
-
-impl StringMethod {
-    fn decode(name: &str) -> Option<Self> {
-        Some(match name {
-            "len" => Self::Len,
-            "starts_with" => Self::StartsWith,
-            "ends_with" => Self::EndsWith,
-            "contains" => Self::Contains,
-            _ => return None,
-        })
-    }
-
-    fn mask(self) -> u8 {
-        1 << (self as u8)
-    }
-
-    fn evaluate(self, recv: &str, arg: Option<&str>) -> Option<ScalarValue> {
-        if let Self::Len = self {
-            let payload = i64::try_from(recv.chars().count()).ok()?;
-            return Some(ScalarValue::Small(Scalar {
-                payload,
-                tag: Scalar::NUMBER_TAG,
-            }));
-        }
-        let arg = arg?;
-        let matched = match self {
-            Self::StartsWith => recv.starts_with(arg),
-            Self::EndsWith => recv.ends_with(arg),
-            Self::Contains => recv.contains(arg),
-            Self::Len => unreachable!(),
-        };
-        Some(ScalarValue::boolean(matched))
     }
 }
 
@@ -285,12 +243,16 @@ fn resume(
     visitor_active: bool,
 ) -> Option<ScalarValue> {
     let mut frame: Vec<_> = frame.into_iter().map(ScalarValue::Small).collect();
+    let mut retval = frame.pop().filter(|value| {
+        value
+            .small()
+            .is_some_and(|value| value.tag != abi::UNSET_TAG)
+    });
     let slots = frame.len();
     let slot = |addr: Addr| {
         let index = usize::try_from(addr.1).ok()?;
         (addr.0 == 0 && index < slots).then_some(index)
     };
-    let mut retval = None;
     loop {
         match decode_instruction(program, pc, slot)? {
             Instruction::Copy { src, dest } => frame[dest] = frame[src].clone(),
@@ -375,7 +337,8 @@ fn emit_ir(
 ) -> String {
     let mut ir =
         format!("define i64 @{symbol}(ptr %frame, ptr %ctx, ptr %helper, ptr %poll) {{\nentry:\n");
-    for slot in 0..slots {
+    let frame_count = slots + 1;
+    for slot in 0..frame_count {
         writeln!(
             ir,
             "  %s{slot} = getelementptr {{i64, i64}}, ptr %frame, i64 {slot}"
@@ -410,7 +373,7 @@ fn emit_ir(
             }
             Instruction::StringConstant { index, dest } => {
                 let operation = abi::LOAD_STRING;
-                writeln!(ir, "  %loaded{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {slots}, i64 {pc}, i64 {operation}, i64 {index}, i64 {dest})").unwrap();
+                writeln!(ir, "  %loaded{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {index}, i64 {dest}, i64 0)").unwrap();
                 writeln!(ir, "  %ok{pc} = icmp ne i8 %loaded{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::Not { src, dest } => {
@@ -458,7 +421,7 @@ fn emit_ir(
                 let edge = if target <= pc { "back" } else { "pc" };
                 let label = if target <= pc { pc } else { target };
                 writeln!(ir, "  br label %{edge}{label}").unwrap();
-                emit_backedge(&mut ir, pc, target, slots);
+                emit_backedge(&mut ir, pc, target, frame_count);
             }
             Instruction::JumpFalse { cond, target } => {
                 emit_truthiness(&mut ir, pc, cond);
@@ -470,12 +433,18 @@ fn emit_ir(
                     "  br i1 %cond{pc}, label %pc{next}, label %{edge}{label}"
                 )
                 .unwrap();
-                emit_backedge(&mut ir, pc, target, slots);
+                emit_backedge(&mut ir, pc, target, frame_count);
             }
-            Instruction::Closure { .. }
-            | Instruction::Call { .. }
-            | Instruction::StringMethod { .. }
-            | Instruction::ReturnValue { .. } => {
+            Instruction::StringMethod { op, recv, arg } => {
+                let operation = op.operation();
+                let arg = arg.unwrap_or(slots);
+                writeln!(ir, "  %called{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {recv}, i64 {arg}, i64 {slots})").unwrap();
+                writeln!(ir, "  %ok{pc} = icmp ne i8 %called{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            }
+            Instruction::ReturnValue { dest } => {
+                writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
+            }
+            Instruction::Closure { .. } | Instruction::Call { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),
@@ -499,7 +468,7 @@ fn emit_backedge(ir: &mut String, pc: usize, target: usize, slots: usize) {
         // Publish the next PC and reload all frame values after a poll.
         // Leave polling disabled until the runtime registers a visitor.
         let operation = abi::POLL;
-        writeln!(ir, "back{pc}:\n  br i1 %poll_enabled, label %safepoint{pc}, label %pc{target}\nsafepoint{pc}:\n  call i8 %poll(ptr %ctx, ptr %frame, i64 {slots}, i64 {target}, i64 {operation}, i64 0, i64 0)\n  br label %pc{target}").unwrap();
+        writeln!(ir, "back{pc}:\n  br i1 %poll_enabled, label %safepoint{pc}, label %pc{target}\nsafepoint{pc}:\n  call i8 %poll(ptr %ctx, ptr %frame, i64 {slots}, i64 {target}, i64 {operation}, i64 0, i64 0, i64 0)\n  br label %pc{target}").unwrap();
     }
 }
 
@@ -649,6 +618,10 @@ impl Backend {
             }
         };
         frame.resize(slots, Scalar::NONE);
+        frame.push(Scalar {
+            payload: 0,
+            tag: abi::UNSET_TAG,
+        });
 
         let visitor_active = visitor.is_some();
         let poll = visitor_active.then_some(abi::helper as abi::Helper);
@@ -656,6 +629,7 @@ impl Backend {
             program,
             heap,
             visitor,
+            overridden_string_methods: self.overridden_string_methods,
         };
         // SAFETY: generated code only accesses initialized frame slots. The
         // context and helper pointers are valid for this synchronous call.
