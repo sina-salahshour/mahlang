@@ -36,6 +36,14 @@ WORKLOADS = {
 let total = 0
 while i < {N} {{ total = total + i; i = i + 1 }}
 total""", SUM),
+    "constant-loop": ("", f"""let i = 0
+let total = 0
+while i < {N} {{
+    if false {{ print("unreachable") }}
+    total = total + (2 + 3) * 4
+    i = i + 1
+}}
+total""", 20 * N),
     "range": ("", f"""let total = 0
 for let i in 0..{N} {{ total = total + i }}
 total""", SUM),
@@ -137,14 +145,17 @@ def measure_workload(command, expected):
     return float(lines[0]) * 1000
 
 
-def benchmark_compiler(source, runs, out):
+def benchmark_compiler(source, runs, out, optimize):
     text = source.read_text(encoding="utf-8")
     for profile in ("debug", "release"):
-        expected = compile_to_bytes(path=str(source), text=text, target=profile)
+        expected = compile_to_bytes(path=str(source), text=text, target=profile, optimize=optimize)
+        build = [sys.executable, "-m", "mah", "build", "--target", profile, "-o", str(out), str(source)]
+        if not optimize:
+            build.append("--no-optimize")
 
         def compile_once():
             start = time.perf_counter()
-            compiled = compile_to_bytes(path=str(source), text=text, target=profile)
+            compiled = compile_to_bytes(path=str(source), text=text, target=profile, optimize=optimize)
             elapsed = (time.perf_counter() - start) * 1000
             if compiled != expected:
                 raise RuntimeError("Compiler produced different bytecode for the same input")
@@ -152,10 +163,7 @@ def benchmark_compiler(source, runs, out):
 
         def build_once():
             start = time.perf_counter()
-            subprocess.run(
-                [sys.executable, "-m", "mah", "build", "--target", profile, "-o", str(out), str(source)],
-                cwd=ROOT, capture_output=True, check=True, timeout=60,
-            )
+            subprocess.run(build, cwd=ROOT, capture_output=True, check=True, timeout=60)
             elapsed = (time.perf_counter() - start) * 1000
             if out.read_bytes() != SHEBANG + expected:
                 raise RuntimeError("CLI and compiler produced different bytecode")
@@ -165,12 +173,12 @@ def benchmark_compiler(source, runs, out):
         print(f"cli-build/{source.stem}/{profile:5} {timing(samples(build_once, runs))} ms")
 
 
-def benchmark_vms(vm, out, cases, runs):
+def benchmark_vms(vm, out, cases, runs, optimize):
     commands = {
         "Python": [sys.executable, "-m", "mah", "runc", "--vm", "python", str(out)],
         "Rust": [str(vm), "run", str(out)],
     }
-    out.write_bytes(compile_to_bytes(text="print(1)"))
+    out.write_bytes(compile_to_bytes(text="print(1)", optimize=optimize))
     for name, command in commands.items():
         elapsed = samples(lambda: measure_startup(command), runs)
         print(f"startup/{name:6} {timing(elapsed)} ms")
@@ -188,7 +196,7 @@ let duration = time.monotonic() - start
 print(duration)
 print(answer)
 '''
-        data = compile_to_bytes(text=source)
+        data = compile_to_bytes(text=source, optimize=optimize)
         out.write_bytes(data)
         program = decode(data)
         work = next(fn for fn in program.functions if fn.name is not None and program.strings[fn.name] == "work")
@@ -202,6 +210,7 @@ def main():
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--case", action="append", choices=["compile", *WORKLOADS], help="repeat to select cases")
     parser.add_argument("--profile", action="store_true", help="profile the HTTP example's debug build")
+    parser.add_argument("--no-optimize", action="store_true", help="benchmark baseline compilation and bytecode")
     parser.add_argument("--rust-vm", type=Path, default=ROOT / "runtime/target/release/mah-vm")
     args = parser.parse_args()
     if args.runs < 1:
@@ -219,19 +228,20 @@ def main():
     if any(case != "compile" for case in cases):
         version = subprocess.check_output([vm, "--version"], text=True).strip()
         print(f"{version} | binary SHA-256 {hashlib.sha256(vm.read_bytes()).hexdigest()}")
-    print(f"{args.runs} runs after one warm-up. Times are median [min, max].", flush=True)
+    mode = "baseline" if args.no_optimize else "optimized"
+    print(f"{args.runs} runs after one warm-up ({mode}). Times are median [min, max].", flush=True)
 
     with tempfile.TemporaryDirectory(prefix="mah-bench-") as directory:
         out = Path(directory) / "work.mahc"
         if "compile" in cases:
             for name in ("http_server.mh", "data_formats.mh"):
-                benchmark_compiler(ROOT / "examples" / name, args.runs, out)
+                benchmark_compiler(ROOT / "examples" / name, args.runs, out, not args.no_optimize)
         execution = [case for case in cases if case != "compile"]
         if execution:
-            benchmark_vms(vm, out, execution, args.runs)
+            benchmark_vms(vm, out, execution, args.runs, not args.no_optimize)
     if args.profile:
         with cProfile.Profile() as profile:
-            compile_to_bytes(path=str(ROOT / "examples/http_server.mh"))
+            compile_to_bytes(path=str(ROOT / "examples/http_server.mh"), optimize=not args.no_optimize)
         pstats.Stats(profile).sort_stats("cumulative").print_stats(18)
 
 

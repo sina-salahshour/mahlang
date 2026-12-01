@@ -177,12 +177,14 @@ def compile_to_program(
     check: str = "loose",
     test: bool = False,
     preprocessed: Preprocessed | None = None,
+    optimize: bool = True,
 ) -> Program:
     """`test=True` (M28, `mah test`) compiles a test file: its `test`
     blocks, and a TESTS table in the output. Otherwise a `.test.mh` file is
     refused -- tests never end up in `mah run`/`mah build` output.
 
-    A `preprocessed` result supplies the entry path, source and mapping."""
+    A `preprocessed` result supplies the entry path, source and mapping.
+    `optimize` controls the IR pass independently of the debug target."""
     if preprocessed is not None:
         path = preprocessed.entry_path
     if not test and is_test_file(path):
@@ -201,7 +203,7 @@ def compile_to_program(
     codegen = Codegen(resolver.global_frame, pp)
     buf = codegen.generate(program)
 
-    return lower(buf, resolver, pp, target=target)
+    return lower(buf, resolver, pp, target=target, optimize=optimize)
 
 
 def compile_to_bytes(
@@ -212,9 +214,10 @@ def compile_to_bytes(
     check: str = "loose",
     test: bool = False,
     preprocessed: Preprocessed | None = None,
+    optimize: bool = True,
 ) -> bytes:
     return encode(compile_to_program(
-        path=path, text=text, target=target, check=check, test=test, preprocessed=preprocessed
+        path=path, text=text, target=target, check=check, test=test, preprocessed=preprocessed, optimize=optimize
     ))
 
 

@@ -187,6 +187,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="bundle the Rust runtime (mah-vm) into the output, making one executable "
              "file that runs without mah installed (same OS and CPU only)",
     )
+    build_parser.add_argument(
+        "--no-optimize", action="store_true",
+        help="skip the compiler optimization pass independently of the build target",
+    )
 
     init_parser = subparsers.add_parser(
         "init", help="create a new Mah project (in DIR, or the current directory)"
@@ -517,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
             for t in targets:
                 if t.profile not in compiled_by_profile:
                     compiled_by_profile[t.profile] = compile_to_bytes(
-                        preprocessed=pp, target=t.profile, check=check_level
+                        preprocessed=pp, target=t.profile, check=check_level, optimize=not args.no_optimize
                     )
             for t in targets:
                 os.makedirs(os.path.dirname(t.out), exist_ok=True)
@@ -528,7 +532,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"built {t.name} ({kind}) -> {rel_out}")
         elif args.command == "build":
             build_target = args.target if args.target is not None else "debug"
-            data = compile_to_bytes(preprocessed=pp, target=build_target, check=check_level)
+            data = compile_to_bytes(
+                preprocessed=pp, target=build_target, check=check_level, optimize=not args.no_optimize
+            )
             out_path = args.out if args.out is not None else _default_mahc_path(args.file)
             _write_mahc(out_path, data, runtime)
         elif args.command == "run":

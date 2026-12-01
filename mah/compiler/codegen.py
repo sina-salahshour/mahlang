@@ -323,6 +323,12 @@ class CodeBuffer:
         # correctly recorded when that placeholder was first emitted -- see
         # `Codegen._pos`/`current_pos` below.
         self.positions: list = []
+        # A nested function's body is interleaved with its enclosing code.
+        # Entry labels identify the owner of each instruction and its first
+        # compiler-generated slot (the resolver has allocated all named slots).
+        self.owners: list[int] = []
+        self.owner = 0
+        self.temp_starts: dict[int, int] = {}
         # M14: the position `Codegen` wants attributed to the next normal
         # emit -- set by `Codegen.gen_stmt`/`gen_expr`/`_gen_pattern_check`
         # on entry (see those methods), read here on every normal emit.
@@ -330,9 +336,8 @@ class CodeBuffer:
         # M25 (docs/MAHC_FORMAT.md #4.8/#5.3): (start, end, handler, slot)
         # tuples, appended in innermost-first order as each `try`/DRAIN/
         # function-defer region closes -- see `Codegen._close_region`/
-        # `_emit_handler_entries`. `lower.py` copies this list straight
-        # into the HANDLERS section (addresses need no remapping, exactly
-        # like jump targets -- see that module's docstring).
+        # `_emit_handler_entries`. Lowering uses these labels to preserve
+        # handler order and relocate each protected region and target.
         self.handlers: list = []
         # M41a (docs/MAHC_FORMAT.md #4.10): the struct/enum declarations
         # codegen met, by name -- `lower.py`'s META section reads their
@@ -347,6 +352,7 @@ class CodeBuffer:
             addr = self.code_pointer
             self.code.append(code)
             self.positions.append(self.current_pos)
+            self.owners.append(self.owner)
             self.code_pointer += 1
             return addr
         self.code[address] = code
@@ -405,6 +411,7 @@ class Codegen:
         return (0, self.frame_stack[-1].alloc())
 
     def generate(self, stmts: list) -> CodeBuffer:
+        self.buf.temp_starts[0] = self.frame_stack[-1].next_slot
         # M12: hoist every trait-default/impl method closure and its
         # `defmethod` registration BEFORE anything else -- including the M9
         # defer push below -- so every method is registered and callable
@@ -1594,6 +1601,9 @@ class Codegen:
         self._open_regions = []
         skip_placeholder = self.buf.emit((None, None, None, None))
         code_address = self.buf.code_pointer
+        enclosing_owner = self.buf.owner
+        self.buf.owner = code_address
+        self.buf.temp_starts[code_address] = fn.frame_level.next_slot
         self.frame_stack.append(fn.frame_level)
         self._fn_depth += 1
         self._fn_stack.append(fn)
@@ -1679,6 +1689,7 @@ class Codegen:
         self._fn_stack.pop()
         slot_count = self.frame_stack.pop().next_slot
         self.buf.emit(("jmp", None, None, self.buf.code_pointer), address=skip_placeholder)
+        self.buf.owner = enclosing_owner
         self._open_regions = saved_open_regions
         self._resume_regions()
         dest = self._temp()

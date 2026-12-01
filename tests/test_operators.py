@@ -82,7 +82,7 @@ class RangePatternLexingTests(unittest.TestCase):
 
 class BytecodeTests(unittest.TestCase):
     def test_disasm_contains_le_and_not(self):
-        program = compile_program(text="print(1 <= 2, !true)")
+        program = compile_program(text="let left = 1\nlet enabled = true\nprint(left <= 2, !enabled)")
         text = disassemble(program)
         self.assertIn("le", text)
         self.assertIn("not", text)

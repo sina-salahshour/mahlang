@@ -32,8 +32,9 @@ from mah.bytecode.leb128 import read_varint, read_varuint, write_varint, write_v
 from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program, TypeDecl
 from mah.cli.main import main as cli_main
 from mah.code_interpreter import run_bytes
+from mah.compiler.driver import compile_to_bytes
 from mah.runtime_values import MahRuntimeError
-from tests.support import EXAMPLES_DIR, _run, compile_bytes, compile_program, example_path, run_file, run_source
+from tests.support import EXAMPLES_DIR, _run, _run_capturing, compile_bytes, compile_program, example_path, run_file, run_source
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _EXAMPLE_FILES = sorted(f for f in os.listdir(EXAMPLES_DIR) if f.endswith(".mh"))
@@ -430,6 +431,61 @@ class BuildTargetTests(unittest.TestCase):
         message = str(cm.exception)
         self.assertIn("Division by zero", message)
         self.assertEqual(message.count("at position"), 1)
+
+
+class OptimizerTests(unittest.TestCase):
+    def test_constant_branch_and_dead_temps_with_both_debug_targets(self):
+        source = """
+fn work(n) {
+    let total = 0
+    while n > 0 {
+        if false { print("unreachable") }
+        total = total + (2 + 3) * 4
+        n = n - 1
+    }
+    return total
+    print("after return")
+}
+print(work(3))
+"""
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                baseline = compile_to_bytes(text=source, target=target, optimize=False)
+                optimized = compile_to_bytes(text=source, target=target)
+                before, after = decode(baseline), decode(optimized)
+                self.assertEqual(_run(baseline, ""), _run(optimized, ""))
+                self.assertEqual(_run(optimized, ""), "60\n")
+                self.assertEqual(after.debug is not None, target == "debug")
+                self.assertLess(len(after.code), len(before.code))
+
+                def work(program):
+                    return next(fn for fn in program.functions if fn.name is not None and program.strings[fn.name] == "work")
+
+                self.assertLess(work(after).slot_count, work(before).slot_count)
+
+    def test_exception_location_after_defer_and_await(self):
+        source = """
+fn boom() {
+    defer { print("cleanup") }
+    if false { return 7 }
+    if true { 1 / 0 }
+    99
+}
+fn outer() {
+    let p = detach boom()
+    p.await
+}
+outer()
+"""
+        baseline = compile_to_bytes(text=source, optimize=False)
+        optimized = compile_to_bytes(text=source)
+        before, before_error = _run_capturing(baseline, "")
+        after, after_error = _run_capturing(optimized, "")
+        self.assertEqual(before, "cleanup\n")
+        self.assertEqual(after, before)
+        self.assertIsNotNone(after_error)
+        self.assertEqual(str(after_error), str(before_error))
+        self.assertIn("Division by zero", str(after_error))
 
 
 # ---------------------------------------------------------------------------

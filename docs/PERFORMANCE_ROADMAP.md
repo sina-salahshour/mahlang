@@ -203,6 +203,34 @@ Introduce per-function basic blocks before bytecode lowering, with symbolic labe
 
 Done when the compiler emits verifiable bytecode that runs on both VMs, with measured reductions in executed instructions or frame slots and a recorded compile-time cost. Compare error output and locations as well as successful results.
 
+The compiler now builds per-function basic blocks from normalized
+instructions, folds exact constant operations, forwards temporary copies,
+removes unreachable blocks and dead pure writes, and reuses slots with
+disjoint local live ranges. Source bindings keep their original slots.
+Temporaries used across blocks and exception-handler slots keep dedicated
+slots. The graph includes protected-block edges to handlers, and the slot
+pass splits blocks at await and transaction boundaries. The emitter
+relocates branches, entries, ordered handler ranges and source positions
+in the existing bytecode format.
+
+Use `mah build --no-optimize` with either debug or release output to build
+the baseline. The Python compiler API accepts `optimize=False`, and the
+benchmark harness accepts `--no-optimize`.
+
+Debug compilation medians from 12 alternating pairs on one CPU:
+
+| Program | Instructions | Total frame slots | File size | Compile time |
+|---|---:|---:|---:|---:|
+| `traits.mh` | 857 → 815 | 527 → 277 | 8,762 → 8,527 B | 16.3 → 19.1 ms |
+| `http_server.mh` | 14,695 → 13,204 | 9,522 → 3,019 | 170,914 → 161,260 B | 243.6 → 313.5 ms |
+
+The `constant-loop` benchmark runs 100,000 iterations with a literal
+expression and an unreachable branch. Its work frame went from 19 to
+4 slots. In seven alternating pairs on one CPU, its median runtime
+went from 45 to 30 ms on Rust and 913 to 571 ms on Python. The plain
+`while`, bounded range, and positional call timings varied by about
+2% or less even though their work frames also shrank.
+
 ### P7 SSA promotion and guarded specialization
 
 Promote eligible noncaptured locals and temporaries into SSA values with phi nodes or block parameters, and lower back to the current frame-slot bytecode. Keep mutable captured bindings, globals, shared variables, and heap accesses in memory. Model exception edges, suspension, and transaction restart before optimizing across them. Start with sparse conditional constant propagation or local value numbering. Add guarded type specialization, limited inlining, or loop-invariant code motion only for cases justified by the P6 measurements and legal under both loose and checked execution.

@@ -1,10 +1,8 @@
-"""compiler/codegen.py's flat IR tuples (`(op, arg1, arg2, dest)`, see that
-module's docstring) -> `Program` (docs/MAHC_FORMAT.md). The mapping is
-strictly **1:1 per instruction**: instruction `i` of `buf.code` becomes
-instruction `i` of the resulting `Program.code`, so jump targets and
-closure entry addresses need no remapping at all -- only their operands
-change shape (an IR tuple's raw Python values become string/constant/type/
-function *indices*).
+"""Convert codegen's flat IR tuples to a `Program` (docs/MAHC_FORMAT.md).
+
+Operand normalization preserves the instruction indices while interning
+values. The optional control-flow pass uses those indices as block labels
+and assigns the final instruction addresses before emitting debug runs.
 
 Strings are interned in first-use order; constants are deduplicated by
 `(tag, payload)`, keyed on the tag first specifically because Python's
@@ -53,6 +51,7 @@ from .program import (
     TypeMeta,
     TypeRef,
 )
+from .optimize import optimize_code
 
 # IR op -> bytecode op, for the binary/comparison ops whose bytecode
 # mnemonic differs from the IR's own operator spelling (M14_SPEC.md's
@@ -683,13 +682,11 @@ class _Lowerer:
         line = bisect_right(starts, src_offset)
         return (self._file_idx(path), line, src_offset - starts[line - 1] + 1)
 
-    def build_debug(self) -> DebugInfo:
+    def build_debug(self, positions) -> DebugInfo:
         self._file_idx(self.pp.entry_path)  # file 0 is always the entry file
         runs: list[tuple[int, int, int, int]] = []
         prev = None
-        positions = self.buf.positions
-        for i in range(len(self.buf.code)):
-            pos = positions[i] if i < len(positions) else None
+        for i, pos in enumerate(positions):
             cur = self._position_for(pos)
             if cur != prev:
                 runs.append((i, *cur))
@@ -697,7 +694,7 @@ class _Lowerer:
         return DebugInfo(files=list(self._files), runs=runs)
 
 
-def lower(buf, resolver, pp, target: str = "debug") -> Program:
+def lower(buf, resolver, pp, target: str = "debug", *, optimize: bool = True) -> Program:
     lowerer = _Lowerer(resolver, pp, target, buf)
     lowerer.build_types()
     lowerer.lower_code()
@@ -706,17 +703,25 @@ def lower(buf, resolver, pp, target: str = "debug") -> Program:
     )
     lowerer.file_minor = minor
     meta = lowerer.build_meta()
-    debug = lowerer.build_debug() if target == "debug" else None
+    code = lowerer.code
+    positions = buf.positions
+    handlers = list(buf.handlers)
+    if optimize:
+        code, positions, handlers = optimize_code(
+            code, positions, buf.owners, lowerer.functions, handlers, buf.temp_starts,
+            lowerer.constants, lowerer.strings, lowerer.intern_const,
+        )
+    debug = lowerer.build_debug(positions) if target == "debug" else None
     return Program(
         strings=lowerer.strings,
         constants=lowerer.constants,
         types=lowerer.types,
         natives=lowerer.natives,
         functions=lowerer.functions,
-        code=lowerer.code,
+        code=code,
         debug=debug,
         minor=minor,
-        handlers=list(buf.handlers),
+        handlers=handlers,
         tests=[
             TestEntry(lowerer.intern_str(name), slot, lowerer.line_of(position)) for name, slot, position in buf.tests
         ],
