@@ -62,6 +62,11 @@ enum Instruction {
     Call {
         callee: usize,
     },
+    StringMethod {
+        op: StringMethod,
+        recv: usize,
+        arg: Option<usize>,
+    },
     ReturnValue {
         dest: usize,
     },
@@ -107,6 +112,48 @@ impl Binary {
             Self::Ge => return Some(ScalarValue::boolean(a >= b)),
         };
         Some(ScalarValue::from_number(value.ok()?))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum StringMethod {
+    Len,
+    StartsWith,
+    EndsWith,
+    Contains,
+}
+
+impl StringMethod {
+    fn decode(name: &str) -> Option<Self> {
+        Some(match name {
+            "len" => Self::Len,
+            "starts_with" => Self::StartsWith,
+            "ends_with" => Self::EndsWith,
+            "contains" => Self::Contains,
+            _ => return None,
+        })
+    }
+
+    fn mask(self) -> u8 {
+        1 << (self as u8)
+    }
+
+    fn evaluate(self, recv: &str, arg: Option<&str>) -> Option<ScalarValue> {
+        if let Self::Len = self {
+            let payload = i64::try_from(recv.chars().count()).ok()?;
+            return Some(ScalarValue::Small(Scalar {
+                payload,
+                tag: Scalar::NUMBER_TAG,
+            }));
+        }
+        let arg = arg?;
+        let matched = match self {
+            Self::StartsWith => recv.starts_with(arg),
+            Self::EndsWith => recv.ends_with(arg),
+            Self::Contains => recv.contains(arg),
+            Self::Len => unreachable!(),
+        };
+        Some(ScalarValue::boolean(matched))
     }
 }
 
@@ -201,6 +248,25 @@ fn decode_instruction(
                 callee: slot(*callee)?,
             }
         }
+        RawInstr::CallMethod {
+            recv,
+            name,
+            args,
+            trait_: None,
+        } => {
+            let op = StringMethod::decode(program.strings.get(*name)?)?;
+            let arg = match (op, args.as_slice()) {
+                (StringMethod::Len, []) => None,
+                (StringMethod::Len, _) => return None,
+                (_, [arg]) => Some(slot(*arg)?),
+                _ => return None,
+            };
+            Instruction::StringMethod {
+                op,
+                recv: slot(*recv)?,
+                arg,
+            }
+        }
         RawInstr::Retval { dest } => Instruction::ReturnValue { dest: slot(*dest)? },
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
@@ -275,6 +341,17 @@ fn resume(
                     None,
                     depth + 1,
                 )?);
+            }
+            Instruction::StringMethod { op, recv, arg } => {
+                if backend.overridden_string_methods & op.mask() != 0 {
+                    return None;
+                }
+                let recv = heap.string(frame[recv].small()?)?;
+                let arg = match arg {
+                    Some(index) => Some(heap.string(frame[index].small()?)?),
+                    None => None,
+                };
+                retval = Some(op.evaluate(recv, arg)?);
             }
             Instruction::ReturnValue { dest } => frame[dest] = retval.as_ref()?.clone(),
             Instruction::Return { slot } => return Some(frame[slot].clone()),
@@ -397,6 +474,7 @@ fn emit_ir(
             }
             Instruction::Closure { .. }
             | Instruction::Call { .. }
+            | Instruction::StringMethod { .. }
             | Instruction::ReturnValue { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
@@ -467,19 +545,33 @@ pub(crate) struct Backend {
     #[cfg(feature = "aot-runner")]
     image: NativeImage,
     compiled: HashMap<usize, EntryPoint>,
+    overridden_string_methods: u8,
     pub(crate) native_calls: usize,
     pub(crate) guard_exits: usize,
     pub(crate) compile_time: std::time::Duration,
 }
 
 impl Backend {
-    pub(crate) fn new(_bytecode: &[u8]) -> Option<Self> {
+    pub(crate) fn new(program: &Program, _bytecode: &[u8]) -> Option<Self> {
+        // Any user-installed method with this name can change unqualified
+        // dispatch. Decline the shortcut even if its type is unrelated.
+        let overridden_string_methods = program
+            .code
+            .iter()
+            .filter_map(|instruction| {
+                let RawInstr::Defmethod { name, .. } = instruction else {
+                    return None;
+                };
+                StringMethod::decode(program.strings.get(*name)?)
+            })
+            .fold(0, |mask, method| mask | method.mask());
         Some(Self {
             #[cfg(feature = "jit")]
             jit: OrcJit::new()?,
             #[cfg(feature = "aot-runner")]
             image: NativeImage::load(_bytecode)?,
             compiled: HashMap::new(),
+            overridden_string_methods,
             native_calls: 0,
             guard_exits: 0,
             compile_time: std::time::Duration::ZERO,
@@ -638,7 +730,7 @@ mod tests {
             tests: vec![],
             meta: None,
         };
-        let mut backend = Backend::new(&[]).unwrap();
+        let mut backend = Backend::new(&program, &[]).unwrap();
         let mut heap = Heap::default();
         let old = heap.allocate_string("live argument").unwrap();
         let mut relocated: Option<Scalar> = None;

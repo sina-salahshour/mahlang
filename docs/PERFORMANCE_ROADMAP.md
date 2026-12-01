@@ -456,6 +456,19 @@ Plain Rust ran the same case in 2.82 ms in the new batch. Startup remains
 a cost for small programs. The native scalar bundle ran in 10.13 ms in
 that batch, and the harness checked output and error parity in all modes.
 
+#### P10.3 guarded String methods in the local continuation (complete)
+
+The local continuation handles positional String `len`, `starts_with`,
+`ends_with`, and `contains`. It validates receiver and argument types
+and uses the reference path when the program defines a method of the
+same name. Trait-qualified and keyword dispatch remain with the reference
+VM. Unicode length and type error diagnostics have explicit parity checks.
+
+On the nine-run string workload, Rust took 10.72 ms, JIT took 21.37 ms,
+and warm AOT took 18.54 ms. The function enters native code once and
+continues locally at the first method call. Moving these method calls
+behind guarded runtime helpers is the next optimization to measure.
+
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
 the first backend, keep heap references in registered frame slots

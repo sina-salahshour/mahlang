@@ -231,6 +231,38 @@ print(outer(5))
         )
         self.assertEqual(result.stdout, b"7\n")
 
+    def test_string_methods_in_the_local_continuation(self):
+        source = """
+fn classify(text, prefix) {
+    let n = text.len()
+    if text.starts_with(prefix) {
+        if text.contains("é") {
+            if text.ends_with("!") { return n }
+        }
+    }
+    return 0
+}
+print(classify("aé!", "a"), classify("aé!", "b"), classify("aé", "a"))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 1 function(s) compiled, 3 native call(s)\n"
+                   b"LLVM: 3 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"3 0 0\n")
+
+    def test_string_method_type_error_preserves_diagnostics(self):
+        source = """
+fn starts(text, prefix) { text.starts_with(prefix) }
+print(starts("Mah", 1))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: using interpreter fallback\n",
+        )
+        self.assertEqual(result.returncode, 1)
+
     def test_unsupported_numbers_fall_back(self):
         for value in ("1.25", "9223372036854775808", "1" + "0" * 100):
             with self.subTest(value=value):

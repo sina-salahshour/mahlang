@@ -45,6 +45,20 @@ fn truth(name) {
 print(get_label(true, "Mah"), get_label(false, "Mah"))
 print(truth(""), truth("Mah"))
 """,
+    "strings": """
+fn count_tag(text, tag, n) {
+    let i = 0
+    let total = 0
+    while i < n {
+        if text.starts_with(tag) {
+            if text.ends_with("!") { total = total + text.len() }
+        }
+        i = i + 1
+    }
+    return total
+}
+print(count_tag("Mah: café!", "Mah:", 10000))
+""",
     "structs": ROOT / "examples/structs.mh",
 }
 

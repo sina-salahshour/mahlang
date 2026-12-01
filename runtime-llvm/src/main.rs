@@ -178,7 +178,7 @@ fn run(
                     })
                     .collect::<Option<Vec<_>>>()?;
                 if backend.is_none() {
-                    backend = Some(Backend::new(bytecode)?);
+                    backend = Some(Backend::new(program, bytecode)?);
                 }
                 let result = backend.as_mut()?.call(program, func, args, &mut heap)?;
                 retval = match result
