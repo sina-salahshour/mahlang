@@ -1,0 +1,252 @@
+//! Nonmoving tracing heap for the standalone runtime.
+
+use std::cell::OnceCell;
+
+use mah_vm::decode::{Program, TypeBody};
+
+use crate::value::Scalar;
+
+const MIN_THRESHOLD: usize = 64;
+
+pub(crate) struct ManagedString {
+    pub(crate) text: Box<str>,
+    char_count: OnceCell<usize>,
+}
+
+impl ManagedString {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.into(),
+            char_count: OnceCell::new(),
+        }
+    }
+
+    pub(crate) fn char_count(&self) -> usize {
+        *self.char_count.get_or_init(|| self.text.chars().count())
+    }
+}
+
+enum Object {
+    String(ManagedString),
+    Struct {
+        type_index: usize,
+        fields: Vec<Scalar>,
+    },
+}
+
+pub(crate) struct Heap {
+    objects: Vec<Option<Object>>,
+    free: Vec<usize>,
+    /// Immutable snapshot of roots in callers suspended across nested calls.
+    suspended: Vec<Scalar>,
+    live: usize,
+    threshold: usize,
+    pub(crate) collections: usize,
+    pub(crate) reclaimed: usize,
+}
+
+impl Default for Heap {
+    fn default() -> Self {
+        Self {
+            objects: Vec::new(),
+            free: Vec::new(),
+            suspended: Vec::new(),
+            live: 0,
+            threshold: MIN_THRESHOLD,
+            collections: 0,
+            reclaimed: 0,
+        }
+    }
+}
+
+impl Heap {
+    pub(crate) fn with_roots<T>(
+        &mut self,
+        roots: impl IntoIterator<Item = Scalar>,
+        run: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let start = self.suspended.len();
+        self.suspended.extend(
+            roots
+                .into_iter()
+                .filter(|value| value.tag == Scalar::HANDLE_TAG),
+        );
+        let result = run(self);
+        self.suspended.truncate(start);
+        result
+    }
+
+    pub(crate) fn allocate_string(
+        &mut self,
+        value: &str,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        // Equal immutable strings may share a handle. The lookup is weak:
+        // neither the literal pool nor this scan retains a managed object.
+        if let Some(index) = self.objects.iter().position(
+            |entry| matches!(entry, Some(Object::String(object)) if &*object.text == value),
+        ) {
+            return handle(index);
+        }
+        self.allocate(Object::String(ManagedString::new(value)), roots)
+    }
+
+    pub(crate) fn allocate_struct(
+        &mut self,
+        program: &Program,
+        type_index: usize,
+        fields: Vec<Scalar>,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        let TypeBody::Struct(names) = &program.declared_type(type_index)?.body else {
+            return None;
+        };
+        if names.len() != fields.len() {
+            return None;
+        }
+        self.allocate(Object::Struct { type_index, fields }, roots)
+    }
+
+    fn allocate(
+        &mut self,
+        object: Object,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        if self.live >= self.threshold {
+            let edges = match &object {
+                Object::Struct { fields, .. } => fields.as_slice(),
+                Object::String(_) => &[],
+            };
+            self.collect(roots.into_iter().chain(edges.iter().copied()));
+        }
+        let index = if let Some(index) = self.free.pop() {
+            self.objects[index] = Some(object);
+            index
+        } else {
+            let index = self.objects.len();
+            self.objects.push(Some(object));
+            index
+        };
+        self.live += 1;
+        handle(index)
+    }
+
+    fn object(&self, value: Scalar) -> Option<&Object> {
+        self.objects
+            .get(handle_index(value)?)
+            .and_then(Option::as_ref)
+    }
+
+    pub(crate) fn string(&self, value: Scalar) -> Option<&str> {
+        self.string_object(value).map(|object| object.text.as_ref())
+    }
+
+    pub(crate) fn string_object(&self, value: Scalar) -> Option<&ManagedString> {
+        match self.object(value)? {
+            Object::String(string) => Some(string),
+            Object::Struct { .. } => None,
+        }
+    }
+
+    pub(crate) fn truthy(&self, value: Scalar) -> Option<bool> {
+        Some(match self.object(value)? {
+            Object::String(string) => !string.text.is_empty(),
+            Object::Struct { .. } => true,
+        })
+    }
+
+    fn field_index(&self, program: &Program, value: Scalar, name: usize) -> Option<usize> {
+        let Object::Struct { type_index, .. } = self.object(value)? else {
+            return None;
+        };
+        let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
+            return None;
+        };
+        let key = program.strings.get(name)?;
+        names
+            .iter()
+            .position(|index| program.strings.get(*index) == Some(key))
+    }
+
+    pub(crate) fn get_field(&self, program: &Program, recv: Scalar, name: usize) -> Option<Scalar> {
+        let index = self.field_index(program, recv, name)?;
+        let Object::Struct { fields, .. } = self.object(recv)? else {
+            return None;
+        };
+        fields.get(index).copied()
+    }
+
+    pub(crate) fn set_field(
+        &mut self,
+        program: &Program,
+        recv: Scalar,
+        name: usize,
+        value: Scalar,
+    ) -> Option<()> {
+        let index = self.field_index(program, recv, name)?;
+        let Some(Object::Struct { fields, .. }) = self.objects.get_mut(handle_index(recv)?)? else {
+            return None;
+        };
+        *fields.get_mut(index)? = value;
+        Some(())
+    }
+
+    /// Stop the mutator, mark from active and suspended frames, then
+    /// return every unmarked slot to the free list. Handles never move.
+    fn collect(&mut self, roots: impl IntoIterator<Item = Scalar>) {
+        let mut marked = vec![false; self.objects.len()];
+        let mut pending = Vec::new();
+        let mark = |value, marked: &mut [bool], pending: &mut Vec<usize>| {
+            if let Some(index) = handle_index(value)
+                && self.objects.get(index).is_some_and(Option::is_some)
+                && !marked[index]
+            {
+                marked[index] = true;
+                pending.push(index);
+            }
+        };
+        for root in roots.into_iter().chain(self.suspended.iter().copied()) {
+            mark(root, &mut marked, &mut pending);
+        }
+        while let Some(index) = pending.pop() {
+            if let Some(Object::Struct { fields, .. }) = &self.objects[index] {
+                for &edge in fields {
+                    mark(edge, &mut marked, &mut pending);
+                }
+            }
+        }
+        for (index, (object, marked)) in self.objects.iter_mut().zip(marked).enumerate() {
+            if !marked && object.take().is_some() {
+                self.free.push(index);
+                self.live -= 1;
+                self.reclaimed += 1;
+            }
+        }
+        self.collections += 1;
+        self.threshold = self.live.saturating_mul(2).max(MIN_THRESHOLD);
+    }
+
+    #[cfg(all(test, feature = "jit"))]
+    pub(crate) fn relocate_string(&mut self, old: Scalar) -> Scalar {
+        let Object::String(value) = self.objects[handle_index(old).unwrap()].take().unwrap() else {
+            unreachable!("test visitor only relocates strings")
+        };
+        let index = self.objects.len();
+        self.objects
+            .push(Some(Object::String(ManagedString::new(&value.text))));
+        handle(index).unwrap()
+    }
+}
+
+fn handle(index: usize) -> Option<Scalar> {
+    Some(Scalar {
+        payload: i64::try_from(index).ok()?,
+        tag: Scalar::HANDLE_TAG,
+    })
+}
+
+fn handle_index(value: Scalar) -> Option<usize> {
+    (value.tag == Scalar::HANDLE_TAG)
+        .then(|| usize::try_from(value.payload).ok())
+        .flatten()
+}

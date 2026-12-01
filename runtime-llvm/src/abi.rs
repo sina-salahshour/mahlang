@@ -1,10 +1,10 @@
 //! Runtime-owned handles and the ABI shared by JIT and AOT code.
 
-use std::cell::OnceCell;
 use std::ffi::c_void;
 
 use mah_vm::decode::Program;
 
+use crate::heap::{Heap, ManagedString};
 use crate::value::{Scalar, ScalarValue};
 
 pub(crate) const VERSION: u64 = 3;
@@ -77,77 +77,6 @@ pub(crate) type Helper =
 pub(crate) type EntryPoint =
     unsafe extern "C" fn(*mut Scalar, *mut c_void, Helper, Option<Helper>) -> usize;
 
-pub(crate) struct ManagedString {
-    text: Box<str>,
-    char_count: OnceCell<usize>,
-}
-
-impl ManagedString {
-    fn new(text: &str) -> Self {
-        Self {
-            text: text.into(),
-            char_count: OnceCell::new(),
-        }
-    }
-
-    fn char_count(&self) -> usize {
-        *self.char_count.get_or_init(|| self.text.chars().count())
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Heap {
-    strings: Vec<Option<ManagedString>>,
-}
-
-impl Heap {
-    pub(crate) fn allocate_string(&mut self, value: &str) -> Option<Scalar> {
-        // A function can load the same literal on every loop iteration.
-        // Strings are immutable, so reuse equal entries within this call.
-        let index = match self
-            .strings
-            .iter()
-            .position(|entry| entry.as_ref().is_some_and(|entry| &*entry.text == value))
-        {
-            Some(index) => index,
-            None => {
-                let index = self.strings.len();
-                self.strings.push(Some(ManagedString::new(value)));
-                index
-            }
-        };
-        Some(Scalar {
-            payload: i64::try_from(index).ok()?,
-            tag: Scalar::HANDLE_TAG,
-        })
-    }
-
-    pub(crate) fn string(&self, handle: Scalar) -> Option<&str> {
-        self.string_object(handle)
-            .map(|object| object.text.as_ref())
-    }
-
-    pub(crate) fn string_object(&self, handle: Scalar) -> Option<&ManagedString> {
-        if handle.tag != Scalar::HANDLE_TAG {
-            return None;
-        }
-        self.strings
-            .get(usize::try_from(handle.payload).ok()?)
-            .and_then(Option::as_ref)
-    }
-    #[cfg(all(test, feature = "jit"))]
-    pub(crate) fn relocate_string(&mut self, old: Scalar) -> Scalar {
-        let value = self.strings[old.payload as usize].take().unwrap();
-        let moved = ManagedString::new(&value.text);
-        let handle = Scalar {
-            payload: self.strings.len() as i64,
-            tag: old.tag,
-        };
-        self.strings.push(Some(moved));
-        handle
-    }
-}
-
 /// The visitor can update a handle in its registered frame slot. A
 /// visitor that moves objects must apply the same relocation to all aliases.
 pub(crate) type RootVisitor<'a> = dyn FnMut(usize, &mut Scalar, &mut Heap) + 'a;
@@ -187,7 +116,7 @@ pub(crate) unsafe extern "C" fn helper(
         POLL => Some(()),
         LOAD_STRING => (|| {
             let value = ctx.program.strings.get(argument)?;
-            *slots.get_mut(aux)? = ctx.heap.allocate_string(value)?;
+            *slots.get_mut(aux)? = ctx.heap.allocate_string(value, slots.iter().copied())?;
             Some(())
         })(),
         _ => (|| {

@@ -34,10 +34,12 @@ to the existing VM. Use `--stats` before the file name to see native
 call counts or fallback. Use `--profile` for compile timing or the
 site where execution delegated.
 
-The native ABI carries managed strings as runtime-owned handles.
+The native ABI carries managed strings and structs as runtime-owned handles.
 Allocation helpers and enabled loop polls expose frame roots and the
-current bytecode PC. The standalone runtime still delegates unsupported
-programs to its fallback.
+current bytecode PC. A nonmoving mark-and-sweep collector traces the active
+and suspended frames and follows struct fields. Use `--profile` to see
+collection and reclaim counts. The standalone runtime still delegates
+unsupported programs to its fallback.
 [Performance roadmap](../docs/PERFORMANCE_ROADMAP.md#p9-llvm-backend)
 
 For distribution, `make llvm` also builds a launcher without LLVM linkage.

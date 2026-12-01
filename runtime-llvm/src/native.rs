@@ -12,12 +12,13 @@ use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
 use mah_vm::decode::{Addr, BinOp, RawInstr};
 
-use crate::abi::{self, Context, EntryPoint, Heap, RootVisitor, StringMethod};
+use crate::abi::{self, Context, EntryPoint, RootVisitor, StringMethod};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
+use crate::heap::Heap;
 #[cfg(feature = "jit")]
 use crate::orc::OrcJit;
-use crate::value::{Scalar, ScalarValue};
+use crate::value::{Scalar, ScalarValue, scalar_roots};
 
 const SLOT_LIMIT: usize = 256;
 #[cfg(feature = "jit")]
@@ -66,6 +67,20 @@ enum Instruction {
         op: StringMethod,
         recv: usize,
         arg: Option<usize>,
+    },
+    Struct {
+        type_index: usize,
+        dest: usize,
+    },
+    GetField {
+        recv: usize,
+        name: usize,
+        dest: usize,
+    },
+    SetField {
+        recv: usize,
+        name: usize,
+        src: usize,
     },
     ReturnValue {
         dest: usize,
@@ -225,6 +240,29 @@ fn decode_instruction(
                 arg,
             }
         }
+        RawInstr::Struct {
+            type_idx,
+            values,
+            dest,
+        } => {
+            for addr in values {
+                slot(*addr)?;
+            }
+            Instruction::Struct {
+                type_index: *type_idx,
+                dest: slot(*dest)?,
+            }
+        }
+        RawInstr::GetField { obj, field, dest } => Instruction::GetField {
+            recv: slot(*obj)?,
+            name: *field,
+            dest: slot(*dest)?,
+        },
+        RawInstr::SetField { obj, field, src } => Instruction::SetField {
+            recv: slot(*obj)?,
+            name: *field,
+            src: slot(*src)?,
+        },
         RawInstr::Retval { dest } => Instruction::ReturnValue { dest: slot(*dest)? },
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
@@ -258,11 +296,14 @@ fn resume(
             Instruction::Copy { src, dest } => frame[dest] = frame[src].clone(),
             Instruction::Constant { value, dest } => frame[dest] = ScalarValue::Small(value),
             Instruction::StringConstant { index, dest } => {
-                let value = heap.allocate_string(program.strings.get(index)?)?;
+                let value = heap.allocate_string(
+                    program.strings.get(index)?,
+                    scalar_roots(&frame, retval.as_ref()),
+                )?;
                 frame[dest] = ScalarValue::Small(value);
             }
             Instruction::Not { src, dest } => {
-                frame[dest] = ScalarValue::boolean(!frame[src].truthy(Some(heap))?)
+                frame[dest] = ScalarValue::boolean(!frame[src].truthy(heap)?)
             }
             Instruction::Binary { op, a, b, dest } => {
                 frame[dest] = op.evaluate(&frame[a], &frame[b])?
@@ -271,7 +312,7 @@ fn resume(
                 pc = target;
                 continue;
             }
-            Instruction::JumpFalse { cond, target } if !frame[cond].truthy(Some(heap))? => {
+            Instruction::JumpFalse { cond, target } if !frame[cond].truthy(heap)? => {
                 pc = target;
                 continue;
             }
@@ -295,14 +336,11 @@ fn resume(
                     .iter()
                     .map(|addr| frame[slot(*addr)?].small())
                     .collect::<Option<Vec<_>>>()?;
-                retval = Some(backend.call_with_visitor(
-                    program,
-                    function,
-                    args,
-                    heap,
-                    None,
-                    depth + 1,
-                )?);
+                retval = Some(
+                    heap.with_roots(scalar_roots(&frame, retval.as_ref()), |heap| {
+                        backend.call_with_visitor(program, function, args, heap, None, depth + 1)
+                    })?,
+                );
             }
             Instruction::StringMethod { op, recv, arg } => {
                 if backend.overridden_string_methods & op.mask() != 0 {
@@ -314,6 +352,29 @@ fn resume(
                     None => None,
                 };
                 retval = Some(op.evaluate(recv, arg)?);
+            }
+            Instruction::Struct { type_index, dest } => {
+                let RawInstr::Struct { values, .. } = &program.code[pc] else {
+                    return None;
+                };
+                let fields = values
+                    .iter()
+                    .map(|addr| frame[slot(*addr)?].small())
+                    .collect::<Option<Vec<_>>>()?;
+                let handle = heap.allocate_struct(
+                    program,
+                    type_index,
+                    fields,
+                    scalar_roots(&frame, retval.as_ref()),
+                )?;
+                frame[dest] = ScalarValue::Small(handle);
+            }
+            Instruction::GetField { recv, name, dest } => {
+                frame[dest] =
+                    ScalarValue::Small(heap.get_field(program, frame[recv].small()?, name)?);
+            }
+            Instruction::SetField { recv, name, src } => {
+                heap.set_field(program, frame[recv].small()?, name, frame[src].small()?)?;
             }
             Instruction::ReturnValue { dest } => frame[dest] = retval.as_ref()?.clone(),
             Instruction::Return { slot } => return Some(frame[slot].clone()),
@@ -444,7 +505,11 @@ fn emit_ir(
             Instruction::ReturnValue { dest } => {
                 writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
             }
-            Instruction::Closure { .. } | Instruction::Call { .. } => {
+            Instruction::Closure { .. }
+            | Instruction::Call { .. }
+            | Instruction::Struct { .. }
+            | Instruction::GetField { .. }
+            | Instruction::SetField { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),
@@ -706,7 +771,7 @@ mod tests {
         };
         let mut backend = Backend::new(&program, &[]).unwrap();
         let mut heap = Heap::default();
-        let old = heap.allocate_string("live argument").unwrap();
+        let old = heap.allocate_string("live argument", []).unwrap();
         let mut relocated: Option<Scalar> = None;
         let mut visits = Vec::new();
         let mut visit = |pc: usize, slot: &mut Scalar, heap: &mut Heap| {

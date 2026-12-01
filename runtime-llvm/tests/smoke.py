@@ -299,6 +299,78 @@ print(starts("Mah", 1))
         self.assertEqual(result.stdout, b"[input]\n")
         self.assertIn(b'LLVM profile: unsupported native declaration "process.args"\n', result.stderr)
 
+    def test_collector_traces_suspended_frames_and_reclaims_cycles(self):
+        source = """
+struct Node { text, child }
+fn outer(n) {
+    let tail = Node { text: "live", child: none }
+    let head = Node { text: "", child: tail }
+    fn churn(n) {
+        let i = 0
+        while i < n {
+            let a = Node { text: "garbage", child: none }
+            let b = Node { text: "", child: a }
+            a.child = b
+            i = i + 1
+        }
+        return i
+    }
+    let count = churn(n)
+    if count > 0 { return head.child.text }
+    return "bad count"
+}
+print(outer(1000))
+"""
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "case.mahc"
+            path.write_bytes(compile_to_bytes(text=source))
+            baseline = subprocess.run([RUST_VM, "run", path], check=True, capture_output=True, timeout=30)
+            result = subprocess.run(
+                [LLVM_VM, "run", "--profile", path],
+                env={**os.environ, "MAH_VM_FALLBACK": str(Path(work) / "missing")},
+                check=True, capture_output=True, timeout=30,
+            )
+            if AOT_RUNNER.is_file():
+                source_file = Path(work) / "cycles.mh"
+                source_file.write_text(source)
+                artifact = Path(work) / "cycles"
+                env = {**os.environ, "XDG_CACHE_HOME": str(Path(work) / "cache")}
+                subprocess.run(
+                    [sys.executable, "-m", "mah", "build", "--self-contained-llvm", "--target", "release",
+                     source_file, "-o", artifact],
+                    cwd=ROOT, env=env, check=True, timeout=30,
+                )
+                bundled = subprocess.run([artifact], env=env, check=True, capture_output=True, timeout=30)
+                self.assertEqual(bundled.stdout, baseline.stdout)
+                cache, = (Path(work) / "cache/mah/llvm").iterdir()
+                aot = subprocess.run(
+                    [cache / "bin/mah-llvm", "run", "--profile", artifact],
+                    env={**env, "MAH_VM_FALLBACK": str(Path(work) / "missing")},
+                    check=True, capture_output=True, timeout=30,
+                )
+                self.assertEqual(aot.stdout, baseline.stdout)
+                self.assertIn(b"LLVM GC:", aot.stderr)
+        self.assertEqual(result.stdout, baseline.stdout)
+        self.assertEqual(result.stdout, b"live\n")
+        self.assertRegex(result.stderr, rb"LLVM GC: [1-9][0-9]* collection\(s\), [1-9][0-9]{2,} object\(s\) reclaimed")
+
+    def test_struct_aliases_survive_calls(self):
+        source = """
+struct Node { value }
+fn make(value) { Node { value: value } }
+fn update(node, value) { node.value = value; return node.value }
+let node = make("before")
+let alias = node
+print(update(node, "after"), alias.value)
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 2 function(s) compiled, 2 native call(s)\n"
+                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"after after\n")
+
 
 if __name__ == "__main__":
     unittest.main()

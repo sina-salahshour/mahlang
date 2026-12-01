@@ -93,19 +93,21 @@ impl ScalarValue {
         }
     }
 
-    pub(crate) fn truthy(&self, heap: Option<&crate::abi::Heap>) -> Option<bool> {
+    pub(crate) fn truthy(&self, heap: &crate::heap::Heap) -> Option<bool> {
         Some(match self {
-            Self::Small(value) if value.tag == Scalar::HANDLE_TAG => {
-                !heap?.string(*value)?.is_empty()
-            }
+            Self::Small(value) if value.tag == Scalar::HANDLE_TAG => heap.truthy(*value)?,
             Self::Small(value) => value.payload != 0,
             Self::Decimal(value) => !value.is_zero(),
             Self::LocalFunction(_) => true,
         })
     }
 
-    pub(crate) fn write(&self, output: &mut String) -> Option<()> {
+    pub(crate) fn write(&self, heap: &crate::heap::Heap, output: &mut String) -> Option<()> {
         match self {
+            Self::Small(value) if value.tag == Scalar::HANDLE_TAG => {
+                output.push_str(heap.string(*value)?);
+                Some(())
+            }
             Self::Small(value) => value.write(output),
             Self::LocalFunction(_) => None,
             Self::Decimal(value) => {
@@ -114,4 +116,11 @@ impl ScalarValue {
             }
         }
     }
+}
+
+pub(crate) fn scalar_roots<'a>(
+    frame: &'a [ScalarValue],
+    retval: Option<&'a ScalarValue>,
+) -> impl Iterator<Item = Scalar> + 'a {
+    frame.iter().chain(retval).filter_map(ScalarValue::small)
 }

@@ -507,6 +507,25 @@ calls over the same 32,000-code-point string, median JIT wall time dropped
 from 331.55 ms to 13.34 ms across nine alternating release runs. Both
 binaries executed the same bytecode and produced the same checksum.
 
+#### P11 nonmoving garbage collector (complete for the LLVM heap)
+
+The standalone LLVM runtime now owns one tracing heap per program for
+strings and structs. It uses stop-the-world mark-and-sweep. During an
+allocation it traces tagged handles in the active frame, the return
+register, and suspended caller frames, then reuses unmarked slots.
+Tracing follows struct fields transitively, so cycles can be reclaimed.
+Strings use weak deduplication: the literal pool does not keep a heap
+object alive.
+
+Struct construction, field reads, and field writes run in the standalone
+driver or the local continuation. Handles preserve alias identity across
+calls. The cycle stress fixture triggers repeated collection while the
+outer frame is suspended, retains its live struct chain, and reclaims
+unreachable cycles in both JIT and AOT. The collector does not move
+objects or run concurrently with the mutator. Other heap types,
+asynchronous task roots, and reference VM fallback use their existing
+runtimes.
+
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
 the first backend, keep heap references in registered frame slots

@@ -405,6 +405,14 @@ pub struct Program {
     pub meta: Option<Meta>,
 }
 
+impl Program {
+    /// Resolve a bytecode type index to a type declared in this artifact.
+    /// Reserved indices for built-in types have no declaration here.
+    pub fn declared_type(&self, index: usize) -> Option<&TypeDecl> {
+        self.types.get(index.checked_sub(builtin_type_count(self.minor))?)
+    }
+}
+
 // M44: a decoded Program is shared (`Arc`) by every worker thread of a run.
 const _: fn() = || {
     fn f<T: Send + Sync>() {}
