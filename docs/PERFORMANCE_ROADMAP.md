@@ -538,6 +538,15 @@ bytes and debug artifacts from 778,745 to 778,661 bytes. The corpus
 effect is small because most pool entries are live. A dead branch that
 contains a large literal can save the entire literal.
 
+#### P12.2 remove jumps that become fallthrough (complete)
+
+After dead code removal the compiler drops forward jumps whose target
+is the next emitted instruction. PC relocation still updates branches,
+function entries, exception ranges, and debug positions. On the same
+38 examples this removed 2,064 more bytes from release builds and
+5,189 more bytes from debug builds. Debug builds save more because a
+removed jump can also remove a source position run.
+
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
 the first backend, keep heap references in registered frame slots

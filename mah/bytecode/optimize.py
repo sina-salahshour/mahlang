@@ -212,6 +212,21 @@ def _captured_slots(code, owners, parents):
     return captured
 
 
+def _remove_fallthrough_jumps(blocks):
+    """Drop unconditional jumps that become fallthrough after other passes."""
+    next_pc = None
+    for block in reversed(blocks):
+        kept = []
+        for pc, instruction in reversed(block.code):
+            if instruction.op == "jmp" and next_pc is not None and pc < instruction.args[0] <= next_pc:
+                # All intervening original PCs have already been removed.
+                # The relocation pass maps the target and fallthrough to next_pc.
+                continue
+            kept.append((pc, instruction))
+            next_pc = pc
+        block.code = list(reversed(kept))
+
+
 def optimize_code(code, buf, functions, constants, strings, intern_const, *, ssa):
     owners, positions, handlers, temp_starts = buf.owners, buf.positions, buf.handlers, buf.temp_starts
     blocks = _blocks(code, owners, functions, handlers)
@@ -226,6 +241,7 @@ def optimize_code(code, buf, functions, constants, strings, intern_const, *, ssa
     promoted = propagate_constants(blocks, captured, handlers, owners, constants, strings, intern_const) if ssa else set()
     blocks = _reachable(blocks, functions, handlers)
     _remove_dead_writes(blocks, temp_starts, promoted, captured)
+    _remove_fallthrough_jumps(blocks)
 
     emitted = [pc for block in blocks for pc, _ in block.code]
     relocation = [0] * (len(code) + 1)
