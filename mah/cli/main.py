@@ -191,6 +191,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--no-optimize", action="store_true",
         help="skip the compiler optimization pass independently of the build target",
     )
+    build_parser.add_argument(
+        "--no-ssa", action="store_true",
+        help="use the control-flow optimizer without the SSA pass",
+    )
 
     init_parser = subparsers.add_parser(
         "init", help="create a new Mah project (in DIR, or the current directory)"
@@ -521,7 +525,8 @@ def main(argv: list[str] | None = None) -> int:
             for t in targets:
                 if t.profile not in compiled_by_profile:
                     compiled_by_profile[t.profile] = compile_to_bytes(
-                        preprocessed=pp, target=t.profile, check=check_level, optimize=not args.no_optimize
+                        preprocessed=pp, target=t.profile, check=check_level,
+                        optimize=not args.no_optimize, optimize_ssa=not args.no_ssa,
                     )
             for t in targets:
                 os.makedirs(os.path.dirname(t.out), exist_ok=True)
@@ -533,7 +538,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "build":
             build_target = args.target if args.target is not None else "debug"
             data = compile_to_bytes(
-                preprocessed=pp, target=build_target, check=check_level, optimize=not args.no_optimize
+                preprocessed=pp, target=build_target, check=check_level,
+                optimize=not args.no_optimize, optimize_ssa=not args.no_ssa,
             )
             out_path = args.out if args.out is not None else _default_mahc_path(args.file)
             _write_mahc(out_path, data, runtime)

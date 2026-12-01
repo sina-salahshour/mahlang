@@ -487,6 +487,69 @@ outer()
         self.assertEqual(str(after_error), str(before_error))
         self.assertIn("Division by zero", str(after_error))
 
+    def test_ssa_meets_equal_values_at_branch_and_loop_joins(self):
+        source = """
+fn work(flag: Bool, value: Number) -> Number {
+    let scale = 2
+    let bias = 3
+    if flag { scale = 4 } else { scale = 4 }
+    let i = 0
+    while i < 3 {
+        if scale > 0 { value = value + (scale + bias) * 2 }
+        i = i + 1
+    }
+    value
+}
+print(work(true, 1), work(false, 2))
+"""
+        for check in ("loose", "strict"):
+            with self.subTest(check=check):
+                p6 = compile_to_bytes(text=source, check=check, optimize_ssa=False)
+                p7 = compile_to_bytes(text=source, check=check)
+                self.assertEqual(_run(p6, ""), "43 44\n")
+                self.assertEqual(_run(p7, ""), "43 44\n")
+                self.assertLess(len(decode(p7).code), len(decode(p6).code))
+
+    def test_ssa_keeps_nested_captures_and_dynamic_operations(self):
+        source = """
+fn work(flag, value) {
+    let size = 2
+    fn outer() {
+        fn bump() { size = size + 1 }
+        bump()
+    }
+    outer()
+    let factor = 4
+    if flag { factor = 5 }
+    value + (size + factor)
+}
+print(work(true, 1), work(false, "x"))
+"""
+        p6 = compile_to_bytes(text=source, optimize_ssa=False)
+        p7 = compile_to_bytes(text=source)
+        self.assertEqual(_run(p6, ""), "9 x7\n")
+        self.assertEqual(_run(p7, ""), "9 x7\n")
+
+    def test_ssa_keeps_the_error_on_the_selected_path(self):
+        source = """
+fn quotient(flag) {
+    let divisor = 0
+    if flag { divisor = 2 }
+    let numerator = 2 + 6
+    numerator / divisor
+}
+print(quotient(true))
+quotient(false)
+"""
+        p6 = compile_to_bytes(text=source, optimize_ssa=False)
+        p7 = compile_to_bytes(text=source)
+        before, before_error = _run_capturing(p6, "")
+        after, after_error = _run_capturing(p7, "")
+        self.assertEqual(before, "4\n")
+        self.assertEqual(after, before)
+        self.assertEqual(str(after_error), str(before_error))
+        self.assertIn("Division by zero", str(after_error))
+
 
 # ---------------------------------------------------------------------------
 # 22. VM independence

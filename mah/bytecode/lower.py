@@ -694,7 +694,7 @@ class _Lowerer:
         return DebugInfo(files=list(self._files), runs=runs)
 
 
-def lower(buf, resolver, pp, target: str = "debug", *, optimize: bool = True) -> Program:
+def lower(buf, resolver, pp, target: str = "debug", *, optimize: bool = True, optimize_ssa: bool = True) -> Program:
     lowerer = _Lowerer(resolver, pp, target, buf)
     lowerer.build_types()
     lowerer.lower_code()
@@ -708,8 +708,7 @@ def lower(buf, resolver, pp, target: str = "debug", *, optimize: bool = True) ->
     handlers = list(buf.handlers)
     if optimize:
         code, positions, handlers = optimize_code(
-            code, positions, buf.owners, lowerer.functions, handlers, buf.temp_starts,
-            lowerer.constants, lowerer.strings, lowerer.intern_const,
+            code, buf, lowerer.functions, lowerer.constants, lowerer.strings, lowerer.intern_const, ssa=optimize_ssa,
         )
     debug = lowerer.build_debug(positions) if target == "debug" else None
     return Program(

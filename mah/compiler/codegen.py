@@ -329,6 +329,7 @@ class CodeBuffer:
         self.owners: list[int] = []
         self.owner = 0
         self.temp_starts: dict[int, int] = {}
+        self.parents: dict[int, int] = {}
         # M14: the position `Codegen` wants attributed to the next normal
         # emit -- set by `Codegen.gen_stmt`/`gen_expr`/`_gen_pattern_check`
         # on entry (see those methods), read here on every normal emit.
@@ -1604,6 +1605,7 @@ class Codegen:
         enclosing_owner = self.buf.owner
         self.buf.owner = code_address
         self.buf.temp_starts[code_address] = fn.frame_level.next_slot
+        self.buf.parents[code_address] = enclosing_owner
         self.frame_stack.append(fn.frame_level)
         self._fn_depth += 1
         self._fn_stack.append(fn)
