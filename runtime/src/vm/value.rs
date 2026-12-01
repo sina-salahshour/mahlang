@@ -14,6 +14,7 @@ use crate::decimal::Decimal;
 use crate::decode::Addr;
 
 use super::error::RuntimeError;
+use super::snapshot::ScalarJobPlan;
 
 // ---------------------------------------------------------------------------
 // Frames
@@ -80,6 +81,8 @@ pub struct FunctionInfo {
     pub params: Option<Vec<(Rc<str>, bool)>>,
     // Built on the first multi-keyword call and shared by all closures of this function.
     pub keyword_slots: OnceCell<HashMap<Rc<str>, usize>>,
+    // Linked control-flow proof, computed on the first job submission.
+    pub(super) scalar_job: OnceCell<Option<ScalarJobPlan>>,
     /// M41c: rest-parameter flags -- bit 0 `...`, bit 1 `**` (PARAMS, 1.16).
     pub rest: u8,
 }

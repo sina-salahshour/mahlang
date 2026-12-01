@@ -96,7 +96,7 @@ Rank reflects expected payoff on the listed workloads, strength of the evidence,
 | 6 | P6 CFG optimization and temporary slot reuse | Medium potential for runtime and frame size, with a larger payoff on expression-heavy code | High | 1–2 weeks |
 | 7 | P7 SSA promotion and guarded specialization | Medium–high potential for hot scalar code where P6 exposes redundant work | High | 2–4 weeks |
 | 8 | P8 Closure and thread snapshot work | Potentially high for capture-heavy or job-heavy workloads | High | 2–4 weeks for one selected slice |
-| 9 | P9 Native backend prototype | Potentially high for long-running numerical kernels with proven hot scalar paths | Very high | 4–8 weeks for a prototype |
+| 9 | P9 LLVM backend | Potentially high for long-running numerical kernels with proven hot scalar paths | Very high | 4–8 weeks for a prototype |
 
 P0 is the prerequisite, with low–medium difficulty and an estimated 1–2 days.
 
@@ -237,15 +237,131 @@ Promote eligible noncaptured locals and temporaries into SSA values with phi nod
 
 Done when measured gains beyond P6 justify construction and lowering costs, including on loop joins, error paths, and code that mixes dynamic and known types.
 
+P7 builds a pruned SSA graph for eligible frame slots and uses sparse
+conditional constant propagation. A live-in receives values from its
+executable predecessors, including loop backedges. Each phi's inputs
+share the slot that held the original variable, so lowering uses the
+existing frame-slot bytecode. The P6 emitter relocates branches after
+constant branches and dead writes are removed.
+
+Globals and captured bindings stay in memory. P6 handles functions with
+local exception handlers, awaits, or transaction operations. SSA folds
+only operations whose values the compiler can prove under both loose and
+checked execution. Dynamic operations continue to use normal VM dispatch.
+Use `mah build --no-ssa`, `optimize_ssa=False` in the compiler API, or
+`benchmarks/run.py --no-ssa` to compare with P6 alone.
+
+Paired debug builds on one CPU used 12 measured pairs. The HTTP example's
+median compile time went from 284 to 302 ms, and the traits example from
+17.4 to 18.8 ms. Both emitted one fewer instruction.
+
+The `ssa-loop` benchmark uses named constants and a branch inside a
+100,000-iteration loop. Its work frame went from seven to six slots.
+In seven paired runs on one CPU, its median runtime went from 40 to
+27 ms on Rust and 884 to 521 ms on Python. The adjacent while, range,
+and positional-call benchmarks varied by about 1% or less.
+
 ### P8 Closure and thread snapshot costs
 
 Measure frame retention, bytes copied, and submit-to-start latency. Use capture analysis to choose one of two initial slices. Compact closure environments can retain shared cells for bindings captured by reference. Thread job snapshot slicing can copy only proven reachable state, with a conservative fallback for dynamic dispatch, reflection, and hooks. This follows the existing [thread roadmap](NEXT_PHASES.md#optional-multithreading-for-detached-expressions).
 
 Done when the selected slice improves a memory or job benchmark and preserves closure mutation, alias identity, isolation, sendability, and transaction behavior.
 
-### P9 Native backend decision
+P8 implements selective snapshots for scalar jobs in the Rust VM. On
+first submission, the VM caches a control-flow analysis that collects
+nonlocal reads and writes. A job qualifies when its reachable instructions
+operate on Numbers, Bools, `none`, and the default-argument sentinel, or
+read the monotonic clock. The VM checks arguments and captured values at
+each submission. It copies the referenced slots at their original depths
+and indices. Jobs that can call other functions, dispatch methods, access
+hooks or reflection, or enter local handlers use the full snapshot.
 
-If repeated CPU profiles after the interpreter changes still justify it, prototype ahead-of-time compilation or a tiered JIT for one hot numeric kernel with fallback to the VM. Include decimal overflow and precision checks and measure compilation or warm-up time, output size, and steady-state throughput. Consider wider backend work after the prototype meets an agreed payoff on a representative workload.
+The paired Rust release run used identical bytecode, alternated binaries
+on two CPUs, and measured seven pairs. Each batch did 80 arithmetic jobs
+and 80 clock-only jobs. The clock read in the worker measured the time
+from immediately before submission through snapshot creation, queueing,
+and worker setup. The table shows medians.
+
+| Unused global | Batch runtime | Sum of 80 submit-to-start samples | Peak RSS |
+|---|---:|---:|---:|
+| 1 byte | 18 → 3 ms | 6 → 1 ms | 26 → 26 MiB |
+| 1 MiB | 83 → 2 ms | 38 → 1 ms | 170 → 28 MiB |
+
+Across the large batch, the full snapshot cloned 160 MiB of padding
+payload. The selective snapshot copied zero padding bytes. Use
+`thread-jobs-small` and `thread-jobs-large` in the benchmark harness
+to measure arithmetic-job throughput with the same heap sizes.
+
+### P9 LLVM backend
+
+Build a separate LLVM runtime in [`runtime-llvm/`](../runtime-llvm/README.md)
+that consumes existing `.mahc` files through the shared decoder. P9.1
+compiles eligible scalar functions in the standalone `mah-llvm` process.
+Unsupported programs use the existing VM as an external fallback during
+the transition. Keep the current bytecode version, frame-slot semantics,
+handler ordering, and debug positions. Start with Linux x86-64 and LLVM
+23.1 ORC LLJIT. Function entry is the first native entry point.
+Profile-guided tiering, entering a loop already in progress, and
+persistent caches are follow-up decisions.
+[LLVM ORC documentation](https://llvm.org/docs/ORCv2.html)
+
+| Step | Work | Exit check |
+|---|---|---|
+| P9.1 Toolchain and bytecode entry point | Build the standalone runtime against LLVM 23.1. Use original bytecode PCs to build a CFG from a decoded function entry. JIT a forward-only scalar subset and buffer its observable output for safe whole-program fallback. | Both runtimes load the same existing debug and release files. LLVM verifies a tiny function emitted from current bytecode, and the standalone runtime executes it with the external fallback unavailable. Unsupported programs run through the external fallback during the transition. |
+| P9.2 Guarded scalar functions | Profile the interpreter and lower one hot loop plus the scalar instructions it needs. Add a local bytecode continuation for the selected subset. Keep Mah frames as the canonical state. Check that Numbers are exactly representable as signed integers, then check every native arithmetic operation. | The same bytecode yields the same output and errors on the interpreter and native path. A guard failure writes back earlier completed updates and resumes at the first unexecuted bytecode PC, where the scalar continuation handles decimal arithmetic or reports the error. |
+| P9.3 Runtime ABI and GC readiness | Define the internal ABI for native entry, helper calls, safepoints and VM exits. Native code accesses managed values through runtime-owned slots or handles. Publish live roots and the bytecode PC before helpers that may allocate or re-enter the VM. | A test root visitor sees live references in a native frame, updates a handle, and verifies that resumed code reads the updated value. Exercise mixed interpreter/native calls and frame recovery. |
+| P9.4 Benchmarks and coverage decision | Compare both modes on the same artifacts across scalar, mixed-type, and application workloads. Record LLVM build size, native compile latency, startup, steady-state speed, and code memory. | Publish a coverage matrix and measured tradeoffs. Use the proposed 20% end-to-end gain on a representative workload as a decision target for expanding coverage. |
+
+#### Bytecode compatibility and native exits
+
+Use the decoded program's original PCs for control flow and its
+function and constant tables for execution. Check candidate
+control flow, frame slots and operand types before generating LLVM IR.
+Use LLVM verification as a separate check on the generated IR. Keep
+closures, dynamic dispatch, exception handlers, suspension, thread
+operations and transactions on the external interpreter path in the
+first prototype. Test existing artifacts built before P9, including debug
+and release files, older supported versions, invalid inputs, and
+functions that fall back on the first or a later loop iteration once
+the scalar continuation exists.
+
+P9.1 ran a scalar function natively from both current debug and release
+artifacts, and ran a separate bytecode 1.0 fixture. The executable also
+passed the full VM differential suite with its external fallback. On the
+tiny three-call fixture, fresh-process median wall time over 15 alternating
+pairs was 1.8 ms for the existing VM and 11.2 ms for the LLVM executable,
+including dynamic loading and JIT compilation.
+
+In P9.1 the native ABI returns a slot index in a private scalar frame.
+The backend buffers stdout and hands unsupported programs to the
+existing VM before publishing it. In P9.2 the native exit will record
+the function and resume PC and materialize live values into the local
+continuation's frame. Start with explicit exits for return and guard
+failure. Keep the interpreter responsible for
+unwinding, handlers, and scheduling. Test fallback after a loop has
+already updated locals so that the interpreter neither repeats a
+completed update nor skips the operation that failed its guard.
+
+#### Garbage collector compatibility
+
+The runtime owns allocation, object identity, and reference updates.
+Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
+the first backend, keep heap references in registered frame slots
+or an explicit root stack owned by each VM. Lower scalar values directly
+to LLVM registers and reload managed values through their runtime handles
+after a safepoint. Define safepoint sites for calls that can allocate or
+re-enter the runtime and a loop poll when native execution needs bounded
+time to reach a safepoint.
+
+A future collector needs to trace globals, frames and closure captures,
+suspended tasks and promises, and native helper roots. Route heap writes
+through runtime helpers that can later apply a write barrier. Keep the
+existing thread snapshot boundary so each VM owns its references. The
+collector algorithm and object layout can be chosen separately. If
+native code later holds managed pointers in registers across safepoints,
+evaluate LLVM statepoints, stack maps, and relocation support.
+[LLVM garbage collection](https://llvm.org/docs/GarbageCollection.html)
+· [LLVM safepoints and relocation](https://llvm.org/docs/Statepoints.html)
 
 ## Verification for each change
 

@@ -31,6 +31,22 @@ for let c in value { total = total + c.len() }
 total""", count)
 
 
+def thread_workload(size):
+    setup = f"""import thread from "std:thread"
+let padding = "x".repeat({size}).to_bytes()
+fn increment(n) {{ n + 1 }}
+let pool = thread.spawn()"""
+    body = """let total = 0
+let i = 0
+while i < 80 {
+    total = total + pool.run(increment, i).await
+    i = i + 1
+}
+pool.join()
+total + padding.len()"""
+    return setup, body, 3240 + size
+
+
 WORKLOADS = {
     "while": ("", f"""let i = 0
 let total = 0
@@ -41,6 +57,15 @@ let total = 0
 while i < {N} {{
     if false {{ print("unreachable") }}
     total = total + (2 + 3) * 4
+    i = i + 1
+}}
+total""", 20 * N),
+    "ssa-loop": ("", f"""let scale = 2
+let bias = 3
+let i = 0
+let total = 0
+while i < {N} {{
+    if scale > 0 {{ total = total + (scale + bias) * 4 }}
     i = i + 1
 }}
 total""", 20 * N),
@@ -72,6 +97,8 @@ impl Counter { fn bump(self, x) { x + self.step } }
 let counter = Counter { step: 1 }""", f"""let i = 0
 while i < {N} {{ i = counter.bump(i) }}
 i""", N),
+    "thread-jobs-small": thread_workload(1),
+    "thread-jobs-large": thread_workload(1_048_576),
     "vector": ("""let values = []
 for let i in 0..20000 { values.push(i) }""", """let total = 0
 for let i in values { total = total + i }
@@ -145,17 +172,20 @@ def measure_workload(command, expected):
     return float(lines[0]) * 1000
 
 
-def benchmark_compiler(source, runs, out, optimize):
+def benchmark_compiler(source, runs, out, optimize, optimize_ssa):
     text = source.read_text(encoding="utf-8")
     for profile in ("debug", "release"):
-        expected = compile_to_bytes(path=str(source), text=text, target=profile, optimize=optimize)
+        options = dict(optimize=optimize, optimize_ssa=optimize_ssa)
+        expected = compile_to_bytes(path=str(source), text=text, target=profile, **options)
         build = [sys.executable, "-m", "mah", "build", "--target", profile, "-o", str(out), str(source)]
         if not optimize:
             build.append("--no-optimize")
+        if not optimize_ssa:
+            build.append("--no-ssa")
 
         def compile_once():
             start = time.perf_counter()
-            compiled = compile_to_bytes(path=str(source), text=text, target=profile, optimize=optimize)
+            compiled = compile_to_bytes(path=str(source), text=text, target=profile, **options)
             elapsed = (time.perf_counter() - start) * 1000
             if compiled != expected:
                 raise RuntimeError("Compiler produced different bytecode for the same input")
@@ -173,12 +203,13 @@ def benchmark_compiler(source, runs, out, optimize):
         print(f"cli-build/{source.stem}/{profile:5} {timing(samples(build_once, runs))} ms")
 
 
-def benchmark_vms(vm, out, cases, runs, optimize):
+def benchmark_vms(vm, out, cases, runs, optimize, optimize_ssa):
     commands = {
         "Python": [sys.executable, "-m", "mah", "runc", "--vm", "python", str(out)],
         "Rust": [str(vm), "run", str(out)],
     }
-    out.write_bytes(compile_to_bytes(text="print(1)", optimize=optimize))
+    options = dict(optimize=optimize, optimize_ssa=optimize_ssa)
+    out.write_bytes(compile_to_bytes(text="print(1)", **options))
     for name, command in commands.items():
         elapsed = samples(lambda: measure_startup(command), runs)
         print(f"startup/{name:6} {timing(elapsed)} ms")
@@ -196,7 +227,7 @@ let duration = time.monotonic() - start
 print(duration)
 print(answer)
 '''
-        data = compile_to_bytes(text=source, optimize=optimize)
+        data = compile_to_bytes(text=source, **options)
         out.write_bytes(data)
         program = decode(data)
         work = next(fn for fn in program.functions if fn.name is not None and program.strings[fn.name] == "work")
@@ -211,6 +242,7 @@ def main():
     parser.add_argument("--case", action="append", choices=["compile", *WORKLOADS], help="repeat to select cases")
     parser.add_argument("--profile", action="store_true", help="profile the HTTP example's debug build")
     parser.add_argument("--no-optimize", action="store_true", help="benchmark baseline compilation and bytecode")
+    parser.add_argument("--no-ssa", action="store_true", help="benchmark the control-flow optimizer alone")
     parser.add_argument("--rust-vm", type=Path, default=ROOT / "runtime/target/release/mah-vm")
     args = parser.parse_args()
     if args.runs < 1:
@@ -228,20 +260,22 @@ def main():
     if any(case != "compile" for case in cases):
         version = subprocess.check_output([vm, "--version"], text=True).strip()
         print(f"{version} | binary SHA-256 {hashlib.sha256(vm.read_bytes()).hexdigest()}")
-    mode = "baseline" if args.no_optimize else "optimized"
+    mode = "baseline" if args.no_optimize else "P6" if args.no_ssa else "optimized"
     print(f"{args.runs} runs after one warm-up ({mode}). Times are median [min, max].", flush=True)
 
     with tempfile.TemporaryDirectory(prefix="mah-bench-") as directory:
         out = Path(directory) / "work.mahc"
         if "compile" in cases:
             for name in ("http_server.mh", "data_formats.mh"):
-                benchmark_compiler(ROOT / "examples" / name, args.runs, out, not args.no_optimize)
+                benchmark_compiler(ROOT / "examples" / name, args.runs, out, not args.no_optimize, not args.no_ssa)
         execution = [case for case in cases if case != "compile"]
         if execution:
-            benchmark_vms(vm, out, execution, args.runs, not args.no_optimize)
+            benchmark_vms(vm, out, execution, args.runs, not args.no_optimize, not args.no_ssa)
     if args.profile:
         with cProfile.Profile() as profile:
-            compile_to_bytes(path=str(ROOT / "examples/http_server.mh"), optimize=not args.no_optimize)
+            compile_to_bytes(
+                path=str(ROOT / "examples/http_server.mh"), optimize=not args.no_optimize, optimize_ssa=not args.no_ssa
+            )
         pstats.Stats(profile).sort_stats("cumulative").print_stats(18)
 
 

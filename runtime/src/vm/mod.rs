@@ -16,6 +16,7 @@ mod methods;
 mod natives;
 mod process;
 mod reflect;
+mod snapshot;
 mod socket;
 mod strings;
 mod thread;

@@ -17,6 +17,7 @@ use super::error::{ErrorKind, RResult, RuntimeError};
 use super::link::{LinkedInstr, LinkedProgram, TypeInfo, TypeKind};
 use super::methods::{self, call_native_method, NativeMethodKind};
 use super::natives;
+use super::snapshot::ScalarJobPlan;
 use super::thread::{self as threads, NotSendable, Payload, Snapshot, ThreadRuntime};
 use super::value::{
     self, display_name, is_number, map_key, truthy, type_name_of, values_equal, BuiltinTypeNames, ClosureData, Continuation,
@@ -820,6 +821,10 @@ impl<'p> Vm<'p> {
     ) -> RResult<Result<Snapshot, NotSendable>> {
         let label = CallLabel::Function(closure.func.name.as_deref());
         let bound = bind_function(&closure.func, 0, values, Vec::new(), label)?;
+        let plan = closure.func.scalar_job.get_or_init(|| ScalarJobPlan::analyze(self.code, self.handlers, closure.func.entry));
+        if let Some(snapshot) = plan.as_ref().and_then(|plan| plan.snapshot(closure, &bound)) {
+            return Ok(Ok(snapshot));
+        }
         let mut methods: Vec<(String, String, Option<String>, Value, bool)> = Vec::new();
         for ((tn, mn), entry) in &self.method_table {
             if let Some((Callable::Closure(c), is_method)) = &entry.inherent {

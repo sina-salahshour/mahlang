@@ -506,6 +506,7 @@ fn build_functions(decls: &[FunctionDecl], interned: &[Rc<str>]) -> Vec<Rc<Funct
                 name,
                 params,
                 keyword_slots: Default::default(),
+                scalar_job: Default::default(),
                 rest: fd.rest,
             })
         })

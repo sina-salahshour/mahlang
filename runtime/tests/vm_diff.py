@@ -1003,6 +1003,36 @@ print(server.connections())
     # (docs/contracts/M45_atomic.md #12.2): threads, shared variables,
     # `atomic { }` transactions and `retry`, semaphores and channels. No case
     # has more than one unobserved failing job (M44 #2.3).
+    ("thread_scalar_snapshot", """
+import thread from "std:thread"
+let outer = 20
+fn make() {
+    let captured = 1
+    fn work(change, step = 2) {
+        if change {
+            captured = captured + step
+            outer = outer + captured
+        }
+        outer + captured
+    }
+    work
+}
+let pool = thread.spawn()
+let work = make()
+let pending = pool.run(work, true)
+outer = 100
+print(pending.await, pool.run(work, false).await, work(false))
+let original = [1]
+fn same(value) { value == original }
+print(pool.run(same, original).await)
+struct Label { }
+impl Printable for Label { fn to_string(self) { "label" } }
+fn add(left, right) { left + right }
+print(pool.run(add, "a ", Label {}).await)
+fn divide(n) { 1 / n }
+print(try { pool.run(divide, 0).await } catch { e: RuntimeError => { e.message() } })
+pool.join()
+""", b""),
     ("threads_basic", """
 import thread from "std:thread"
 let t = thread.spawn(name: "worker")

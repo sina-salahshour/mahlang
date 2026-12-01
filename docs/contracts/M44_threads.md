@@ -497,6 +497,11 @@ Taken synchronously in the submitting VM when the job is queued (§2.3 step 3). 
 a job sees is exactly the state at the line that queued it, independent of when a worker picks it
 up; the submitting VM's heap is never touched by another thread (in Rust it can't be: it is `Rc`).
 
+The Rust VM can omit inaccessible state for a job whose reachable
+instructions, arguments, and captured values prove that it can only
+operate on scalar data. The copied slots retain their original frame
+depth and index. Other jobs use the full snapshot described above.
+
 Not copied: other tasks, timers, pending I/O, the defer stacks, the regex cache, `shared`
 variables (they are not in any frame — §5), the native method-table entries (each VM builds its
 own).
