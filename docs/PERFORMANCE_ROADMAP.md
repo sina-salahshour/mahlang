@@ -526,6 +526,18 @@ objects or run concurrently with the mutator. Other heap types,
 asynchronous task roots, and reference VM fallback use their existing
 runtimes.
 
+#### P12.1 compact bytecode pools (complete)
+
+After optimizing instructions, the compiler removes unreferenced
+constants and strings and remaps all remaining references. The pass
+accounts for default arguments, reflection metadata, debug file names,
+and test declarations. The MAHC format is unchanged.
+
+Across 38 examples, release artifacts fell from 559,658 to 559,574
+bytes and debug artifacts from 778,745 to 778,661 bytes. The corpus
+effect is small because most pool entries are live. A dead branch that
+contains a large literal can save the entire literal.
+
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
 the first backend, keep heap references in registered frame slots

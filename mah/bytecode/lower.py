@@ -51,6 +51,7 @@ from .program import (
     TypeMeta,
     TypeRef,
 )
+from .compact import compact_pools
 from .optimize import optimize_code
 
 # IR op -> bytecode op, for the binary/comparison ops whose bytecode
@@ -711,7 +712,7 @@ def lower(buf, resolver, pp, target: str = "debug", *, optimize: bool = True, op
             code, buf, lowerer.functions, lowerer.constants, lowerer.strings, lowerer.intern_const, ssa=optimize_ssa,
         )
     debug = lowerer.build_debug(positions) if target == "debug" else None
-    return Program(
+    program = Program(
         strings=lowerer.strings,
         constants=lowerer.constants,
         types=lowerer.types,
@@ -726,6 +727,9 @@ def lower(buf, resolver, pp, target: str = "debug", *, optimize: bool = True, op
         ],
         meta=meta,
     )
+    if optimize:
+        compact_pools(program)
+    return program
 
 
 # The lowest minor version this lowering ever writes: its TYPES layout,

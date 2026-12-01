@@ -434,6 +434,26 @@ class BuildTargetTests(unittest.TestCase):
 
 
 class OptimizerTests(unittest.TestCase):
+    def test_pool_compaction_keeps_defaults_but_drops_unreachable_literals(self):
+        source = """
+fn choose(label = "keep this default") {
+    if false { print("drop this unreachable string") }
+    return label
+}
+print(choose())
+"""
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                baseline = compile_to_bytes(text=source, target=target, optimize=False)
+                optimized = compile_to_bytes(text=source, target=target)
+                program = decode(optimized)
+                self.assertIn("drop this unreachable string", decode(baseline).strings)
+                self.assertNotIn("drop this unreachable string", program.strings)
+                choose = next(fn for fn in program.meta.functions if fn.params)
+                param = choose.params[0]
+                self.assertEqual(program.strings[program.constants[param.const].value], "keep this default")
+                self.assertEqual(_run(optimized, ""), _run(baseline, ""))
+
     def test_constant_branch_and_dead_temps_with_both_debug_targets(self):
         source = """
 fn work(n) {
