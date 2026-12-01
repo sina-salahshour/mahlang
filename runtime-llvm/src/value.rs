@@ -59,11 +59,12 @@ impl Scalar {
     }
 }
 
-/// The continuation retains full decimal values after leaving native code.
+/// Values used by the local continuation. Only Small values cross the native ABI.
 #[derive(Clone)]
 pub(crate) enum ScalarValue {
     Small(Scalar),
     Decimal(Decimal),
+    LocalFunction(usize),
 }
 
 impl ScalarValue {
@@ -78,7 +79,7 @@ impl ScalarValue {
     pub(crate) fn small(&self) -> Option<Scalar> {
         match self {
             Self::Small(value) => Some(*value),
-            Self::Decimal(_) => None,
+            Self::Decimal(_) | Self::LocalFunction(_) => None,
         }
     }
 
@@ -99,12 +100,14 @@ impl ScalarValue {
             }
             Self::Small(value) => value.payload != 0,
             Self::Decimal(value) => !value.is_zero(),
+            Self::LocalFunction(_) => true,
         })
     }
 
     pub(crate) fn write(&self, output: &mut String) -> Option<()> {
         match self {
             Self::Small(value) => value.write(output),
+            Self::LocalFunction(_) => None,
             Self::Decimal(value) => {
                 output.push_str(&value.format());
                 Some(())

@@ -55,6 +55,16 @@ enum Instruction {
         cond: usize,
         target: usize,
     },
+    Closure {
+        function: usize,
+        dest: usize,
+    },
+    Call {
+        callee: usize,
+    },
+    ReturnValue {
+        dest: usize,
+    },
     Return {
         slot: usize,
     },
@@ -179,6 +189,19 @@ fn decode_instruction(
             b: slot(*b)?,
             dest: slot(*dest)?,
         },
+        RawInstr::Closure { func, dest } => Instruction::Closure {
+            function: *func,
+            dest: slot(*dest)?,
+        },
+        RawInstr::Call { callee, args } => {
+            for addr in args {
+                slot(*addr)?;
+            }
+            Instruction::Call {
+                callee: slot(*callee)?,
+            }
+        }
+        RawInstr::Retval { dest } => Instruction::ReturnValue { dest: slot(*dest)? },
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
         },
@@ -187,10 +210,13 @@ fn decode_instruction(
 }
 
 fn resume(
+    backend: &mut Backend,
     program: &Program,
     mut pc: usize,
     frame: Vec<Scalar>,
     heap: &mut Heap,
+    depth: usize,
+    visitor_active: bool,
 ) -> Option<ScalarValue> {
     let mut frame: Vec<_> = frame.into_iter().map(ScalarValue::Small).collect();
     let slots = frame.len();
@@ -198,6 +224,7 @@ fn resume(
         let index = usize::try_from(addr.1).ok()?;
         (addr.0 == 0 && index < slots).then_some(index)
     };
+    let mut retval = None;
     loop {
         match decode_instruction(program, pc, slot)? {
             Instruction::Copy { src, dest } => frame[dest] = frame[src].clone(),
@@ -221,6 +248,35 @@ fn resume(
                 continue;
             }
             Instruction::JumpFalse { .. } => {}
+            Instruction::Closure { function, dest } => {
+                frame[dest] = ScalarValue::LocalFunction(function);
+            }
+            Instruction::Call { callee } => {
+                // A visiting runtime must register suspended frame roots
+                // before enabling nested calls.
+                if visitor_active {
+                    return None;
+                }
+                let ScalarValue::LocalFunction(function) = frame[callee] else {
+                    return None;
+                };
+                let RawInstr::Call { args, .. } = &program.code[pc] else {
+                    return None;
+                };
+                let args = args
+                    .iter()
+                    .map(|addr| frame[slot(*addr)?].small())
+                    .collect::<Option<Vec<_>>>()?;
+                retval = Some(backend.call_with_visitor(
+                    program,
+                    function,
+                    args,
+                    heap,
+                    None,
+                    depth + 1,
+                )?);
+            }
+            Instruction::ReturnValue { dest } => frame[dest] = retval.as_ref()?.clone(),
             Instruction::Return { slot } => return Some(frame[slot].clone()),
         }
         pc += 1;
@@ -339,6 +395,11 @@ fn emit_ir(
                 .unwrap();
                 emit_backedge(&mut ir, pc, target, slots);
             }
+            Instruction::Closure { .. }
+            | Instruction::Call { .. }
+            | Instruction::ReturnValue { .. } => {
+                writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),
         }
     }
@@ -451,7 +512,7 @@ impl Backend {
         frame: Vec<Scalar>,
         heap: &mut Heap,
     ) -> Option<ScalarValue> {
-        self.call_with_visitor(program, index, frame, heap, None)
+        self.call_with_visitor(program, index, frame, heap, None, 0)
     }
 
     fn call_with_visitor<'a>(
@@ -461,10 +522,12 @@ impl Backend {
         mut frame: Vec<Scalar>,
         heap: &'a mut Heap,
         visitor: Option<&'a mut RootVisitor<'a>>,
+        depth: usize,
     ) -> Option<ScalarValue> {
         let func = program.functions.get(index)?;
         let slots = usize::try_from(func.slot_count).ok()?;
-        if index == 0
+        if depth >= 64
+            || index == 0
             || func.rest != 0
             || func.param_count != frame.len() as u64
             || frame.len() > slots
@@ -495,7 +558,8 @@ impl Backend {
         };
         frame.resize(slots, Scalar::NONE);
 
-        let poll = visitor.is_some().then_some(abi::helper as abi::Helper);
+        let visitor_active = visitor.is_some();
+        let poll = visitor_active.then_some(abi::helper as abi::Helper);
         let mut context = Context {
             program,
             heap,
@@ -514,7 +578,15 @@ impl Backend {
         self.native_calls += 1;
         if result & GUARD_EXIT != 0 {
             self.guard_exits += 1;
-            return resume(program, result & !GUARD_EXIT, frame, context.heap);
+            return resume(
+                self,
+                program,
+                result & !GUARD_EXIT,
+                frame,
+                context.heap,
+                depth,
+                visitor_active,
+            );
         }
         Some(ScalarValue::Small(*frame.get(result)?))
     }
@@ -585,6 +657,7 @@ mod tests {
                 vec![old, Scalar::boolean(true)],
                 &mut heap,
                 Some(&mut visit),
+                0,
             )
             .unwrap()
             .small()

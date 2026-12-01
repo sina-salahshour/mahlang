@@ -424,9 +424,23 @@ use and file-backed code. Native coverage is 13 of 68 opcode kinds.
 The scalar loop clears the proposed 20% gain by a wide margin. The
 application example still runs in the reference VM and starts more slowly
 through LLVM. This supports targeted expansion into an application path.
-Start with local bytecode continuations for calls and method dispatch,
-then profile a workload that reaches the new path before changing the
-default backend.
+Expand local bytecode continuations for calls and method dispatch, then
+profile a workload that reaches the new path before changing the default
+backend.
+
+#### P10.1 nested positional calls (complete)
+
+The local continuation handles frame-local `closure`, `call`, and
+`retval`. A compiled caller exits at the first such instruction, the
+continuation calls an eligible compiled callee, and the caller resumes
+with its prior frame updates and the callee's return value. The same
+path works in JIT and AOT bundles. The native opcode count remains 13.
+
+The slice supports positional calls to locally declared functions whose
+reachable instructions use no captured bindings. Captures, keyword calls,
+method dispatch, and unsupported argument values still use the external
+fallback. Registering a root visitor disables nested local calls until
+suspended frames can be registered as roots.
 
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In

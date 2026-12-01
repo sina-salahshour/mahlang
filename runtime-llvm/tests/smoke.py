@@ -86,7 +86,13 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
             source = work / "loop.mh"
-            source.write_text(OVERFLOW_LOOP + '\nfn label() { "managed" }\nprint(label())\n')
+            source.write_text(OVERFLOW_LOOP + """
+fn label() {
+    fn value() { "managed" }
+    return value()
+}
+print(label())
+""")
             artifact = work / "loop"
             env = {**os.environ, "XDG_CACHE_HOME": str(work / "cache")}
             subprocess.run(
@@ -103,7 +109,8 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 check=True, capture_output=True, timeout=30,
             )
             self.assertEqual(result.stdout, b"165\n9223372036854775932\nmanaged\n")
-            self.assertIn(b"1 guard exit(s) resumed locally\n", result.stderr)
+            self.assertIn(b"4 native call(s)\n", result.stderr)
+            self.assertIn(b"2 guard exit(s) resumed locally\n", result.stderr)
 
     def test_guard_type_error_preserves_the_reference_diagnostic(self):
         source = """
@@ -169,6 +176,39 @@ print(choose(""), choose("x"))
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"0 1\n")
+
+    def test_local_continuation_can_call_compiled_callees(self):
+        source = """
+fn outer(n, name) {
+    let before = n + 4
+    fn twice(x) { x * 2 }
+    fn identity(text) { text }
+    let result = twice(before)
+    if identity(name) { return result + 1 }
+    return result
+}
+print(outer(3, "Mah"), outer(3, ""))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 3 function(s) compiled, 6 native call(s)\n"
+                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"15 14\n")
+
+    def test_captured_nested_call_preserves_fallback(self):
+        source = """
+fn outer(x) {
+    fn add(y) { x + y }
+    return add(2)
+}
+print(outer(5))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source), stats=b"LLVM JIT: using interpreter fallback\n"
+        )
+        self.assertEqual(result.stdout, b"7\n")
 
     def test_unsupported_numbers_fall_back(self):
         for value in ("1.25", "9223372036854775808", "1" + "0" * 100):
