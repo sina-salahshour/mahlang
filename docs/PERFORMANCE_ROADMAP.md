@@ -167,6 +167,36 @@ Profile `%`, `//`, mixed-exponent small-coefficient addition, and comparison. St
 
 Done when a decimal microbenchmark and a Mah workload improve, and the Rust decimal differential oracle agrees across signed operands, exponent differences, rounding boundaries, overflow, and division by zero.
 
+The Rust release microbenchmark identified remainder as the most expensive
+operation in this sample. Before the change, small mixed-exponent operands
+took about 175 ns for remainder, 119 ns for integer division, 120 ns for
+addition, and 73 ns for comparison. Each sample repeated 64 operand pairs
+on one CPU. The small sample used magnitudes from 10 to about 1,200 with one
+fractional digit and a divisor of 7. The bigint sample used dividends with
+24 digits before the decimal point and three after it, and a divisor with
+20 digits before the point and one after it.
+
+Remainder and integer division now use checked `u64` scaling when the
+aligned coefficients fit. The bigint remainder path uses the remainder
+already returned by division and still checks the quotient precision limit.
+Both paths use the existing decimal rounding and canonicalization.
+
+| Decimal microbenchmark | Before | After |
+|---|---:|---:|
+| Small mixed-exponent remainder | 175 ns | 10 ns |
+| Small mixed-exponent integer division | 119 ns | 11 ns |
+| Bigint remainder | 300 ns | 255 ns |
+
+Paired Rust release runs used identical bytecode and alternated the
+binaries for 11 pairs on one CPU. Each workload used 100,000 iterations.
+
+| Mah workload | Before | After | Paired reduction |
+|---|---:|---:|---:|
+| Modulo | 43 ms | 32 ms | 26% |
+| Integer division | 42 ms | 34 ms | 17% |
+| While loop | 28 ms | 29 ms | 0% |
+| Bounded range | 28 ms | 29 ms | 0% |
+
 ### P6 CFG optimization and temporary slot reuse
 
 Introduce per-function basic blocks before bytecode lowering, with symbolic labels and source positions. Re-emit instructions with relocated jumps, function entries, ordered handler ranges and targets, and debug positions. Begin with provably pure constant folding, temporary copy propagation, unreachable-block elimination, dead temporary removal, and liveness-based reuse of compiler-generated slots. Preserve operations that can throw, suspend, run hooks, or access shared state. Expose a way to compare optimized and baseline compilation independently of whether debug metadata is emitted.

@@ -46,6 +46,10 @@ total""", SUM),
 let total = 0
 while i < {N} {{ total = total + (i % 7); i = i + 1 }}
 total""", sum(i % 7 for i in range(N))),
+    "integer-division": ("", f"""let i = 0
+let total = 0
+while i < {N} {{ total = total + (i // 7); i = i + 1 }}
+total""", sum(i // 7 for i in range(N))),
     "positional": ("fn bump(x) { x + 1 }", f"""let i = 0
 while i < {N} {{ i = bump(i) }}
 i""", N),

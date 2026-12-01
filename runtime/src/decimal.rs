@@ -512,6 +512,10 @@ impl Decimal {
             return Ok(Decimal::zero());
         }
         let neg = self.neg != other.neg;
+        if let Some((ac, bc, _)) = aligned_small(self, other) {
+            // A u64 quotient always fits within the 28-digit context.
+            return fast_finish(neg, 0, ac / bc);
+        }
         let (ac, bc, _e) = aligned(self, other);
         let (q, _r) = ac.divmod(&bc);
         if q.is_zero() {
@@ -532,17 +536,16 @@ impl Decimal {
         if self.is_zero() {
             return Ok(Decimal::zero());
         }
+        if let Some((ac, bc, exp)) = aligned_small(self, other) {
+            return fast_finish(self.neg, exp, ac % bc);
+        }
         let (ac, bc, e) = aligned(self, other);
-        let (q, _r) = ac.divmod(&bc);
+        let (q, r) = ac.divmod(&bc);
         if q.digit_count() > PREC {
             return Err(DecError::DivisionImpossible);
         }
-        // b * trunc(a/b) always has the same sign as `a` (self): trunc(a/b)
-        // has sign (self.neg ^ other.neg), so b*trunc(a/b) has sign
-        // other.neg ^ (self.neg ^ other.neg) == self.neg.
-        let bq = bc.mul(&q);
-        let (rem_neg, rem_mag) = signed_add(self.neg, &ac, !self.neg, &bq);
-        round_result(rem_neg, rem_mag, e, false)
+        // The aligned unsigned remainder has the dividend's sign.
+        round_result(self.neg, r, e, false)
     }
 
     /// Python `Decimal.__pow__`, correctly rounded -- see docs/RUNTIME.md.
@@ -706,6 +709,23 @@ impl Ord for Decimal {
 // ---------------------------------------------------------------------------
 // exact-arithmetic building blocks
 // ---------------------------------------------------------------------------
+
+fn aligned_small(a: &Decimal, b: &Decimal) -> Option<(u64, u64, i64)> {
+    let (Coeff::Small(ac), Coeff::Small(bc)) = (&a.coeff, &b.coeff) else {
+        return None;
+    };
+    match a.exp.cmp(&b.exp) {
+        Ordering::Equal => Some((*ac, *bc, a.exp)),
+        Ordering::Greater => {
+            let shift = u32::try_from(a.exp.checked_sub(b.exp)?).ok()?;
+            Some((ac.checked_mul(10_u64.checked_pow(shift)?)?, *bc, b.exp))
+        }
+        Ordering::Less => {
+            let shift = u32::try_from(b.exp.checked_sub(a.exp)?).ok()?;
+            Some((*ac, bc.checked_mul(10_u64.checked_pow(shift)?)?, a.exp))
+        }
+    }
+}
 
 fn aligned(a: &Decimal, b: &Decimal) -> (BigUint, BigUint, i64) {
     let e = a.exp.min(b.exp);
