@@ -54,7 +54,12 @@ def _make_leaf(directory: str) -> None:
     """A server certificate for localhost and 127.0.0.1, signed by `ca`
     (not a self-signed CA certificate: rustls refuses those as a server's)."""
     with open(os.path.join(directory, "ext.cnf"), "w") as f:
-        f.write("subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n")
+        f.write(
+            "subjectAltName=DNS:localhost,IP:127.0.0.1\n"
+            "basicConstraints=CA:FALSE\n"
+            "extendedKeyUsage=serverAuth\n"
+            "authorityKeyIdentifier=keyid:always\n"
+        )
     _openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", "leaf.key", "-out", "leaf.csr",
              "-subj", "/CN=localhost", cwd=directory)
     _openssl("x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
