@@ -14,6 +14,9 @@ enum Context {}
 enum Module {}
 enum MemoryBuffer {}
 enum Error {}
+enum Target {}
+enum TargetMachine {}
+enum TargetData {}
 
 #[link(name = "libLLVM.so.23.1", kind = "dylib", modifiers = "+verbatim")]
 unsafe extern "C" {
@@ -60,6 +63,96 @@ unsafe extern "C" {
     fn LLVMSetTarget(module: *mut Module, triple: *const c_char);
     fn LLVMSetDataLayout(module: *mut Module, layout: *const c_char);
     fn LLVMVerifyModule(module: *mut Module, action: c_int, message: *mut *mut c_char) -> c_int;
+    fn LLVMGetTargetFromTriple(
+        triple: *const c_char,
+        target: *mut *mut Target,
+        error: *mut *mut c_char,
+    ) -> c_int;
+    fn LLVMCreateTargetMachine(
+        target: *mut Target,
+        triple: *const c_char,
+        cpu: *const c_char,
+        features: *const c_char,
+        opt: c_int,
+        reloc: c_int,
+        code_model: c_int,
+    ) -> *mut TargetMachine;
+    fn LLVMDisposeTargetMachine(machine: *mut TargetMachine);
+    fn LLVMCreateTargetDataLayout(machine: *mut TargetMachine) -> *mut TargetData;
+    fn LLVMCopyStringRepOfTargetData(data: *mut TargetData) -> *mut c_char;
+    fn LLVMDisposeTargetData(data: *mut TargetData);
+    fn LLVMDisposeMessage(message: *mut c_char);
+    fn LLVMTargetMachineEmitToFile(
+        machine: *mut TargetMachine,
+        module: *mut Module,
+        filename: *const c_char,
+        kind: c_int,
+        error: *mut *mut c_char,
+    ) -> c_int;
+}
+
+pub(super) fn emit_object(ir: &str, path: &CStr) -> Option<()> {
+    const DEFAULT_OPT: c_int = 2;
+    const PIC: c_int = 2;
+    const DEFAULT_CODE_MODEL: c_int = 0;
+    const RETURN_STATUS: c_int = 2;
+    const OBJECT_FILE: c_int = 1;
+    // Register the target and check the LLVM version through the same path as the JIT.
+    let _jit = OrcJit::new()?;
+    let triple = c"x86_64-unknown-linux-gnu";
+    // SAFETY: this call owns the context, module and target machine. All
+    // borrowed strings and output pointers stay valid for their calls.
+    unsafe {
+        let mut target = ptr::null_mut();
+        if LLVMGetTargetFromTriple(triple.as_ptr(), &mut target, ptr::null_mut()) != 0 {
+            return None;
+        }
+        let machine = NonNull::new(LLVMCreateTargetMachine(
+            target,
+            triple.as_ptr(),
+            c"x86-64".as_ptr(),
+            c"".as_ptr(),
+            DEFAULT_OPT,
+            PIC,
+            DEFAULT_CODE_MODEL,
+        ))?;
+        let ctx = LLVMContextCreate();
+        let buffer = LLVMCreateMemoryBufferWithMemoryRangeCopy(
+            ir.as_ptr().cast(),
+            ir.len(),
+            c"mah".as_ptr(),
+        );
+        let mut module = ptr::null_mut();
+        let parsed = LLVMParseIRInContext2(ctx, buffer, &mut module, ptr::null_mut());
+        LLVMDisposeMemoryBuffer(buffer);
+        let result = if parsed == 0 {
+            let data = LLVMCreateTargetDataLayout(machine.as_ptr());
+            let layout = LLVMCopyStringRepOfTargetData(data);
+            LLVMSetTarget(module, triple.as_ptr());
+            LLVMSetDataLayout(module, layout);
+            LLVMDisposeMessage(layout);
+            LLVMDisposeTargetData(data);
+            let mut error = ptr::null_mut();
+            let ok = LLVMVerifyModule(module, RETURN_STATUS, ptr::null_mut()) == 0
+                && LLVMTargetMachineEmitToFile(
+                    machine.as_ptr(),
+                    module,
+                    path.as_ptr(),
+                    OBJECT_FILE,
+                    &mut error,
+                ) == 0;
+            if !error.is_null() {
+                LLVMDisposeMessage(error);
+            }
+            LLVMDisposeModule(module);
+            ok.then_some(())
+        } else {
+            None
+        };
+        LLVMContextDispose(ctx);
+        LLVMDisposeTargetMachine(machine.as_ptr());
+        result
+    }
 }
 
 pub(super) struct OrcJit {

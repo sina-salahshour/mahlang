@@ -190,7 +190,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     )
     bundle_flags.add_argument(
         "--self-contained-llvm", action="store_true",
-        help="bundle mah-llvm, its fallback VM, and shared libraries (Linux x86-64)",
+        help="compile with LLVM at build time and bundle the native code and fallback (Linux x86-64)",
     )
     build_parser.add_argument(
         "--no-optimize", action="store_true",
@@ -597,7 +597,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             if counts["error"]:
                 exit_code = 1
-    except rust_vm.RustVmNotFound as e:
+    except (rust_vm.RustVmNotFound, llvm_vm.LlvmVmNotFound) as e:
         print(e, file=sys.stderr)
         return 2
     except MahRuntimeError as e:
@@ -638,8 +638,8 @@ def _load_bundle_runtimes(kinds: set[str]) -> dict[str, tuple]:
             raise llvm_vm.LlvmVmNotFound(
                 f"error: LLVM runtime targets {llvm_target}, but its fallback targets {rust_target}"
             )
-        payload = llvm_vm.bundle_payload(llvm_path, rust_path)
-        runtimes["llvm"] = ("llvm", payload, llvm_version, llvm_target, rust_path, rust_minor)
+        runner = llvm_vm.find_aot_runner()
+        runtimes["llvm"] = ("llvm", (llvm_path, runner), llvm_version, llvm_target, rust_path, rust_minor)
     return runtimes
 
 
@@ -651,13 +651,16 @@ def _write_mahc(path: str, data: bytes, runtime: tuple | None = None) -> None:
     self-contained bundle. The bytecode version must be supported by the
     embedded Rust VM, which also serves as the fallback for LLVM bundles."""
     if runtime is not None:
-        rust_vm.check_supports(runtime[4], runtime[5], decode(data).minor)
+        kind, payload, version, target, rust_path, max_minor = runtime
+        rust_vm.check_supports(rust_path, max_minor, decode(data).minor)
+        if kind == "llvm":
+            compiler, runner = payload
+            payload = llvm_vm.bundle_payload(compiler, rust_path, runner, data)
+        data = bundle.build(payload, version, target, data, kind)
     with open(path, "wb") as f:
         if runtime is None:
             f.write(SHEBANG)
-            f.write(data)
-        else:
-            f.write(bundle.build(runtime[1], runtime[2], runtime[3], data, runtime[0]))
+        f.write(data)
     mode = os.stat(path).st_mode
     os.chmod(path, mode | ((mode & 0o444) >> 2))
 

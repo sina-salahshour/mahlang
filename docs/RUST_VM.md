@@ -19,14 +19,15 @@ mah runc --vm llvm prog.mahc              # run compiled bytecode on mah-llvm
 mah run --vm rust prog.mh -- a "b c"      # program arguments (process.args()) go after `--`
 mah-vm run prog.mahc a "b c"              # the same, straight on the VM: every token after PATH
 mah build --self-contained prog.mh        # one executable file with mah-vm inside
-mah build --self-contained-llvm prog.mh   # one file with mah-llvm, its fallback and LLVM libraries
+mah build --self-contained-llvm prog.mh   # one file with LLVM-generated code and its fallback
 make test-rust                            # the whole test suite, with programs run on mah-vm
 ```
 
 The LLVM runtime is a prototype with limited scalar bytecode coverage. Build
 an LLVM self-contained executable with `mah build --self-contained-llvm`;
-this embeds `mah-llvm`, its current `mah-vm` fallback, and LLVM's non-core
-shared libraries. It still uses the host Linux loader and core C runtime.
+this compiles eligible functions ahead of time and embeds the resulting native
+code, a launcher, and the `mah-vm` fallback. The build host needs LLVM and
+`cc`. The destination needs a compatible Linux x86-64 system and glibc.
 Select LLVM for a project run with `[run] vm = "llvm"`; `mah run --vm ...`
 overrides the project.
 

@@ -408,6 +408,7 @@ class RustRuntimeSettingsTests(unittest.TestCase):
             _chdir(self.root),
             patch("mah.llvm_vm.find_vm", return_value="fake-mah-llvm"),
             patch("mah.llvm_vm.vm_info", return_value=("1.0", "fake-target")),
+            patch("mah.llvm_vm.find_aot_runner", return_value="fake-aot-runner"),
             patch("mah.llvm_vm.bundle_payload", return_value=b"fake llvm archive") as payload,
         ):
             rc, _out, err = _run_main(["build", "--target", "none"])

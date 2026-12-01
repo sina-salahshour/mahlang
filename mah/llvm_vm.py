@@ -34,49 +34,44 @@ def vm_info(vm: str) -> tuple[str, str]:
     return match.group(1), match.group(2)
 
 
-def _shared_libraries(vm: str) -> dict[str, str]:
-    try:
-        result = subprocess.run(["ldd", vm], capture_output=True, text=True)
-    except OSError as e:
-        raise LlvmVmNotFound(f"error: couldn't inspect shared libraries for {vm}: {e}") from e
-    if result.returncode:
-        raise LlvmVmNotFound(f"error: couldn't inspect shared libraries for {vm}: {result.stderr.strip()}")
-    if "not found" in result.stdout:
-        raise LlvmVmNotFound(f"error: {vm} has a shared-library dependency that isn't installed")
-    libraries: dict[str, str] = {}
-    for line in result.stdout.splitlines():
-        match = re.match(r"\s*(\S+)\s+=>\s+(/.+?)\s+\(", line)
-        if match is None:
-            continue
-        name, path = match.groups()
-        if os.path.basename(name).startswith("ld-linux"):
-            continue
-        if "/" in name:
-            raise LlvmVmNotFound(f"error: {vm} requires a library at a fixed path: {name}")
-        if name.startswith(("libc.so", "libm.so", "libdl.so", "libpthread.so", "librt.so")):
-            continue
-        resolved = os.path.realpath(path)
-        if not os.path.isfile(resolved):
-            raise LlvmVmNotFound(f"error: shared library {path} for {vm} wasn't found")
-        libraries[name] = resolved
-    return libraries
+def find_aot_runner() -> str:
+    for candidate in (
+        os.path.join(_PACKAGE_PARENT, "mah-llvm-aot"),
+        os.path.join(_PACKAGE_PARENT, "runtime-llvm", "target", "aot", "release", "mah-llvm"),
+        shutil.which("mah-llvm-aot"),
+    ):
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    raise LlvmVmNotFound("error: the LLVM bundle launcher is missing; run 'make llvm' and reinstall mah")
 
 
-def bundle_payload(vm: str, fallback_vm: str) -> bytes:
-    """Pack both runtimes and their non-core dynamic libraries."""
-    libraries = _shared_libraries(vm)
-    for name, path in _shared_libraries(fallback_vm).items():
-        if name in libraries and not os.path.samefile(libraries[name], path):
-            raise LlvmVmNotFound(f"error: the runtimes require different copies of {name}")
-        libraries[name] = path
-    archive = io.BytesIO()
-    with gzip.GzipFile(fileobj=archive, mode="wb", compresslevel=6, mtime=0) as stream, \
-            tarfile.open(fileobj=stream, mode="w|") as tar:
-        _add_file(tar, vm, "bin/mah-llvm", 0o755)
-        _add_file(tar, fallback_vm, "bin/mah-vm", 0o755)
-        for name, path in sorted(libraries.items()):
-            _add_file(tar, path, f"lib/{name}", 0o644)
-    return archive.getvalue()
+def bundle_payload(vm: str, fallback_vm: str, runner: str, bytecode: bytes) -> bytes:
+    """Compile the selected bytecode and pack its native code with both launchers."""
+    with tempfile.TemporaryDirectory(prefix="mah-aot-") as work:
+        source = os.path.join(work, "program.mahc")
+        obj = os.path.join(work, "program.o")
+        image = os.path.join(work, "program.so")
+        with open(source, "wb") as f:
+            f.write(bytecode)
+        try:
+            subprocess.run([vm, "emit-object", source, obj], check=True, capture_output=True, text=True)
+            subprocess.run(
+                ["cc", "-shared", "-nostdlib", "-Wl,--no-undefined", "-o", image, obj],
+                check=True, capture_output=True, text=True,
+            )
+        except subprocess.CalledProcessError as e:
+            raise LlvmVmNotFound(f"error: LLVM bundle compilation failed: {e.stderr.strip()}") from e
+        except OSError as e:
+            raise LlvmVmNotFound(f"error: LLVM bundle compilation failed: {e}") from e
+        archive = io.BytesIO()
+        with (
+            gzip.GzipFile(fileobj=archive, mode="wb", compresslevel=6, mtime=0) as stream,
+            tarfile.open(fileobj=stream, mode="w|") as tar,
+        ):
+            _add_file(tar, runner, "bin/mah-llvm", 0o755)
+            _add_file(tar, fallback_vm, "bin/mah-vm", 0o755)
+            _add_file(tar, image, "bin/program.so", 0o644)
+        return archive.getvalue()
 
 
 def _add_file(tar: tarfile.TarFile, source: str, name: str, mode: int) -> None:

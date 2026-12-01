@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+default = ["jit"]
+jit = []
+aot-runner = []
+
 [dependencies]
 # Share the MAHC decoder, bundle reader and decimal representation.
 mah-vm = { path = "../runtime" }

@@ -11,7 +11,7 @@ entry = "src/main.mh"    # the file `mah run` executes (relative to this file)
 #   profile = "release"  strips them: a smaller file, errors give no location
 #   bundle = "none"       plain bytecode (default)
 #   bundle = "rust"       executable with mah-vm
-#   bundle = "llvm"       executable with mah-llvm and its fallback (Linux x86-64)
+#   bundle = "llvm"       executable with LLVM-generated code and fallback (Linux x86-64)
 [[target]]
 name = "debug"
 profile = "debug"

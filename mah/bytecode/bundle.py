@@ -69,7 +69,8 @@ dir=$cache/{key}
 '''
         extraction = f'''    tmp=$(mktemp -d "$cache/.unpack.XXXXXXXX") || exit 126
     if ! (tail -c +{num(vm_offset + 1)} "$0" | head -c {num(vm_size)} | tar -xzf - -C "$tmp") ||
-       [ ! -x "$tmp/bin/mah-llvm" ] || [ ! -x "$tmp/bin/mah-vm" ]; then
+       [ ! -x "$tmp/bin/mah-llvm" ] || [ ! -x "$tmp/bin/mah-vm" ] ||
+       [ ! -f "$tmp/bin/program.so" ]; then
         rm -rf "$tmp"
         echo "error: could not unpack the Mah LLVM runtime into $dir" >&2
         exit 126
@@ -79,12 +80,9 @@ dir=$cache/{key}
         [ -x "$dir/bin/mah-llvm" ] && [ -x "$dir/bin/mah-vm" ] || exit 126
     fi
 '''
-        library_path = (
-            'export LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
-            'export MAH_VM_FALLBACK="$dir/bin/mah-vm"\n'
-        )
+        launch_env = 'export MAH_VM_FALLBACK="$dir/bin/mah-vm"\n'
         runtime_path = f"$dir/bin/{runtime_name}"
-        ready_check = '[ ! -x "$dir/bin/mah-llvm" ] || [ ! -x "$dir/bin/mah-vm" ]'
+        ready_check = '[ ! -x "$dir/bin/mah-llvm" ] || [ ! -x "$dir/bin/mah-vm" ] || [ ! -f "$dir/bin/program.so" ]'
     else:
         header = ""
         cache_setup = f'''dir=${{XDG_CACHE_HOME:-$HOME/.cache}}/mah/{runtime_dir}/{key}
@@ -101,7 +99,7 @@ vm=$dir/{runtime_name}
         exit 126
     }}
 '''
-        library_path = ""
+        launch_env = ""
         runtime_path = "$vm"
         ready_check = '[ ! -x "$vm" ]'
     return f"""#!/bin/sh
@@ -128,7 +126,7 @@ fi
 {cache_setup}if {ready_check}; then
 {extraction.rstrip()}
 fi
-{library_path}exec "{runtime_path}" run "$0" "$@"
+{launch_env}exec "{runtime_path}" run "$0" "$@"
 exit 127
 """.encode("ascii")
 

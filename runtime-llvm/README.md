@@ -34,3 +34,9 @@ call counts or fallback.
 The scalar ABI carries no heap references. The next steps cover checked
 arithmetic, resumable exits, and runtime-owned handles and safepoints.
 [Performance roadmap](../docs/PERFORMANCE_ROADMAP.md#p9-llvm-backend)
+
+For distribution, `make llvm` also builds a launcher without LLVM linkage.
+`mah build --self-contained-llvm` uses LLVM to emit an object for eligible
+functions, links it with `cc`, and packages the native code, launcher, bytecode,
+and Rust fallback. The launcher checks that the code was generated for the
+bundle's bytecode before entering it.

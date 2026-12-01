@@ -3,8 +3,17 @@
 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
 compile_error!("mah-llvm currently targets Linux x86-64");
 
+#[cfg(feature = "aot-runner")]
+mod aot;
 mod native;
+#[cfg(feature = "jit")]
 mod orc;
+
+#[cfg(any(
+    all(feature = "jit", feature = "aot-runner"),
+    not(any(feature = "jit", feature = "aot-runner"))
+))]
+compile_error!("choose exactly one LLVM runtime mode");
 mod value;
 
 use std::ffi::OsStr;
@@ -61,7 +70,7 @@ fn slot(addr: Addr) -> Option<usize> {
         .flatten()
 }
 
-fn run(program: &Program) -> Option<(String, usize, usize)> {
+fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize)> {
     // Defer loader/runtime diagnostics and capabilities outside this
     // slice to the reference VM before any output is published.
     if !program.handlers.is_empty()
@@ -131,7 +140,7 @@ fn run(program: &Program) -> Option<(String, usize, usize)> {
                     .map(|addr| frame.get(slot(*addr)?)?.scalar())
                     .collect::<Option<Vec<_>>>()?;
                 if backend.is_none() {
-                    backend = Some(Backend::new()?);
+                    backend = Some(Backend::new(bytecode)?);
                 }
                 retval = Value::Scalar(backend.as_mut()?.call(program, func, args)?);
             }
@@ -178,13 +187,16 @@ fn run_file(path: &str, args: &[String], stats: bool) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some((output, compiled, calls)) = run(&program) {
+    if let Some((output, compiled, calls)) = run(&program, bytecode) {
         if let Err(error) = io::stdout().lock().write_all(output.as_bytes()) {
             eprintln!("mah-llvm: {error}");
             return ExitCode::FAILURE;
         }
         if stats {
-            eprintln!("LLVM JIT: {compiled} function(s) compiled, {calls} native call(s)");
+            eprintln!(
+                "LLVM {}: {compiled} function(s) compiled, {calls} native call(s)",
+                if cfg!(feature = "jit") { "JIT" } else { "AOT" }
+            );
         }
         return ExitCode::SUCCESS;
     }
@@ -192,7 +204,10 @@ fn run_file(path: &str, args: &[String], stats: bool) -> ExitCode {
     // Only the in-memory output buffer may have changed. The reference
     // VM starts from the original artifact, with inherited I/O and args.
     if stats {
-        eprintln!("LLVM JIT: using interpreter fallback");
+        eprintln!(
+            "LLVM {}: using interpreter fallback",
+            if cfg!(feature = "jit") { "JIT" } else { "AOT" }
+        );
     }
     fallback(
         ["run", path]
@@ -214,6 +229,22 @@ fn fallback(args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> ExitCode {
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        #[cfg(feature = "jit")]
+        [cmd, input, output] if cmd == "emit-object" => {
+            let result = (|| {
+                let bytes = std::fs::read(input).ok()?;
+                let program = decode::decode(&bytes).ok()?;
+                let ir = native::emit_aot_ir(&program, &bytes);
+                orc::emit_object(&ir, &std::ffi::CString::new(output.as_str()).ok()?)
+            })();
+            if result.is_some() {
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("mah-llvm: could not compile {input} to an object file");
+                ExitCode::from(2)
+            }
+        }
+
         [flag] if flag == "--version" => {
             println!(
                 "mah-llvm {} (LLVM 23.1, x86_64-linux)",

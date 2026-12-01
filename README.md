@@ -291,9 +291,10 @@ mah lsp                # starts the language server (see below) -- editors run t
 ```
 
 Build an LLVM-backed standalone executable with
-`mah build --self-contained-llvm prog.mh`. It bundles the LLVM runtime, its
-current Rust fallback, and LLVM's non-core shared libraries. It still needs a
-compatible Linux loader and core C runtime.
+`mah build --self-contained-llvm prog.mh`. The build uses LLVM and a C
+toolchain to generate native code. The executable contains that code, a small
+launcher, and its Rust fallback. It runs on compatible Linux x86-64 systems
+without an LLVM installation.
 
 ## Editor support
 

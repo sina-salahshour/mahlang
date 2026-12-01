@@ -42,7 +42,8 @@ vm:
 
 # Standalone LLVM bytecode runtime (runtime-llvm/; requires LLVM 23.1).
 llvm:
-	cd runtime-llvm && $(CARGO) build --release
+	cd runtime-llvm && $(CARGO) build --locked --release
+	cd runtime-llvm && $(CARGO) build --locked --release --no-default-features --features aot-runner --target-dir target/aot
 
 bench: vm
 	$(PYTHON) benchmarks/run.py $(BENCH_ARGS)
@@ -58,11 +59,12 @@ bench: vm
 # Built runtimes are copied next to the package for `mah run --vm` lookup.
 install-mah:
 	mkdir -p $(LIB_DIR) $(BIN_DIR)
-	rm -rf $(LIB_DIR)/mah $(LIB_DIR)/mah-vm $(LIB_DIR)/mah-llvm
+	rm -rf $(LIB_DIR)/mah $(LIB_DIR)/mah-vm $(LIB_DIR)/mah-llvm $(LIB_DIR)/mah-llvm-aot
 	cp -r mah $(LIB_DIR)/mah
 	cp bin/mah $(LIB_DIR)/mah-launcher
 	if [ -x runtime/target/release/mah-vm ]; then cp runtime/target/release/mah-vm $(LIB_DIR)/mah-vm; fi
 	if [ -x runtime-llvm/target/release/mah-llvm ]; then cp runtime-llvm/target/release/mah-llvm $(LIB_DIR)/mah-llvm; fi
+	if [ -x runtime-llvm/target/aot/release/mah-llvm ]; then cp runtime-llvm/target/aot/release/mah-llvm $(LIB_DIR)/mah-llvm-aot; fi
 	chmod +x $(LIB_DIR)/mah-launcher
 	ln -sf $(LIB_DIR)/mah-launcher $(BIN_LINK)
 

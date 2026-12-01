@@ -1,18 +1,29 @@
 //! Optional function-entry LLVM tier for bounded, scalar bytecode regions.
 
-use std::collections::{BTreeMap, HashMap};
+#[cfg(feature = "jit")]
+use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::ffi::CString;
+#[cfg(feature = "jit")]
 use std::fmt::Write as _;
 
-use mah_vm::decode::{Addr, FunctionDecl, Program, RawInstr};
+use mah_vm::decode::Program;
+#[cfg(feature = "jit")]
+use mah_vm::decode::{Addr, FunctionDecl, RawInstr};
 
+#[cfg(feature = "aot-runner")]
+use crate::aot::NativeImage;
+#[cfg(feature = "jit")]
 use crate::orc::OrcJit;
 use crate::value::Scalar;
 
+#[cfg(feature = "jit")]
 const SLOT_LIMIT: usize = 256;
+#[cfg(feature = "jit")]
 const INSTRUCTION_LIMIT: usize = 256;
 const FUNCTION_LIMIT: usize = 64;
 
+#[cfg(feature = "jit")]
 enum Instruction {
     Copy { src: usize, dest: usize },
     Constant { value: Scalar, dest: usize },
@@ -23,6 +34,7 @@ enum Instruction {
 }
 
 /// Walk original instruction PCs, validating frame addresses and each edge.
+#[cfg(feature = "jit")]
 fn region(program: &Program, entry: usize, slots: usize) -> Option<BTreeMap<usize, Instruction>> {
     if slots > SLOT_LIMIT {
         return None;
@@ -82,6 +94,7 @@ fn region(program: &Program, entry: usize, slots: usize) -> Option<BTreeMap<usiz
     Some(instructions)
 }
 
+#[cfg(feature = "jit")]
 fn emit_ir(
     symbol: &str,
     entry: usize,
@@ -153,23 +166,65 @@ fn emit_ir(
     ir
 }
 
-type EntryPoint = unsafe extern "C" fn(*mut Scalar) -> usize;
+pub(crate) type EntryPoint = unsafe extern "C" fn(*mut Scalar) -> usize;
+
+#[cfg(feature = "jit")]
+pub(crate) fn emit_aot_ir(program: &Program, bytecode: &[u8]) -> String {
+    let mut ir = String::new();
+    writeln!(ir, "@mah_bytecode_size = constant i64 {}", bytecode.len()).unwrap();
+    write!(ir, "@mah_bytecode = constant [{} x i8] c\"", bytecode.len()).unwrap();
+    for byte in bytecode {
+        write!(ir, "\\{byte:02X}").unwrap();
+    }
+    ir.push_str("\"\n");
+    let mut compiled = 0;
+    for (index, function) in program.functions.iter().enumerate().skip(1) {
+        if compiled == FUNCTION_LIMIT {
+            break;
+        }
+        let (Ok(entry), Ok(slots)) = (
+            usize::try_from(function.entry),
+            usize::try_from(function.slot_count),
+        ) else {
+            continue;
+        };
+        if function.rest == 0
+            && let Some(region) = region(program, entry, slots)
+        {
+            ir.push_str(&emit_ir(
+                &format!("mah_function_{index}"),
+                entry,
+                slots,
+                region,
+            ));
+            compiled += 1;
+        }
+    }
+    ir
+}
 
 pub(crate) struct Backend {
+    #[cfg(feature = "jit")]
     jit: OrcJit,
+    #[cfg(feature = "aot-runner")]
+    image: NativeImage,
     compiled: HashMap<usize, EntryPoint>,
     pub(crate) native_calls: usize,
 }
 
 impl Backend {
-    pub(crate) fn new() -> Option<Self> {
+    pub(crate) fn new(_bytecode: &[u8]) -> Option<Self> {
         Some(Self {
+            #[cfg(feature = "jit")]
             jit: OrcJit::new()?,
+            #[cfg(feature = "aot-runner")]
+            image: NativeImage::load(_bytecode)?,
             compiled: HashMap::new(),
             native_calls: 0,
         })
     }
 
+    #[cfg(feature = "jit")]
     fn compile(
         &mut self,
         program: &Program,
@@ -209,7 +264,12 @@ impl Backend {
                 if self.compiled.len() == FUNCTION_LIMIT {
                     return None;
                 }
+                #[cfg(feature = "jit")]
                 let entry = self.compile(program, index, func, slots)?;
+                #[cfg(feature = "aot-runner")]
+                let entry = self
+                    .image
+                    .entry(&CString::new(format!("mah_function_{index}")).ok()?)?;
                 self.compiled.insert(index, entry);
                 entry
             }
