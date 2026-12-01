@@ -165,7 +165,7 @@ fn value_type_name(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
         Value::None => Rc::from("None"),
         other => super::value::type_name_of(other, &vm.names),
     };
-    Ok(Value::Str(Rc::from(super::value::display_name(&name))))
+    Ok(Value::string(super::value::display_name(&name)))
 }
 
 /// A struct, or an enum value other than none/Promise, as `(fields, variant)`.
@@ -186,7 +186,7 @@ fn value_fields(_vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     {
         let mut m = map.borrow_mut();
         for (name, value) in fields {
-            let key = Value::Str(name);
+            let key = Value::string(name);
             let mk = super::value::map_key(&key).expect("a String is always a Map key");
             m.index_assign(mk, key, value);
         }
@@ -196,14 +196,14 @@ fn value_fields(_vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
 
 fn value_variant(_vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     match record(&args[0]) {
-        Some((_, Some(variant))) => Ok(Value::Str(variant)),
+        Some((_, Some(variant))) => Ok(Value::string(variant)),
         _ => Ok(Value::None),
     }
 }
 
 fn string_arg<'a>(vm: &Vm, name: &str, v: &'a Value) -> Result<&'a Rc<str>, RuntimeError> {
     match v {
-        Value::Str(s) => Ok(s),
+        Value::Str(s) => Ok(s.as_rc()),
         other => Err(RuntimeError::with_kind(
             format!("{name}: expected a String, got {}", super::value::type_name_of(other, &vm.names)),
             ErrorKind::TypeMismatch,
@@ -213,7 +213,7 @@ fn string_arg<'a>(vm: &Vm, name: &str, v: &'a Value) -> Result<&'a Rc<str>, Runt
 
 fn string_chars(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeError> {
     let s = string_arg(vm, "chars", &args[0])?;
-    let items: Vec<Value> = s.chars().map(|c| Value::Str(Rc::from(c.to_string().as_str()))).collect();
+    let items: Vec<Value> = s.chars().map(|c| Value::string(c.to_string().as_str())).collect();
     Ok(Value::Vector(Rc::new(std::cell::RefCell::new(items))))
 }
 
@@ -241,7 +241,7 @@ fn string_from_code_point(vm: &mut Vm, args: &[Value]) -> Result<Value, RuntimeE
     };
     let c = if n.is_integer() { n.to_i64().and_then(|i| u32::try_from(i).ok()).and_then(char::from_u32) } else { None };
     match c {
-        Some(c) => Ok(Value::Str(Rc::from(c.to_string().as_str()))),
+        Some(c) => Ok(Value::string(c.to_string().as_str())),
         None => Err(RuntimeError::with_kind("from_code_point: not a Unicode scalar value", ErrorKind::ArgumentError)),
     }
 }

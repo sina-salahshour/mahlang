@@ -28,7 +28,7 @@ fn some(value: Value) -> Value {
 }
 
 fn str_value(s: &str) -> Value {
-    Value::Str(Rc::from(s))
+    Value::string(s)
 }
 
 /// `value` as a byte; `what` starts the error message ("push: the value",
@@ -64,7 +64,7 @@ fn bytes_arg<'a>(what: &str, value: &'a Value, names: &BuiltinTypeNames) -> RRes
 
 fn string_arg<'a>(what: &str, value: &'a Value, names: &BuiltinTypeNames) -> RResult<&'a Rc<str>> {
     match value {
-        Value::Str(s) => Ok(s),
+        Value::Str(s) => Ok(s.as_rc()),
         other => Err(RuntimeError::with_kind(
             format!("{what} must be a String, got {}", type_name_of(other, names)),
             ErrorKind::TypeMismatch,

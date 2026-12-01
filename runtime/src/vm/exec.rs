@@ -223,14 +223,14 @@ pub fn bind_params(
         match name_to_index.get(k.as_ref()) {
             None => {
                 if rest & 2 != 0 {
-                    let mk = map_key(&Value::Str(k.clone())).expect("a String is a Map key");
+                    let mk = map_key(&Value::string(k.clone())).expect("a String is a Map key");
                     if extra_map.borrow().entries.contains_key(&mk) {
                         return Err(RuntimeError::with_kind(
                             format!("{label} got multiple values for argument '{k}'"),
                             ErrorKind::ArgumentError,
                         ));
                     }
-                    extra_map.borrow_mut().index_assign(mk, Value::Str(k.clone()), w);
+                    extra_map.borrow_mut().index_assign(mk, Value::string(k.clone()), w);
                     continue;
                 }
                 return Err(RuntimeError::with_kind(
@@ -958,7 +958,7 @@ impl<'p> Vm<'p> {
         Value::Enum(Rc::new(RefCell::new(EnumData {
             type_name: Rc::from("RuntimeError"),
             variant: Rc::from(kind.variant_name()),
-            fields: vec![(Rc::from("message"), Value::Str(Rc::from(message)))],
+            fields: vec![(Rc::from("message"), Value::string(message))],
             thrown_at: None,
             backtrace: None,
         })))
@@ -1048,7 +1048,7 @@ impl<'p> Vm<'p> {
         if matches!(a, Value::Str(_)) || matches!(b, Value::Str(_)) {
             let sa = self.to_str(a)?;
             let sb = self.to_str(b)?;
-            return Ok(Value::Str(Rc::from(format!("{sa}{sb}").as_str())));
+            return Ok(Value::string(format!("{sa}{sb}").as_str()));
         }
         if let (Value::Number(x), Value::Number(y)) = (a, b) {
             return x.add(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message()));
@@ -1607,7 +1607,7 @@ impl<'p> Vm<'p> {
                 self.resolve_promise(&promise, v)
             }
             Completion::Value(v) => self.resolve_promise(&promise, v.into_value()),
-            Completion::Line(Some(text)) => self.resolve_promise(&promise, Value::Str(Rc::from(text.as_str()))),
+            Completion::Line(Some(text)) => self.resolve_promise(&promise, Value::string(text.as_str())),
             Completion::Line(None) => {
                 let error = Value::Struct(Rc::new(RefCell::new(StructData {
                     type_name: Rc::from("EndOfInput"),
@@ -2232,7 +2232,7 @@ fn spread_arguments(args: &Value, kwargs: &Value) -> (Vec<Value>, Vec<(Rc<str>, 
     if let Value::Map(m) = kwargs {
         for (k, v) in m.borrow().iter_ordered() {
             if let Value::Str(name) = k {
-                pairs.push((name.clone(), v.clone()));
+                pairs.push((name.as_rc().clone(), v.clone()));
             }
         }
     }
@@ -2286,12 +2286,12 @@ fn spread(target: &Value, source: &Value, keyword: bool, names: &BuiltinTypeName
     Ok(())
 }
 
-fn repeat_str(s: &Rc<str>, n: &crate::decimal::Decimal) -> Value {
+fn repeat_str(s: &str, n: &crate::decimal::Decimal) -> Value {
     let count = n.to_i64().unwrap_or(0);
     if count > 0 {
-        Value::Str(Rc::from(s.repeat(count as usize).as_str()))
+        Value::string(s.repeat(count as usize).as_str())
     } else {
-        Value::Str(Rc::from(""))
+        Value::string("")
     }
 }
 
@@ -2389,7 +2389,7 @@ impl<'a> Vm<'a> {
         let tname = type_name_of(error, &self.names);
         if let Value::Struct(s) = error {
             if display_name(&tname) == "SkipTest" {
-                let reason = s.borrow().get("reason").cloned().unwrap_or(Value::Str(Rc::from("")));
+                let reason = s.borrow().get("reason").cloned().unwrap_or(Value::string(""));
                 let text = match reason {
                     Value::Str(r) => r.to_string(),
                     other => self.to_str(&other)?,

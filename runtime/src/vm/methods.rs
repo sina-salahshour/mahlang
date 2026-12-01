@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::decimal::Decimal;
 
 use super::error::{ErrorKind, RResult, RuntimeError};
+use super::strings::StringValue;
 use super::value::{
     display_name, map_key, type_name_of, BuiltinTypeNames, EnumData, MapData, MapKey, MapRef, StructData,
     Value, VectorRef,
@@ -103,7 +104,7 @@ pub fn format_value(val: &Value, recurse: &mut dyn FnMut(&Value) -> RResult<Stri
 // String.char_at / Vector & String indices & slices -- docs/MAHC_FORMAT.md #6.7/#6.9
 // ---------------------------------------------------------------------------
 
-pub fn string_char_at(s: &str, i: &Value, names: &BuiltinTypeNames) -> RResult<Value> {
+fn string_char_at(s: &StringValue, i: &Value, names: &BuiltinTypeNames) -> RResult<Value> {
     let n = match i {
         Value::Number(n) => n,
         other => return Err(RuntimeError::with_kind(
@@ -111,15 +112,16 @@ pub fn string_char_at(s: &str, i: &Value, names: &BuiltinTypeNames) -> RResult<V
             ErrorKind::TypeMismatch,
         )),
     };
-    let len = s.chars().count();
-    if !n.is_integer() || n.is_negative() || n.to_i64().map(|v| v as usize >= len).unwrap_or(true) {
-        return Err(RuntimeError::with_kind(
-            format!("char_at index {} is out of range for a String of length {len}", n.format()),
-            ErrorKind::IndexOutOfRange,
-        ));
+    if n.is_integer() {
+        let position = n.to_i64().and_then(|i| usize::try_from(i).ok());
+        if let Some(ch) = position.and_then(|i| s.char_at(i)) {
+            return Ok(Value::string(ch));
+        }
     }
-    let idx = n.to_i64().unwrap() as usize;
-    Ok(Value::Str(Rc::from(s.chars().nth(idx).unwrap().to_string().as_str())))
+    Err(RuntimeError::with_kind(
+        format!("char_at index {} is out of range for a String of length {}", n.format(), s.char_count()),
+        ErrorKind::IndexOutOfRange,
+    ))
 }
 
 /// The position a (possibly negative) index names in a sequence of length
@@ -251,11 +253,11 @@ pub fn string_index(s: &str, i: &Value, names: &BuiltinTypeNames) -> RResult<Val
         let chars: Vec<char> = s.chars().collect();
         let (start, stop) = slice_bounds(chars.len(), &r.borrow(), "String", names)?;
         let substr: String = if start < stop { chars[start..stop].iter().collect() } else { String::new() };
-        return Ok(Value::Str(Rc::from(substr.as_str())));
+        return Ok(Value::string(substr.as_str()));
     }
     let chars: Vec<char> = s.chars().collect();
     match seq_position(chars.len(), i, "String", names)? {
-        Some(pos) => Ok(Value::Str(Rc::from(chars[pos].to_string().as_str()))),
+        Some(pos) => Ok(Value::string(chars[pos].to_string().as_str())),
         None => Ok(Value::None),
     }
 }
@@ -491,7 +493,7 @@ impl OptDefault {
         match self {
             OptDefault::False => Value::Bool(false),
             OptDefault::None => Value::None,
-            OptDefault::Str(s) => Value::Str(Rc::from(s)),
+            OptDefault::Str(s) => Value::string(s),
         }
     }
 }
@@ -540,10 +542,10 @@ pub fn call_native_method(kind: NativeMethodKind, bound: &[Value], vm: &mut supe
     match kind {
         NativeMethodKind::ToString => {
             let s = vm.to_str(&bound[0])?;
-            Ok(Value::Str(Rc::from(s.as_str())))
+            Ok(Value::string(s.as_str()))
         }
         NativeMethodKind::StringLen => match &bound[0] {
-            Value::Str(s) => Ok(number_from_usize(s.chars().count())),
+            Value::Str(s) => Ok(number_from_usize(s.char_count())),
             _ => unreachable!(),
         },
         NativeMethodKind::StringCharAt => match &bound[0] {
@@ -667,7 +669,7 @@ pub fn call_native_method(kind: NativeMethodKind, bound: &[Value], vm: &mut supe
 // ---------------------------------------------------------------------------
 
 fn str_value(s: &str) -> Value {
-    Value::Str(Rc::from(s))
+    Value::string(s)
 }
 
 fn str_vector(items: Vec<String>) -> Value {
@@ -676,7 +678,7 @@ fn str_vector(items: Vec<String>) -> Value {
 
 fn arg_str<'a>(method: &str, what: &str, v: &'a Value, names: &BuiltinTypeNames) -> RResult<&'a Rc<str>> {
     match v {
-        Value::Str(s) => Ok(s),
+        Value::Str(s) => Ok(s.as_rc()),
         other => Err(RuntimeError::with_kind(
             format!("{method}: {what} must be a String, got {}", type_name_of(other, names)),
             ErrorKind::TypeMismatch,

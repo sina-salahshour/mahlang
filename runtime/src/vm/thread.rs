@@ -589,7 +589,7 @@ impl Materialized {
             SendValue::RefToken(k) => Value::RefToken(*k),
             SendValue::Bool(b) => Value::Bool(*b),
             SendValue::Number(n) => Value::Number(Decimal::from_send(n.clone())),
-            SendValue::Str(s) => Value::Str(Rc::from(s.as_str())),
+            SendValue::Str(s) => Value::string(s.as_str()),
             SendValue::Type { kind, index, name } => {
                 Value::Type(Rc::new(TypeData { kind: *kind, index: *index, name: Rc::from(name.as_str()) }))
             }
@@ -854,8 +854,8 @@ pub fn thread_error(kind: &str, message: &str) -> Value {
     Value::Struct(Rc::new(RefCell::new(StructData {
         type_name: Rc::from("ThreadError"),
         fields: vec![
-            (Rc::from("kind"), Value::Str(Rc::from(kind))),
-            (Rc::from("message"), Value::Str(Rc::from(message))),
+            (Rc::from("kind"), Value::string(kind)),
+            (Rc::from("message"), Value::string(message)),
         ],
         thrown_at: None,
         backtrace: None,
@@ -1652,7 +1652,7 @@ pub fn spawn(vm: &mut Vm, args: &[Value]) -> RResult<Value> {
             return Err(RuntimeError::new(format!("thread.spawn: could not start a thread: {e}")));
         }
     }
-    Ok(Value::Vector(Rc::new(RefCell::new(vec![num(id), Value::Str(Rc::from(name.as_str()))]))))
+    Ok(Value::Vector(Rc::new(RefCell::new(vec![num(id), Value::string(name.as_str())]))))
 }
 
 pub fn submit(vm: &mut Vm, args: &[Value]) -> RResult<Value> {
@@ -1758,7 +1758,7 @@ pub fn pending(vm: &mut Vm, args: &[Value]) -> RResult<Value> {
 
 pub fn current(vm: &mut Vm, _args: &[Value]) -> RResult<Value> {
     let (id, name) = vm.thread_info.clone();
-    Ok(Value::Vector(Rc::new(RefCell::new(vec![num(id), Value::Str(name)]))))
+    Ok(Value::Vector(Rc::new(RefCell::new(vec![num(id), Value::string(name)]))))
 }
 
 pub fn cores(_vm: &mut Vm, _args: &[Value]) -> RResult<Value> {
@@ -2521,9 +2521,9 @@ mod tests {
     fn same_copy_compares_graphs() {
         let v = |items: Vec<Value>| Value::Vector(Rc::new(RefCell::new(items)));
         let n = |i: i64| Value::Number(Decimal::from_i64(i));
-        let a = payload_of(&v(vec![n(1), Value::Str(Rc::from("x"))])).unwrap();
-        let b = payload_of(&v(vec![n(1), Value::Str(Rc::from("x"))])).unwrap();
-        let c = payload_of(&v(vec![n(2), Value::Str(Rc::from("x"))])).unwrap();
+        let a = payload_of(&v(vec![n(1), Value::string("x")])).unwrap();
+        let b = payload_of(&v(vec![n(1), Value::string("x")])).unwrap();
+        let c = payload_of(&v(vec![n(2), Value::string("x")])).unwrap();
         assert!(same_copy(&a, &b));
         assert!(!same_copy(&a, &c));
         // shared vs. separate inner objects differ

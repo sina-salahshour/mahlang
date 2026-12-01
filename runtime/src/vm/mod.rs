@@ -17,6 +17,7 @@ mod natives;
 mod process;
 mod reflect;
 mod socket;
+mod strings;
 mod thread;
 mod value;
 

@@ -196,6 +196,35 @@ class IterationTests(unittest.TestCase):
         )
         self.assertEqual(run_source('print("".reduce(fn(a, b) { a + b }))'), "none\n")
 
+    def test_long_string_iterators_keep_independent_code_point_indices(self):
+        unit = "aé😀\u0301"
+        src = f"""
+        let text = "{unit}".repeat(40)
+        let a = text.iter()
+        let b = text.iter()
+        a.index = 31
+        print(a.next(), b.next(), a.next(), a.index, b.index)
+        b.index = 127
+        print(b.next(), b.next(), a.next())
+        a.index = 0
+        print(a.next())
+        a.text = "😀z"
+        a.index = 0
+        print(a.next(), a.next(), a.next())
+        let out = []
+        for let c in text {{ out.push(c) }}
+        print(out.len(), out.join("") == text)
+        print(text.skip(31).take(4).reduce(fn(a, b) {{ a + b }}, ""))
+        let other = "{unit}".repeat(40)
+        let table = [text: 1]
+        print(table[other], text == other, text < other + "z")
+        """
+        self.assertEqual(
+            run_source(src),
+            "some(\u0301) some(a) some(a) 33 1\nsome(\u0301) some(a) some(é)\nsome(a)\n"
+            "some(😀) some(z) none\n160 true\n\u0301aé😀\n1 true true\n",
+        )
+
     def test_user_iterable_gets_adapters(self):
         src = """
         struct Countdown { from }

@@ -37,7 +37,7 @@ impl IoValue {
         match self {
             IoValue::None => Value::None,
             IoValue::Bool(b) => Value::Bool(b),
-            IoValue::Str(s) => Value::Str(Rc::from(s.as_str())),
+            IoValue::Str(s) => Value::string(s.as_str()),
             IoValue::Num(n) => Value::Number(Decimal::from_u64(n)),
             IoValue::List(items) => {
                 let items: Vec<Value> = items.into_iter().map(IoValue::into_value).collect();

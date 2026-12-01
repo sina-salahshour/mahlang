@@ -49,6 +49,20 @@ Local medians on the same machine as the preliminary measurements, using `852699
 
 P1 indexes generated source spans and debug line starts with binary search. Each `run`, `build`, and `check` invocation reuses the same preprocessed source. The HTTP server, data formats, threads, and prime number examples produced identical bytecode in both profiles.
 
+### P2 results
+
+Rust medians from five measured runs after warm-up, alternating the `eb97096` baseline VM and the optimized VM on the same bytecode. Each workload checks that the loop yields the expected number of characters.
+
+| Code points | ASCII before | ASCII after | Multibyte before | Multibyte after |
+|---:|---:|---:|---:|---:|
+| 4,000 | 16 ms | 12 ms | 14 ms | 13 ms |
+| 16,000 | 56 ms | 29 ms | 80 ms | 24 ms |
+| 64,000 | 532 ms | 90 ms | 965 ms | 92 ms |
+
+Rust caches the character count of long strings and grows an index of UTF-8 byte offsets every 32 code points on demand. ASCII uses direct byte indexing. Iterators retain their visible `text` and `index` fields and share the index through their immutable string. The implementation uses the existing bytecode. Python already traverses strings in linear time through its native code-point length and indexing.
+
+Use the `ascii-4k`, `ascii`, `ascii-64k`, `unicode-4k`, `unicode`, and `unicode-64k` benchmark cases to measure scaling.
+
 ## Priority and effort
 
 Rank reflects expected payoff on the listed workloads, strength of the evidence, and implementation cost. Effort is one contributor's working time, including focused tests and benchmark verification. Estimates for later milestones depend on P0 results and the scope selected.
@@ -87,9 +101,7 @@ Done when debug compilation is measurably faster on import-heavy workloads, sour
 
 ### P2 Linear-time string iteration
 
-Give the built-in string iterator a UTF-8 byte cursor in Rust and an equivalent Unicode code-point traversal in Python. Implement it behind the existing iteration protocol so direct iterator calls and adapters benefit. Retain the user-visible code-point behavior, including combining marks and non-BMP characters, and check where iterator state is observable through fields and reflection before changing its representation. Apply any separately measured `char_at` or string indexing improvements as a follow-up.
-
-Done when both VMs yield identical strings from direct calls, `for`, and adapters, and Rust scales approximately linearly across increasing ASCII and multibyte inputs.
+Implemented and measured in [P2 results](#p2-results). Direct iterator calls, `for`, and adapters retain code-point semantics, including combining marks and non-BMP characters.
 
 ### P3 Built-in iterator specialization
 

@@ -68,7 +68,7 @@ fn name(vm: &Vm, func: &str, what: &str, v: &Value) -> Result<String, RuntimeErr
 }
 
 fn str_value(s: &str) -> Value {
-    Value::Str(Rc::from(s))
+    Value::string(s)
 }
 
 pub fn args(vm: &mut Vm) -> Result<Value, RuntimeError> {

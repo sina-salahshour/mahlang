@@ -417,7 +417,7 @@ fn convert_const(c: &Const, strings: &[String]) -> decode::FResult<Value> {
                 None => return Err(decode::FormatError(format!("invalid decimal constant '{text}'"))),
             }
         }
-        Const::Str(idx) => Value::Str(Rc::from(strings[*idx].as_str())),
+        Const::Str(idx) => Value::string(strings[*idx].as_str()),
     })
 }
 

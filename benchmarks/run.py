@@ -23,6 +23,14 @@ from mah.compiler.driver import compile_to_bytes
 
 N = 100_000
 SUM = N * (N - 1) // 2
+
+
+def string_workload(character, count):
+    return (f'let value = "{character}".repeat({count})', """let total = 0
+for let c in value { total = total + c.len() }
+total""", count)
+
+
 WORKLOADS = {
     "while": ("", f"""let i = 0
 let total = 0
@@ -59,9 +67,12 @@ impl Iterator for Counter {
 }""", """let total = 0
 for let i in (Counter { current: 0 }) { total = total + i }
 total""", 199_990_000),
-    "unicode": ('let value = "é".repeat(16000)', """let total = 0
-for let c in value { total = total + c.len() }
-total""", 16_000),
+    "ascii-4k": string_workload("a", 4_000),
+    "ascii": string_workload("a", 16_000),
+    "ascii-64k": string_workload("a", 64_000),
+    "unicode-4k": string_workload("é", 4_000),
+    "unicode": string_workload("é", 16_000),
+    "unicode-64k": string_workload("é", 64_000),
     "json": (r'''import json from "std:json"
 let document = "{\"items\":[1,2,3],\"ok\":true}"''', """let total = 0
 for let i in 0..2000 {

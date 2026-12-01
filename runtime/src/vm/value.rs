@@ -401,9 +401,8 @@ pub enum Value {
     None,
     Bool(bool),
     Number(Decimal),
-    /// Immutable Unicode text; `Rc<str>` clone is cheap (matches Mah's
-    /// value semantics for Strings: content, not identity).
-    Str(Rc<str>),
+    /// Immutable Unicode text, compared by content.
+    Str(super::strings::StringValue),
     Function(Rc<ClosureData>),
     Struct(Rc<RefCell<StructData>>),
     Enum(Rc<RefCell<EnumData>>),
@@ -420,6 +419,12 @@ pub enum Value {
     /// until the callee's own `jmpset`-guarded default-computation code
     /// runs. Type name "Unknown"; never a real Mah value.
     Absent,
+}
+
+impl Value {
+    pub fn string(text: impl Into<Rc<str>>) -> Self {
+        Self::Str(super::strings::StringValue::new(text.into()))
+    }
 }
 
 /// The built-in type names, interned once (so `type_name_of` never
@@ -580,7 +585,7 @@ pub fn map_key(key: &Value) -> Option<MapKey> {
     match key {
         Value::Bool(b) => Some(MapKey::Bool(*b)),
         Value::Number(n) => Some(MapKey::Number(n.clone())),
-        Value::Str(s) => Some(MapKey::Str(s.clone())),
+        Value::Str(s) => Some(MapKey::Str(s.as_rc().clone())),
         _ => None,
     }
 }

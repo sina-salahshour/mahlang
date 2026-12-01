@@ -21,7 +21,7 @@ fn vec_value(items: Vec<Value>) -> Value {
 }
 
 fn str_value(s: &str) -> Value {
-    Value::Str(Rc::from(s))
+    Value::string(s)
 }
 
 fn number(n: u64) -> Value {
@@ -43,7 +43,7 @@ fn prim(vm: &Vm, name: &str) -> Value {
 }
 
 fn s(vm: &Vm, idx: usize) -> Value {
-    Value::Str(vm.linked.strings[idx].clone())
+    Value::string(vm.linked.strings[idx].clone())
 }
 
 fn doc(vm: &Vm, doc: Option<usize>) -> Value {
@@ -200,7 +200,7 @@ pub fn signature(vm: &mut Vm, args: &[Value]) -> R {
         let pm = meta.map(|m| &m.params[i]);
         let constant = pm.is_some_and(|p| p.default == 2);
         described.push(vec_value(vec![
-            Value::Str(pname.clone()),
+            Value::string(pname.clone()),
             pm.map(|p| ref_value(vm, &p.ty)).unwrap_or_else(unknown_ref),
             match pm {
                 Some(p) => doc(vm, p.doc),
@@ -221,7 +221,7 @@ pub fn signature(vm: &mut Vm, args: &[Value]) -> R {
     let params = described;
     Ok(vec_value(vec![
         match &info.name {
-            Some(n) => Value::Str(n.clone()),
+            Some(n) => Value::string(n.clone()),
             None => Value::None,
         },
         match meta {
@@ -275,7 +275,7 @@ pub fn schema(vm: &mut Vm, args: &[Value]) -> R {
                     Some(TypeMetaBody::Struct(list)) => (ref_value(vm, &list[i].0), doc(vm, list[i].1)),
                     _ => (unknown_ref(), str_value("")),
                 };
-                out.push(vec_value(vec![Value::Str(name.clone()), ty, fdoc, decorators_of(vm, 3, t.index, i)]));
+                out.push(vec_value(vec![Value::string(name.clone()), ty, fdoc, decorators_of(vm, 3, t.index, i)]));
             }
             Ok(vec_value(vec![
                 str_value("struct"),
@@ -299,10 +299,10 @@ pub fn schema(vm: &mut Vm, args: &[Value]) -> R {
                         Some(r) => ref_value(vm, &r[j]),
                         None => unknown_ref(),
                     };
-                    fields.push(vec_value(vec![Value::Str(fname.clone()), ty, str_value(""), vec_value(Vec::new())]));
+                    fields.push(vec_value(vec![Value::string(fname.clone()), ty, str_value(""), vec_value(Vec::new())]));
                 }
                 out.push(vec_value(vec![
-                    Value::Str(vname.clone()),
+                    Value::string(vname.clone()),
                     vdoc,
                     vec_value(fields),
                     decorators_of(vm, 4, t.index, i),
@@ -341,10 +341,10 @@ pub fn methods(vm: &mut Vm, args: &[Value]) -> R {
     traited.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
     let mut out = Vec::new();
     for (name, f, is_method) in inherent {
-        out.push(vec_value(vec![Value::Str(name), f, Value::Bool(is_method), Value::None]));
+        out.push(vec_value(vec![Value::string(name), f, Value::Bool(is_method), Value::None]));
     }
     for (trait_name, name, f, is_method) in traited {
-        out.push(vec_value(vec![Value::Str(name), f, Value::Bool(is_method), str_value(display_name(&trait_name))]));
+        out.push(vec_value(vec![Value::string(name), f, Value::Bool(is_method), str_value(display_name(&trait_name))]));
     }
     Ok(vec_value(out))
 }
@@ -369,7 +369,7 @@ pub fn implements(vm: &mut Vm, args: &[Value]) -> R {
 }
 
 fn failure(message: String) -> Value {
-    vec_value(vec![Value::Bool(false), Value::Str(Rc::from(message.as_str()))])
+    vec_value(vec![Value::Bool(false), Value::string(message.as_str())])
 }
 
 /// The `(name, value)` entries of a Map of fields, in order.
@@ -388,7 +388,7 @@ fn field_entries(vm: &Vm, func: &str, v: &Value) -> Result<Vec<(Rc<str>, Value)>
                 ErrorKind::TypeMismatch,
             ));
         };
-        out.push((name.clone(), val.clone()));
+        out.push((name.as_rc().clone(), val.clone()));
     }
     Ok(out)
 }
@@ -417,7 +417,7 @@ pub fn construct(vm: &mut Vm, args: &[Value]) -> R {
     else {
         return Ok(vec_value(vec![
             Value::Bool(false),
-            Value::Str(Rc::from(format!("can't construct {}: it isn't a struct", display_name(&t.name)).as_str())),
+            Value::string(format!("can't construct {}: it isn't a struct", display_name(&t.name)).as_str()),
         ]));
     };
     match build(display_name(&t.name), names, &given) {
@@ -464,7 +464,7 @@ pub fn construct_variant(vm: &mut Vm, args: &[Value]) -> R {
             } else {
                 Value::Enum(Rc::new(RefCell::new(EnumData {
                     type_name: name.clone(),
-                    variant: variant.clone(),
+                    variant: variant.as_rc().clone(),
                     fields,
                     thrown_at: None,
                     backtrace: None,
