@@ -498,8 +498,6 @@ def main(argv: list[str] | None = None) -> int:
             message = f"{message} at position #{line}:{row}"
         raise SyntaxError(message)
 
-    file_str = pp.text
-
     # Runtime errors (`MahRuntimeError`) are already located by the VM
     # itself (a `#L:C`/`file#L:C` suffix baked into the message at raise
     # time -- see code_interpreter.py's `step_task`) -- unlike compile-time
@@ -519,7 +517,7 @@ def main(argv: list[str] | None = None) -> int:
             for t in targets:
                 if t.profile not in compiled_by_profile:
                     compiled_by_profile[t.profile] = compile_to_bytes(
-                        path=project.entry, text=entry_str, target=t.profile, check=check_level
+                        preprocessed=pp, target=t.profile, check=check_level
                     )
             for t in targets:
                 os.makedirs(os.path.dirname(t.out), exist_ok=True)
@@ -530,11 +528,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"built {t.name} ({kind}) -> {rel_out}")
         elif args.command == "build":
             build_target = args.target if args.target is not None else "debug"
-            data = compile_to_bytes(path=args.file, text=entry_str, target=build_target, check=check_level)
+            data = compile_to_bytes(preprocessed=pp, target=build_target, check=check_level)
             out_path = args.out if args.out is not None else _default_mahc_path(args.file)
             _write_mahc(out_path, data, runtime)
         elif args.command == "run":
-            data = compile_to_bytes(path=args.file, text=entry_str, target="debug", check=check_level)
+            data = compile_to_bytes(preprocessed=pp, target="debug", check=check_level)
             if args.vm == "rust":
                 try:
                     return rust_vm.run_bytes(data, program_args)
@@ -546,21 +544,13 @@ def main(argv: list[str] | None = None) -> int:
             except ProgramExit as e:
                 return e.code
         elif args.command == "check":
-            # `entry_str`/`pp` above were already computed for `args.file`
-            # (the resolved entry/target file); `run_type_check` reruns the
-            # front end itself (it's the self-contained function `mah
-            # check` is built on -- see mah/compiler/driver.py) and hands
-            # back its own `pp` for locating each diagnostic. A resolve
-            # error propagates unformatted, exactly like `compile_to_bytes`
-            # above, and is located by the `except Exception` block below
-            # using the outer `pp`, computed from the very same file/text.
-            check_pp, diagnostics = run_type_check(path=args.file, text=entry_str)
+            _, diagnostics = run_type_check(preprocessed=pp)
             reportable = typecheck.reportable(diagnostics, check_level)
             counts = {"error": 0, "warning": 0}
             for diag in reportable:
                 severity = "warning" if typecheck.is_warning(diag, check_level) else "error"
                 counts[severity] += 1
-                print(f"{severity}: {format_diagnostic(check_pp, diag)}")
+                print(f"{severity}: {format_diagnostic(pp, diag)}")
             if not reportable:
                 print("no type errors")
             else:

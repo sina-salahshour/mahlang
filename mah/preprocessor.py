@@ -67,7 +67,9 @@ from __future__ import annotations
 
 import os
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Optional
 
 from .project.package_paths import PKG_PREFIX, package_label, package_of_path
@@ -317,7 +319,7 @@ class ModuleInfo:
 @dataclass
 class Preprocessed:
     text: str
-    segments: list
+    segments: list[Segment]     # nonempty spans in combined-text order
     files: dict                 # path -> original source text
     entry_path: str
     entry_imports: list         # flat ImportSite (entry only)
@@ -338,24 +340,34 @@ class Preprocessed:
     hidden_reflect: Optional[tuple] = None
 
     # -- source map -------------------------------------------------------
+    @cached_property
+    def _segment_starts(self) -> tuple[int, ...]:
+        return tuple(segment.start for segment in self.segments)
+
+    def _segment_at(self, offset: int) -> Segment | None:
+        index = bisect_right(self._segment_starts, offset) - 1
+        if index >= 0:
+            segment = self.segments[index]
+            if offset < segment.start + segment.length:
+                return segment
+        return None
+
     def map_to_source(self, offset: int):
-        for segment in self.segments:
-            if segment.start <= offset < segment.start + segment.length:
-                if segment.src_length:
-                    delta = min(offset - segment.start, segment.src_length - 1)
-                else:
-                    delta = 0
-                return segment.path, segment.src_offset + delta
+        segment = self._segment_at(offset)
+        if segment is not None:
+            if segment.src_length:
+                delta = min(offset - segment.start, segment.src_length - 1)
+            else:
+                delta = 0
+            return segment.path, segment.src_offset + delta
         if self.segments:
             last = self.segments[-1]
             return last.path, last.src_offset + last.src_length
         return self.entry_path, offset
 
     def root_import_for(self, offset: int):
-        for segment in self.segments:
-            if segment.start <= offset < segment.start + segment.length:
-                return segment.root_import
-        return None
+        segment = self._segment_at(offset)
+        return segment.root_import if segment is not None else None
 
     def entry_to_combined(self, entry_offset: int) -> Optional[int]:
         for segment in self.segments:

@@ -18,7 +18,7 @@ import re
 from ..bytecode.encode import encode
 from ..bytecode.lower import line_col, lower
 from ..bytecode.program import Program
-from ..preprocessor import demangle_message, preprocess, source_label
+from ..preprocessor import Preprocessed, demangle_message, preprocess, source_label
 from ..project.package_paths import package_of_path
 from . import typecheck
 from .codegen import Codegen
@@ -133,18 +133,22 @@ def _check_test_file(pp, program: list) -> None:
             )
 
 
-def _parse_and_resolve(*, path: str | None, text: str | None, test: bool = False):
+def _parse_and_resolve(
+    *, path: str | None, text: str | None, test: bool = False, preprocessed: Preprocessed | None = None
+):
     """preprocess -> lex -> parse -> resolve, shared by `compile_to_program`
     and `type_check` so the two front ends can't drift. Raises `SyntaxError`
     for a preprocess or parse error (already located); a resolve error
     propagates as whatever `Resolver.resolve_program` raises, unformatted
     (the caller is expected to locate it the same way every other compile-
     time error is, via `_location_label`)."""
-    if path is not None and text is None:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-
-    pp = preprocess(path, text)
+    if preprocessed is None:
+        if path is not None and text is None:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        pp = preprocess(path, text)
+    else:
+        pp = preprocessed
     if pp.errors:
         message, offset, _length = pp.errors[0]
         entry_text = pp.files.get(pp.entry_path, text or "")
@@ -172,13 +176,18 @@ def compile_to_program(
     target: str = "debug",
     check: str = "loose",
     test: bool = False,
+    preprocessed: Preprocessed | None = None,
 ) -> Program:
     """`test=True` (M28, `mah test`) compiles a test file: its `test`
     blocks, and a TESTS table in the output. Otherwise a `.test.mh` file is
-    refused -- tests never end up in `mah run`/`mah build` output."""
+    refused -- tests never end up in `mah run`/`mah build` output.
+
+    A `preprocessed` result supplies the entry path, source and mapping."""
+    if preprocessed is not None:
+        path = preprocessed.entry_path
     if not test and is_test_file(path):
         raise SyntaxError(f"'{os.path.basename(path)}' is a test file; run it with `mah test`")
-    pp, program, resolver = _parse_and_resolve(path=path, text=text, test=test)
+    pp, program, resolver = _parse_and_resolve(path=path, text=text, test=test, preprocessed=preprocessed)
 
     # M22: zero cost under "loose" -- the checker never runs at all.
     if check != "loose":
@@ -202,11 +211,14 @@ def compile_to_bytes(
     target: str = "debug",
     check: str = "loose",
     test: bool = False,
+    preprocessed: Preprocessed | None = None,
 ) -> bytes:
-    return encode(compile_to_program(path=path, text=text, target=target, check=check, test=test))
+    return encode(compile_to_program(
+        path=path, text=text, target=target, check=check, test=test, preprocessed=preprocessed
+    ))
 
 
-def type_check(*, path: str | None = None, text: str | None = None):
+def type_check(*, path: str | None = None, text: str | None = None, preprocessed: Preprocessed | None = None):
     """preprocess -> lex -> parse -> resolve -> the full, unfiltered
     checker output, for `mah check` (which filters/labels the result
     itself with `typecheck.reportable`/`format_diagnostic`). Unlike
@@ -217,6 +229,8 @@ def type_check(*, path: str | None = None, text: str | None = None):
 
     Returns `(pp, diagnostics)`: `pp` (the `Preprocessed` result) is
     needed by the caller to locate each diagnostic (`format_diagnostic`)."""
-    pp, program, resolver = _parse_and_resolve(path=path, text=text, test=is_test_file(path))
+    if preprocessed is not None:
+        path = preprocessed.entry_path
+    pp, program, resolver = _parse_and_resolve(path=path, text=text, test=is_test_file(path), preprocessed=preprocessed)
     diagnostics = drop_package_diagnostics(pp, typecheck.check_program(program, resolver))
     return pp, diagnostics

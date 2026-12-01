@@ -1,0 +1,136 @@
+# Mah performance roadmap
+
+Start with reproducible measurements, indexed source locations, and linear-time string iteration. Then specialize hot Rust VM paths and use their results to decide how much optimizer infrastructure to build. Use the Python VM as the semantic reference and benchmark it separately because it remains the CLI default for single-file runs.
+
+## Initial performance findings
+
+- **Compilation latency.** `run`, `build`, and `check` preprocess in the CLI and then again in the driver. Source-location lookups scan the segment list linearly. Debug lowering repeats the lookup for nearly every emitted instruction. In one profile of `examples/http_server.mh`, source mapping accounted for 0.74 s of 1.70 s of profiled compilation. [CLI](../mah/cli/main.py#L488) · [Driver](../mah/compiler/driver.py#L136) · [Source map](../mah/preprocessor.py#L345) · [Debug lowering](../mah/bytecode/lower.py#L677)
+- **Iteration.** Each generic `for` step dispatches `Iterator.next`, reads its return value, checks for `Option.some`, and extracts its payload. The built-in range iterator currently executes a Mah method on every step. The string iterator additionally calls `len()` and `char_at()` each time. The Rust implementation rescans UTF-8 for those calls, making a complete string traversal quadratic in string length. [Loop emission](../mah/compiler/codegen.py#L1019) · [Prelude iterators](../mah/std/prelude.mh#L120) · [Rust character lookup](../runtime/src/vm/methods.rs#L105)
+- **Calls and dispatch.** Positional Rust calls build an argument vector, format a label for arity errors, and allocate a heap frame. Method calls also look up the target in a hash table. The inner VM loop repeatedly borrows the task and clones its frame reference. [Frame creation](../runtime/src/vm/exec.rs#L1387) · [Dispatch loop](../runtime/src/vm/exec.rs#L1512) · [Calls](../runtime/src/vm/exec.rs#L1738)
+- **Decimal arithmetic.** Rust already has inline small-coefficient paths for some arithmetic. Addition and comparison of small coefficients with different exponents can fall back to bigint alignment. Remainder computes a quotient and remainder, then reconstructs the remainder. These are candidates for targeted profiling and exact fast paths. [Decimal operations](../runtime/src/decimal.rs#L455) · [Comparison](../runtime/src/decimal.rs#L665)
+- **Compiler IR.** The compiler emits flat three-address instructions with `(lexical depth, slot)` operands and lowers them one-for-one to bytecode. The resolver allocates slots monotonically, and codegen uses the same allocator for temporaries. A function-level control-flow graph would let us reason about liveness and effects before committing to slots and instruction offsets. [Codegen](../mah/compiler/codegen.py#L1) · [Slot allocator](../mah/compiler/resolve.py#L275) · [Bytecode lowering](../mah/bytecode/lower.py#L1)
+
+## Preliminary measurements
+
+Local smoke measurements at `b0c5364`, Linux x86-64 on an i7-13620H, Python 3.14.10 and release `mah-vm` 0.4.0. Times are medians after one warm-up, with seven measured process runs per cell. Both VMs ran the same prebuilt debug bytecode. Times include process startup, decoding, linking, execution, and one final print. Outputs were checked for each run. These figures help choose workloads for P0. They are single-machine results.
+
+| Workload | Rust | Python |
+|---|---:|---:|
+| Startup and one print | 1.37 ms | 92.23 ms |
+| Sum 0 through 99,999 with `while` | 34.50 ms | 565.23 ms |
+| Same sum with range `for` | 97.37 ms | 2,192.09 ms |
+| 100,000 calls to a one-argument increment function | 44.09 ms | 762.07 ms |
+| 100,000 iterations accumulating `i % 7` | 53.00 ms | 708.59 ms |
+
+On Rust, walking a string and accumulating the length of each character took 16.49 ms for 4,000 repeated `é` code points, 84.37 ms for 16,000, and 962.11 ms for 64,000. The unprofiled debug compile of `examples/http_server.mh` took 1,015 ms, including one preprocessing pass that took about 41 ms on its own. The compile API measurement used 11 runs after warm-up and excluded CLI startup.
+
+An in-memory prototype replaced only the linear source-map lookup with binary search. In a separate five-run comparison on the HTTP example, debug compilation went from 1,017 ms to 288 ms, and release went from 204 ms to 212 ms. Both profiles produced byte-for-byte identical output with and without the prototype.
+
+## Running the benchmarks
+
+```sh
+make bench
+make bench BENCH_ARGS='--case compile --runs 3 --profile'
+```
+
+The runner reports the Git revision, Python version, platform, Rust VM version and binary hash, followed by median, minimum, and maximum timings. Compilation measures the compiler API and the CLI separately for debug and release builds. Startup measures a fresh process running prebuilt bytecode that prints one value. Execution measures the fixture body with Mah's millisecond monotonic clock after program load and setup. Each workload checks its output and reports the measured function's frame slots.
+
+### P1 results
+
+Local medians on the same machine as the preliminary measurements, using `8526998` as the baseline. The HTTP comparison uses three runs after warm-up. The data-format comparison uses five baseline runs and three optimized runs.
+
+| Workload | Before | After |
+|---|---:|---:|
+| HTTP server debug compile | 1,011 ms | 224 ms |
+| HTTP server debug CLI build | 1,160 ms | 326 ms |
+| HTTP server release compile | 207 ms | 206 ms |
+| HTTP server release CLI build | 357 ms | 307 ms |
+| Data formats debug compile | 188 ms | 80 ms |
+
+P1 indexes generated source spans and debug line starts with binary search. Each `run`, `build`, and `check` invocation reuses the same preprocessed source. The HTTP server, data formats, threads, and prime number examples produced identical bytecode in both profiles.
+
+## Priority and effort
+
+Rank reflects expected payoff on the listed workloads, strength of the evidence, and implementation cost. Effort is one contributor's working time, including focused tests and benchmark verification. Estimates for later milestones depend on P0 results and the scope selected.
+
+| Rank | Milestone | Expected effect | Difficulty | Effort |
+|---:|---|---|---|---:|
+| 1 | P1 Source mapping and CLI preprocessing | High compile-latency impact for import-heavy debug builds | Low–medium | 1–3 days |
+| 2 | P2 Linear-time string iteration | Very high on long strings, improving full traversal from quadratic to linear | Medium | 2–5 days |
+| 3 | P3 Built-in iterator specialization | High on tight range and collection loops | Medium–high | 4–8 days |
+| 4 | P4 Rust calls and dispatch | Medium–high on small functions and method-heavy code | Medium–high | 5–10 days |
+| 5 | P5 Exact decimal fast paths | Medium–high on arithmetic dominated by bigint fallback | Medium | 3–7 days |
+| 6 | P6 CFG optimization and temporary slot reuse | Medium potential for runtime and frame size, with a larger payoff on expression-heavy code | High | 1–2 weeks |
+| 7 | P7 SSA promotion and guarded specialization | Medium–high potential for hot scalar code where P6 exposes redundant work | High | 2–4 weeks |
+| 8 | P8 Closure and thread snapshot work | Potentially high for capture-heavy or job-heavy workloads | High | 2–4 weeks for one selected slice |
+| 9 | P9 Native backend prototype | Potentially high for long-running numerical kernels with proven hot scalar paths | Very high | 4–8 weeks for a prototype |
+
+P0 is the prerequisite, with low–medium difficulty and an estimated 1–2 days.
+
+## Milestones
+
+### P0 Reproducible benchmarks
+
+Implemented in [benchmarks/run.py](../benchmarks/run.py).
+
+Add a small opt-in benchmark runner and checked fixtures. Start with the workloads above, then cover import-heavy debug and release builds, vector and custom iterators, positional and keyword calls, JSON parsing, and one async or thread workload. Report medians and dispersion, commit and build identity, and output checks. Measure compile time, startup, and steady-state execution separately. Record peak memory or frame slots where relevant. Collect opcode, allocation, or CPU profiles for whichever workload the next milestone targets.
+
+Done when one documented command reproduces the baseline on both VMs and the report shows timing variation across repeated runs.
+
+### P1 Source mapping and CLI preprocessing
+
+Implemented and measured in [P1 results](#p1-results).
+
+Index the sorted generated-source segments so mapping can use binary search. Preserve the current behavior at segment boundaries and synthetic spans. Measure whether indexing line starts also pays off. Reuse the preprocessed source within each CLI invocation and preserve existing diagnostics for imports, packages, and the prelude.
+
+Done when debug compilation is measurably faster on import-heavy workloads, source labels and columns agree with the baseline, and project targets and `mah check` still work. Compare bytecode output for representative debug and release builds.
+
+### P2 Linear-time string iteration
+
+Give the built-in string iterator a UTF-8 byte cursor in Rust and an equivalent Unicode code-point traversal in Python. Implement it behind the existing iteration protocol so direct iterator calls and adapters benefit. Retain the user-visible code-point behavior, including combining marks and non-BMP characters, and check where iterator state is observable through fields and reflection before changing its representation. Apply any separately measured `char_at` or string indexing improvements as a follow-up.
+
+Done when both VMs yield identical strings from direct calls, `for`, and adapters, and Rust scales approximately linearly across increasing ASCII and multibyte inputs.
+
+### P3 Built-in iterator specialization
+
+Start with the exact built-in range path and preserve the generic protocol as the fallback. Hoist validation and dispatch out of the hot loop where safe, and test whether a fused iterator step can avoid the intermediate `Option` on compiler-generated loops. Add Vector and Bytes only after the range result is measured. Preserve live traversal of those collections and snapshot behavior for Map. Check decimal range endpoints, optional indexes, `break`, `continue`, and defer/error behavior.
+
+Done when the range loop meaningfully closes the gap to the equivalent `while` loop and custom iterator behavior still agrees on both VMs.
+
+### P4 Rust calls and dispatch
+
+First streamline exact-arity positional calls. Cache immutable parameter information, format error labels lazily, and measure direct argument placement into callee frames. Then choose between a per-VM guarded method inline cache and linked-instruction fusion based on profiles. A method cache must account for method-table changes, trait qualification, function-item identity, and mutable callable-field fallback. Fusion candidates include a comparison followed by a conditional jump where control-flow targets and error locations permit. Reduce redundant task and frame borrow work if the dispatch loop remains hot.
+
+Done when small-call or method-heavy workloads improve outside baseline noise and the differential tests cover defaults, keyword/rest arguments, callable fields, decorators, errors, and suspension. Internal changes to linked instructions can use the existing file format. New serialized instructions require versioning and updates to both decoders and VMs.
+
+### P5 Exact decimal fast paths
+
+Profile `%`, `//`, mixed-exponent small-coefficient addition, and comparison. Start with the costliest case. Consider reusing the division remainder and adding checked fixed-width paths with the existing bigint fallback. Preserve 28-digit decimal semantics, round-half-even, canonical equality and hashing, and the existing errors.
+
+Done when a decimal microbenchmark and a Mah workload improve, and the Rust decimal differential oracle agrees across signed operands, exponent differences, rounding boundaries, overflow, and division by zero.
+
+### P6 CFG optimization and temporary slot reuse
+
+Introduce per-function basic blocks before bytecode lowering, with symbolic labels and source positions. Re-emit instructions with relocated jumps, function entries, ordered handler ranges and targets, and debug positions. Begin with provably pure constant folding, temporary copy propagation, unreachable-block elimination, dead temporary removal, and liveness-based reuse of compiler-generated slots. Preserve operations that can throw, suspend, run hooks, or access shared state. Expose a way to compare optimized and baseline compilation independently of whether debug metadata is emitted.
+
+Done when the compiler emits verifiable bytecode that runs on both VMs, with measured reductions in executed instructions or frame slots and a recorded compile-time cost. Compare error output and locations as well as successful results.
+
+### P7 SSA promotion and guarded specialization
+
+Promote eligible noncaptured locals and temporaries into SSA values with phi nodes or block parameters, and lower back to the current frame-slot bytecode. Keep mutable captured bindings, globals, shared variables, and heap accesses in memory. Model exception edges, suspension, and transaction restart before optimizing across them. Start with sparse conditional constant propagation or local value numbering. Add guarded type specialization, limited inlining, or loop-invariant code motion only for cases justified by the P6 measurements and legal under both loose and checked execution.
+
+Done when measured gains beyond P6 justify construction and lowering costs, including on loop joins, error paths, and code that mixes dynamic and known types.
+
+### P8 Closure and thread snapshot costs
+
+Measure frame retention, bytes copied, and submit-to-start latency. Use capture analysis to choose one of two initial slices. Compact closure environments can retain shared cells for bindings captured by reference. Thread job snapshot slicing can copy only proven reachable state, with a conservative fallback for dynamic dispatch, reflection, and hooks. This follows the existing [thread roadmap](NEXT_PHASES.md#optional-multithreading-for-detached-expressions).
+
+Done when the selected slice improves a memory or job benchmark and preserves closure mutation, alias identity, isolation, sendability, and transaction behavior.
+
+### P9 Native backend decision
+
+If repeated CPU profiles after the interpreter changes still justify it, prototype ahead-of-time compilation or a tiered JIT for one hot numeric kernel with fallback to the VM. Include decimal overflow and precision checks and measure compilation or warm-up time, output size, and steady-state throughput. Consider wider backend work after the prototype meets an agreed payoff on a representative workload.
+
+## Verification for each change
+
+Run `make test` and `make test-rust` for changes that touch compiler or VM behavior. Use `python3 runtime/tests/vm_diff.py` for VM equivalence and add `python3 runtime/tests/decimal_diff.py` for arithmetic changes. Record the before-and-after result for the target workload and recheck adjacent workloads. Runtime changes should keep accepting existing supported bytecode, and optimized code should preserve observable results, error behavior, and relevant source locations.

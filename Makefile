@@ -40,6 +40,9 @@ test-rust: vm
 vm:
 	cd runtime && $(CARGO) build --release
 
+bench: vm
+	$(PYTHON) benchmarks/run.py $(BENCH_ARGS)
+
 # ---------------------------------------------------------------------------
 # mah -- the CLI (which also ships the language server as `mah lsp`)
 # ---------------------------------------------------------------------------
@@ -138,7 +141,7 @@ uninstall-lsp-nvim: uninstall-nvim
 lsp-uninstall: uninstall-nvim
 lsp-remove: uninstall-nvim
 
-.PHONY: lang test test-rust vm install install-all uninstall uninstall-all \
+.PHONY: lang test test-rust vm bench install install-all uninstall uninstall-all \
 	install-mah uninstall-mah install-nvim uninstall-nvim build-vscode \
 	install-cli install-cli-mah cli-install uninstall-cli cli-uninstall remove-cli \
 	install-syntax nvim-install install-lsp install-lsp-nvim lsp-install nvim-lsp \

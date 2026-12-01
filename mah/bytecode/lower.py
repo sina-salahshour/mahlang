@@ -16,6 +16,8 @@ order, only if actually used by some instruction.
 from __future__ import annotations
 
 import os
+import re
+from bisect import bisect_right
 from decimal import Decimal
 
 from ..compiler.ast_nodes import BoolLit, EnumLit, FnExpr, FnType, NamedType, NumberLit, StringLit, Unary
@@ -109,6 +111,7 @@ class _Lowerer:
 
         self._files: list[int] = []
         self._file_index: dict[str, int] = {}
+        self._line_starts: dict[str, list[int]] = {}
 
     # -- interning ---------------------------------------------------------
 
@@ -672,9 +675,13 @@ class _Lowerer:
         if offset is None:
             return (0, 0, 0)
         path, src_offset = self.pp.map_to_source(offset)
-        text = self.pp.files.get(path, "")
-        line, col = line_col(text, src_offset)
-        return (self._file_idx(path), line, col)
+        starts = self._line_starts.get(path)
+        if starts is None:
+            starts = [0, *(newline.end() for newline in re.finditer("\n", self.pp.files.get(path, "")))]
+            self._line_starts[path] = starts
+        src_offset = max(src_offset, 0)
+        line = bisect_right(starts, src_offset)
+        return (self._file_idx(path), line, src_offset - starts[line - 1] + 1)
 
     def build_debug(self) -> DebugInfo:
         self._file_idx(self.pp.entry_path)  # file 0 is always the entry file

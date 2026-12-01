@@ -14,6 +14,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -22,6 +23,7 @@ from mah.cli.main import main as cli_main
 from mah.project.init import init_project, sanitize_package_name
 from mah.project.manifest import MahProjectError, find_manifest, load_project
 from mah.compiler.driver import compile_to_bytes  # noqa: E402
+from mah.preprocessor import preprocess
 from tests.support import compile_source
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -223,6 +225,17 @@ class RunProjectTests(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class BuildProjectTests(unittest.TestCase):
+    def test_cli_preprocesses_once_per_invocation(self):
+        with tempfile.TemporaryDirectory() as td, _chdir(td):
+            _run_main(["init", "."])
+            for command in ("run", "build", "check"):
+                with self.subTest(command=command):
+                    with patch("mah.cli.main.preprocess", wraps=preprocess) as cli_preprocess:
+                        with patch("mah.compiler.driver.preprocess", wraps=preprocess) as driver_preprocess:
+                            rc, _out, _err = _run_main([command])
+                    self.assertEqual(rc, 0)
+                    self.assertEqual(cli_preprocess.call_count + driver_preprocess.call_count, 1)
+
     def test_build_writes_both_targets(self):
         with tempfile.TemporaryDirectory() as td:
             with _chdir(td):
