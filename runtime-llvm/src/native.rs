@@ -408,6 +408,7 @@ pub(crate) struct Backend {
     compiled: HashMap<usize, EntryPoint>,
     pub(crate) native_calls: usize,
     pub(crate) guard_exits: usize,
+    pub(crate) compile_time: std::time::Duration,
 }
 
 impl Backend {
@@ -420,6 +421,7 @@ impl Backend {
             compiled: HashMap::new(),
             native_calls: 0,
             guard_exits: 0,
+            compile_time: std::time::Duration::ZERO,
         })
     }
 
@@ -477,7 +479,12 @@ impl Backend {
                     return None;
                 }
                 #[cfg(feature = "jit")]
-                let entry = self.compile(program, index, func, slots)?;
+                let entry = {
+                    let start = std::time::Instant::now();
+                    let entry = self.compile(program, index, func, slots);
+                    self.compile_time += start.elapsed();
+                    entry?
+                };
                 #[cfg(feature = "aot-runner")]
                 let entry = self
                     .image

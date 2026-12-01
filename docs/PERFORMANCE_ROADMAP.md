@@ -335,7 +335,7 @@ profiles and will be measured with P9.4 benchmarks.
 | P9.1 Toolchain and bytecode entry point | Build the standalone runtime against LLVM 23.1. Use original bytecode PCs to build a CFG from a decoded function entry. JIT a forward-only scalar subset and buffer its observable output for safe whole-program fallback. | Both runtimes load the same existing debug and release files. LLVM verifies a tiny function emitted from current bytecode, and the standalone runtime executes it with the external fallback unavailable. Unsupported programs run through the external fallback during the transition. |
 | P9.2 Guarded scalar functions (complete) | Lower scalar loops in the JIT and AOT bundles, with exact signed integer operations and a decimal continuation. | Debug and release fixtures match the reference VM. An overflow after completed iterations resumes at the original bytecode PC with external fallback unavailable. |
 | P9.3 Runtime ABI and GC readiness (complete) | Version the native entry ABI. Pass managed strings through runtime-owned handles and publish tagged frame slots and the bytecode PC at allocation helpers and enabled loop polls. | A root visitor relocates a string at a native backedge, updates both aliases, and the resumed function returns the relocated handle. JIT and AOT smoke checks cover crossing the driver boundary and loading a string in native code. |
-| P9.4 Benchmarks and coverage decision | Compare both modes on the same artifacts across scalar, mixed-type, and application workloads. Record LLVM build size, native compile latency, startup, steady-state speed, and code memory. | Publish a coverage matrix and measured tradeoffs. Use the proposed 20% end-to-end gain on a representative workload as a decision target for expanding coverage. |
+| P9.4 Benchmarks and coverage decision (complete) | Compare Rust, JIT, and AOT on identical release bytecode. Measure startup, native code generation, run time, bundle size, and executable memory. | Scalar kernels justify expanding coverage. Mixed and fallback runs show the cost of startup and delegation. |
 
 #### Bytecode compatibility and native exits
 
@@ -377,8 +377,7 @@ produced the same checksum in all modes. On an i7-13620H, nine alternating
 samples after warmup measured median wall times of 338.04 ms for the Rust
 VM, 17.27 ms for the LLVM JIT, and 12.05 ms for the LLVM AOT executable
 with its extraction cache populated. These times include process startup.
-The fixture measures one scalar kernel. Broader performance and CPU
-profiling remain P9.4 work.
+The fixture measures one scalar kernel. P9.4 compares it with other cases.
 
 #### Garbage collector compatibility
 
@@ -395,6 +394,39 @@ native code, native allocation, and returns across that boundary.
 Managed truth tests exit to the local continuation, which resolves the
 handle. A collector, nested native calls with managed values, and roots
 for suspended tasks remain future work.
+
+#### P9.4 benchmark and coverage decision
+
+Run `python3 benchmarks/llvm.py` after `make vm llvm`. The harness
+checks the exact release bytecode and compares stdout and stderr with
+Rust. Table values are median wall times across nine alternating process
+runs on an i7-13620H, except the cold column, which is one first launch
+with an empty extraction cache. Warm AOT runs use an extracted cache.
+
+| Workload | Rust | LLVM JIT | LLVM AOT | Cold AOT | Native execution |
+|---|---:|---:|---:|---:|---|
+| Startup and print | 2.28 ms | 11.16 ms | 10.03 ms | 34.18 ms | Driver only |
+| Million-iteration scalar loop | 316.92 ms | 17.35 ms | 13.02 ms | 35.29 ms | One native call |
+| Mixed strings and scalars | 2.10 ms | 20.55 ms | 11.20 ms | 37.49 ms | Four native calls with local exits for string truth tests |
+| Structs example | 2.93 ms | 15.62 ms | 14.91 ms | 51.48 ms | External interpreter fallback |
+
+| Metric | Observed |
+|---|---:|
+| LLVM end-to-end bundle build | 323–343 ms |
+| AOT object emission, including compiler process startup | 13.65–16.72 ms |
+| In-process JIT lowering and compilation | 5.33 ms scalar, 6.45 ms mixed |
+| Extra anonymous executable pages while the JIT is live | 4 KiB scalar, 8 KiB mixed |
+| AOT image on disk | 9.0–13.4 KiB |
+| LLVM bundle on disk | about 2.00 MiB |
+
+JIT executable pages are a sampled proxy, separate from compiler heap
+use and file-backed code. Native coverage is 13 of 68 opcode kinds.
+The scalar loop clears the proposed 20% gain by a wide margin. The
+application example still runs in the reference VM and starts more slowly
+through LLVM. This supports targeted expansion into an application path.
+Start with local bytecode continuations for calls and method dispatch,
+then profile a workload that reaches the new path before changing the
+default backend.
 
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In

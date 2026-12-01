@@ -71,7 +71,20 @@ fn slot(addr: Addr) -> Option<usize> {
         .flatten()
 }
 
-fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usize)> {
+#[derive(Default)]
+struct ExecutionStats {
+    functions: usize,
+    calls: usize,
+    guard_exits: usize,
+    compile_time: std::time::Duration,
+    executable_bytes: Option<usize>,
+}
+
+fn run(
+    program: &Program,
+    bytecode: &[u8],
+    baseline: Option<usize>,
+) -> Option<(String, ExecutionStats)> {
     // Defer loader/runtime diagnostics and capabilities outside this
     // slice to the reference VM before any output is published.
     if !program.handlers.is_empty()
@@ -100,10 +113,18 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usiz
     for _ in 0..MAIN_INSTRUCTION_LIMIT {
         match program.code.get(pc)? {
             RawInstr::Halt => {
-                let (compiled, calls, exits) = backend.as_ref().map_or((0, 0, 0), |b: &Backend| {
-                    (b.compiled_count(), b.native_calls, b.guard_exits)
-                });
-                return Some((output, compiled, calls, exits));
+                let stats = backend
+                    .as_ref()
+                    .map_or_else(ExecutionStats::default, |b: &Backend| ExecutionStats {
+                        functions: b.compiled_count(),
+                        calls: b.native_calls,
+                        guard_exits: b.guard_exits,
+                        compile_time: b.compile_time,
+                        executable_bytes: baseline.and_then(|before| {
+                            anonymous_executable_bytes().map(|after| after.saturating_sub(before))
+                        }),
+                    });
+                return Some((output, stats));
             }
             RawInstr::Loadk { k, dest } => {
                 let constant = program.constants.get(*k)?;
@@ -182,7 +203,34 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usiz
     None
 }
 
-fn run_file(path: &str, args: &[String], stats: bool) -> ExitCode {
+// A process-level proxy for JIT code pages. File-backed code (including
+// the AOT image) and ORC bookkeeping allocations are excluded.
+fn anonymous_executable_bytes() -> Option<usize> {
+    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
+    Some(
+        maps.lines()
+            .filter_map(|line| {
+                let mut fields = line.split_whitespace();
+                let (start, end) = fields.next()?.split_once('-')?;
+                let access = fields.next()?;
+                let _offset = fields.next()?;
+                let device = fields.next()?;
+                let _inode = fields.next()?;
+                if device != "00:00"
+                    || access.as_bytes().get(2) != Some(&b'x')
+                    || fields.next().is_some()
+                {
+                    return None;
+                }
+                let start = usize::from_str_radix(start, 16).ok()?;
+                let end = usize::from_str_radix(end, 16).ok()?;
+                end.checked_sub(start)
+            })
+            .sum(),
+    )
+}
+
+fn run_file(path: &str, args: &[String], stats: bool, profile: bool) -> ExitCode {
     let Ok(data) = std::fs::read(path) else {
         eprintln!("Error: file not found '{path}'");
         return ExitCode::from(2);
@@ -202,12 +250,20 @@ fn run_file(path: &str, args: &[String], stats: bool) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if let Some((output, compiled, calls, exits)) = run(&program, bytecode) {
+    let baseline = profile.then(anonymous_executable_bytes).flatten();
+    if let Some((output, execution)) = run(&program, bytecode, baseline) {
+        let ExecutionStats {
+            functions: compiled,
+            calls,
+            guard_exits: exits,
+            compile_time,
+            executable_bytes,
+        } = execution;
         if let Err(error) = io::stdout().lock().write_all(output.as_bytes()) {
             eprintln!("mah-llvm: {error}");
             return ExitCode::FAILURE;
         }
-        if stats {
+        if stats || profile {
             eprintln!(
                 "LLVM {}: {compiled} function(s) compiled, {calls} native call(s)",
                 if cfg!(feature = "jit") { "JIT" } else { "AOT" }
@@ -216,12 +272,19 @@ fn run_file(path: &str, args: &[String], stats: bool) -> ExitCode {
                 eprintln!("LLVM: {exits} guard exit(s) resumed locally");
             }
         }
+        if profile {
+            eprintln!(
+                "LLVM profile: compile_ns={} additional_anon_exec_bytes={}",
+                compile_time.as_nanos(),
+                executable_bytes.map_or_else(|| "unavailable".into(), |value| value.to_string())
+            );
+        }
         return ExitCode::SUCCESS;
     }
 
     // Only the in-memory output buffer may have changed. The reference
     // VM starts from the original artifact, with inherited I/O and args.
-    if stats {
+    if stats || profile {
         eprintln!(
             "LLVM {}: using interpreter fallback",
             if cfg!(feature = "jit") { "JIT" } else { "AOT" }
@@ -271,13 +334,16 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         [cmd, flag, path, rest @ ..] if cmd == "run" && flag == "--stats" => {
-            run_file(path, rest, true)
+            run_file(path, rest, true, false)
         }
-        [cmd, path, rest @ ..] if cmd == "run" => run_file(path, rest, false),
+        [cmd, flag, path, rest @ ..] if cmd == "run" && flag == "--profile" => {
+            run_file(path, rest, false, true)
+        }
+        [cmd, path, rest @ ..] if cmd == "run" => run_file(path, rest, false, false),
         [cmd, _, _] if cmd == "test" => fallback(args),
         _ => {
             eprintln!(
-                "usage: mah-llvm --version | mah-llvm run [--stats] <path> [args...] | mah-llvm test <path> <index>"
+                "usage: mah-llvm --version | mah-llvm run [--stats|--profile] <path> [args...] | mah-llvm test <path> <index>"
             );
             ExitCode::from(2)
         }
