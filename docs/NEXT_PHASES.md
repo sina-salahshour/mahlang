@@ -30,7 +30,7 @@ checks. The detailed sections and contracts retain the smaller follow-ups.
 | Errors and reflection | Typing errors from iterator and formatting adapters, written Promise error parameters, remaining decorator and hook forms. See [ERRORS.md](ERRORS.md) and [REFLECTION.md](REFLECTION.md#not-in-scope-later). |
 | Packages | Dependency editing commands, additional sources, version solving and registries, shared cache, and signature verification. See [PACKAGES.md](PACKAGES.md#out-of-scope). |
 | HTTP | The HTTP/2, streaming, upgrade, TLS, and response feature backlog in the [server contract](contracts/M42_http_server.md#7-deferred-and-what-the-framework-repository-gets). |
-| Framework | A separate repository for the proposed framework, runtime decorator binding, middleware, and OpenAPI. |
+| Framework | [Mahtab](https://github.com/sina-salahshour/mahtab) and [Night Shelf](https://github.com/sina-salahshour/demo-mahtab) have shipped in separate repositories. Their follow-up work is tracked there. |
 | Threads and transactions | The channel and semaphore extensions, stronger deadlock detection, nested rollback, diagnostics, and scheduler work listed below. |
 
 ## Match guards
@@ -272,7 +272,9 @@ The server supports an optional `max_requests_per_connection` limit.
 
 ## A NestJS/Hono-style web framework
 
-It will live in a separate repository, built on `http.serve`'s
+[Mahtab](https://github.com/sina-salahshour/mahtab) now lives in a separate
+repository, with [Night Shelf](https://github.com/sina-salahshour/demo-mahtab)
+as a runnable demo. The original framework plan was built on `http.serve`'s
 `fn(Request) -> Reply` handlers. Built on the HTTP server and M41b/M41c's decorators and hooks: controllers
 and routes declared with decorators, **parameter decorators** binding path,
 query, header and body values to typed parameters, **validation** from the

@@ -14,10 +14,9 @@ for Neovim and VS Code.
 - **Types:** optional annotations, generics, and a static checker that
   infers most types (including which errors a function can throw). Types
   never change what a program does at runtime.
-- **Two runtimes for one bytecode format:** the compiler emits portable
-  `.mahc` bytecode (fully specified in `docs/MAHC_FORMAT.md`), which runs on
-  a Python VM or on a native Rust VM. The Rust VM can also produce a single
-  self-contained executable.
+- **One bytecode format:** the compiler emits portable `.mahc` bytecode.
+  Run it on the Python VM, the Rust VM, or the standalone LLVM backend.
+  The build can bundle either native runtime into one executable.
 - **Standard library:** `std:math`, `json`, `csv`, `path`, `regex`,
   `random`, `collections`, `time`, `async`, `fs`, `process`, `reflect`,
   `bytes` (with the built-in `Bytes` type), `socket` (TCP and TLS), `url`,
@@ -46,9 +45,9 @@ actually work, so a few choices run through the whole project on purpose:
   nothing to `pip install`. The Rust runtime uses the Rust standard library
   plus the `regex` crate and `rustls` (TLS). The only Node code is the optional VS Code
   extension client and the website.
-- **The bytecode is the contract.** Both VMs run only `.mahc`, and its
-  format is written down in enough detail to implement a third VM in any
-  language. The two existing ones run the same test suite.
+- **The bytecode is the contract.** The Python and Rust VMs run the same
+  conformance suite. The LLVM backend reads the published
+  [MAHC format](docs/MAHC_FORMAT.md) and uses the Rust VM as its fallback.
 - **Heap-allocated closures over a native call stack.** Every function
   call gets a heap-allocated `Frame` linked to its lexically enclosing
   frame by a static chain pointer (the classic SCP/DCP activation-record
@@ -256,20 +255,19 @@ mah test               # runs every *.test.mh file (std:test; see docs/MAH_TEST.
 mah install            # fetches [dependencies] from GitHub into .mah/, pins them in mah-lock.toml
 ```
 
-`mah init` creates `mah-project.toml` (package name, version, entry point,
-and build targets, each with a `debug` or `release` profile and optionally
-`self-contained = true` for a standalone executable; `[run] vm = "rust"`
-makes `mah run` use the Rust runtime; `[types] check` sets the static
-type-checking level -- `"loose"` (default, warnings only), `"strict"`
-(compile errors), or `"explicit"` (`"strict"` plus required annotations
-where types can't be inferred) -- see `mah check` above), `src/main.mh`,
-a `.gitignore`, and docs for coding agents: `AGENTS.md` (plus a `CLAUDE.md`
-that imports it) and `docs/mah-language.md`, a complete language reference
-written so an LLM can write correct Mah without guessing. `mah run` and
-`mah build` find the manifest from any subdirectory. The templates live in
-`mah/project/templates/` and must be kept in sync with the language (see
-`.claude/skills/mah-add-feature/SKILL.md` step 9). `[dependencies]` is
-reserved for third-party packages, which aren't supported yet.
+`mah init` creates the source and test files, a `mah-project.toml` manifest,
+and project docs. Use `mah init --lib my-library` to scaffold an exported
+library entry in `src/lib.mh`. Projects can pin GitHub dependencies in
+`mah-lock.toml` and import them with `pkg:NAME`.
+
+Choose Python, Rust, or LLVM for project runs with `[run] vm`. Each
+`[[target]]` chooses its own `bundle = "none"`, `"rust"`, or `"llvm"`.
+An explicit CLI bundle flag overrides the choice for the selected targets.
+In `[types] check = "explicit"` projects, exported functions also declare
+the errors they can throw.
+
+See [Projects](https://mahlang.dev/docs/projects) and the
+[package guide](docs/PACKAGES.md).
 
 ### Installing the `mah` command
 
@@ -375,7 +373,8 @@ source --> preprocessor --> lexer --> parser --> resolver --> type checker
                                                       |
                                                       v
                                     codegen --> lower --> .mahc --> Python VM
-                                   (flat IR)                    \-> Rust VM
+                                   (flat IR)                    |-> Rust VM
+                                                                \-> LLVM runtime
 ```
 
 - `mah/preprocessor.py` inlines `import`/`export` (and `std:` modules)
@@ -387,8 +386,9 @@ source --> preprocessor --> lexer --> parser --> resolver --> type checker
 - `mah/compiler/typecheck.py` / `types.py` are the static checker:
   inference, generics, traits, and error sets. Its output is diagnostics
   only, so the bytecode is the same whatever it decides.
-- `mah/compiler/codegen.py` lowers the AST into a flat IR, and
-  `mah/bytecode/lower.py` turns that into `.mahc`.
+- `mah/compiler/codegen.py` lowers the AST into a flat IR. The bytecode
+  compiler optimizes control flow and constants, reuses temporary slots,
+  and compacts the emitted pools before writing `.mahc`.
 - `mah/code_interpreter.py` is the Python VM; `runtime/` is the Rust VM
   (`mah-vm`). Both use heap `Frame`s with a static chain for closures,
   tagged heap values for structs/enums, and a single-threaded task
@@ -397,28 +397,32 @@ source --> preprocessor --> lexer --> parser --> resolver --> type checker
   of native functions (`extern fn`) that each VM implements.
 - `mah/format/` is `mah format`, and `mah/lsp/` is the language server.
 
-`docs/V2_DESIGN.md` and the per-feature design docs record every milestone
-(M0 through M41c, including M37 to M39, so far) with its reasoning, deviations, and test coverage.
+`docs/V2_DESIGN.md` and the per-feature design docs record the language
+milestones, their design decisions, and test coverage.
 
-## Where this is going
+## Mahtab and Night Shelf
 
-Next, mostly in service of a NestJS/Hono-style web framework written in
-Mah (`std:url`, the HTTP client and TLS landed in M39, over M38's
-`std:socket`):
+[Mahtab](https://github.com/sina-salahshour/mahtab) is a backend framework
+written in Mah on top of `std:http`. It supports decorator-based controllers,
+route handlers, request binding, validation, middleware, and OpenAPI.
 
-- **An HTTP server** (with form and multipart bodies)
-- **The web framework**: routes and parameters from decorators, with
-  validation, pipes and transforms, request binding and OpenAPI from types
-- **Packages from GitHub repositories**: each `[dependencies]` entry a repo
-  with an optional branch, tag or commit and an optional subdirectory as the
-  library's root, pinned by a lock file
-- **Optional multithreading** for `detach`ed expressions
+[Night Shelf](https://github.com/sina-salahshour/demo-mahtab) is the
+Mahtab demo. It uses a pinned package dependency and shares an in-memory
+book catalog between server-rendered pages and a JSON API. Its README
+includes instructions for running the project and building a standalone
+executable.
 
-Further out (`docs/NEXT_PHASES.md`, `docs/TYPES.md`): the rest of the
-checker's trait and completion work, pattern matching on Vectors and
-`match` exhaustiveness, nullable types, formatter settings in
-`mah-project.toml`, document symbols and code actions in the LSP, and a
-garbage collector.
+## Performance and runtime roadmap
+
+The Rust VM provides the broad native runtime. The standalone LLVM
+backend compiles selected functions from the same bytecode. Try it with
+`mah run --vm llvm` or produce an AOT bundle with `bundle = "llvm"`.
+Unsupported programs use the Rust fallback. The LLVM runtime has a
+mark-and-sweep collector for its managed strings and structs.
+
+See the [runtime guide](https://mahlang.dev/docs/runtimes), the
+[performance roadmap](docs/PERFORMANCE_ROADMAP.md), and the
+[remaining milestones](docs/NEXT_PHASES.md#milestone-audit).
 
 ## Docs
 
