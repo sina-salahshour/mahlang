@@ -126,6 +126,9 @@ def measure(name, source, runs, directory):
           f"{statistics.median(object_times):8.2f} {image_size:9d} {bundle.stat().st_size:9d}")
     jit_summary = profiles[0].decode().splitlines()[0]
     print(f"         {jit_summary} | {aot_summary}")
+    if "interpreter fallback" in jit_summary:
+        detail = profiles[0].decode().splitlines()[1]
+        print(f"         {detail}")
     stats = [re.search(rb"compile_ns=(\d+) additional_anon_exec_bytes=(\d+|unavailable)", p) for p in profiles]
     if all(stats) and stats[0][2] != b"unavailable":
         compile_ms = statistics.median(int(p[1]) for p in stats) / 1e6

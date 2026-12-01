@@ -80,31 +80,85 @@ struct ExecutionStats {
     executable_bytes: Option<usize>,
 }
 
-fn supports_program(program: &Program) -> bool {
-    // Defer loader/runtime diagnostics and capabilities outside this
-    // slice to the reference VM before any output is published.
-    program.handlers.is_empty()
-        && program.natives.iter().all(|r| {
-            r.arity == 1 && matches!(program.strings[r.name].as_str(), "io.write" | "io.print")
-        })
-        && program.constants.iter().all(|c| match c {
-            Const::Dec(index) => {
-                mah_vm::decimal::Decimal::parse(&program.strings[*index]).is_some()
+#[derive(Clone, Copy)]
+enum FallbackSite {
+    Handlers,
+    Native(usize),
+    Decimal(usize),
+    InvalidSharedGet(usize),
+    Driver(usize),
+    DriverBudget,
+    Frame,
+    JitOrAotCall { pc: usize, function: usize },
+}
+
+impl FallbackSite {
+    fn report(self, program: &Program) {
+        use FallbackSite::*;
+        let detail = match self {
+            Handlers => "program has exception handlers".to_owned(),
+            Native(name) => format!("unsupported native declaration {:?}", program.strings[name]),
+            Decimal(index) => format!("invalid decimal at constant index {index}"),
+            InvalidSharedGet(pc) => format!("invalid sharedget at bytecode PC {pc}"),
+            DriverBudget => "driver instruction budget exhausted".to_owned(),
+            Frame => "unsupported entry frame".to_owned(),
+            Driver(pc) => format!(
+                "driver stopped at bytecode PC {pc}: {:?}",
+                program.code.get(pc)
+            ),
+            JitOrAotCall { pc, function } => {
+                let name = program
+                    .functions
+                    .get(function)
+                    .and_then(|decl| decl.name)
+                    .and_then(|name| program.strings.get(name))
+                    .map_or("<unnamed>", String::as_str);
+                format!(
+                    "function {function} ({name}) could not run locally, called at bytecode PC {pc}"
+                )
             }
-            _ => true,
-        })
-        && !program
-            .code
-            .iter()
-            .any(|i| matches!(i, RawInstr::SharedGet { mode, .. } if *mode > 1))
+        };
+        eprintln!("LLVM profile: {detail}");
+    }
+}
+
+fn program_blocker(program: &Program) -> Option<FallbackSite> {
+    if !program.handlers.is_empty() {
+        return Some(FallbackSite::Handlers);
+    }
+    for native in &program.natives {
+        if native.arity != 1
+            || !matches!(
+                program.strings[native.name].as_str(),
+                "io.write" | "io.print"
+            )
+        {
+            return Some(FallbackSite::Native(native.name));
+        }
+    }
+    for (index, constant) in program.constants.iter().enumerate() {
+        if let Const::Dec(text) = constant
+            && mah_vm::decimal::Decimal::parse(&program.strings[*text]).is_none()
+        {
+            return Some(FallbackSite::Decimal(index));
+        }
+    }
+    for (pc, instruction) in program.code.iter().enumerate() {
+        if matches!(instruction, RawInstr::SharedGet { mode, .. } if *mode > 1) {
+            return Some(FallbackSite::InvalidSharedGet(pc));
+        }
+    }
+    None
 }
 
 fn run(
     program: &Program,
     bytecode: &[u8],
     baseline: Option<usize>,
+    fallback_site: &mut FallbackSite,
 ) -> Option<(String, ExecutionStats)> {
-    if !supports_program(program) {
+    if let Some(blocker) = program_blocker(program) {
+        *fallback_site = blocker;
         return None;
     }
 
@@ -120,6 +174,7 @@ fn run(
     let mut backend = None;
 
     for _ in 0..MAIN_INSTRUCTION_LIMIT {
+        *fallback_site = FallbackSite::Driver(pc);
         match program.code.get(pc)? {
             RawInstr::Halt => {
                 let stats = backend
@@ -177,6 +232,7 @@ fn run(
                         value => value.scalar(),
                     })
                     .collect::<Option<Vec<_>>>()?;
+                *fallback_site = FallbackSite::JitOrAotCall { pc, function: func };
                 if backend.is_none() {
                     backend = Some(Backend::new(program, bytecode)?);
                 }
@@ -209,6 +265,7 @@ fn run(
         }
         pc += 1;
     }
+    *fallback_site = FallbackSite::DriverBudget;
     None
 }
 
@@ -260,7 +317,8 @@ fn run_file(path: &str, args: &[String], stats: bool, profile: bool) -> ExitCode
         }
     };
     let baseline = profile.then(anonymous_executable_bytes).flatten();
-    if let Some((output, execution)) = run(&program, bytecode, baseline) {
+    let mut fallback_site = FallbackSite::Frame;
+    if let Some((output, execution)) = run(&program, bytecode, baseline, &mut fallback_site) {
         let ExecutionStats {
             functions: compiled,
             calls,
@@ -299,6 +357,9 @@ fn run_file(path: &str, args: &[String], stats: bool, profile: bool) -> ExitCode
             if cfg!(feature = "jit") { "JIT" } else { "AOT" }
         );
     }
+    if profile {
+        fallback_site.report(&program);
+    }
     fallback(
         ["run", path]
             .into_iter()
@@ -325,7 +386,7 @@ fn main() -> ExitCode {
                 let bytes = std::fs::read(input).ok()?;
                 let program = decode::decode(&bytes).ok()?;
                 let bundle = cmd == "emit-bundle-object";
-                if bundle && !supports_program(&program) {
+                if bundle && program_blocker(&program).is_some() {
                     return Some(());
                 }
                 let (ir, functions) = native::emit_aot_ir(&program, &bytes);

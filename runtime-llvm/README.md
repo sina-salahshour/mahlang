@@ -31,7 +31,8 @@ buffer and starts the external interpreter with the original artifact
 and program arguments. `MAH_VM_FALLBACK` selects that executable and
 defaults to `mah-vm` on `PATH`. The `test` subcommand also delegates
 to the existing VM. Use `--stats` before the file name to see native
-call counts or fallback.
+call counts or fallback. Use `--profile` for compile timing or the
+site where execution delegated.
 
 The native ABI carries managed strings as runtime-owned handles.
 Allocation helpers and enabled loop polls expose frame roots and the

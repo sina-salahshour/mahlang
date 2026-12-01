@@ -286,6 +286,19 @@ print(starts("Mah", 1))
         result = self.compare(b"invalid", no_fallback=True)
         self.assertEqual(result.returncode, 2)
 
+    def test_profile_reports_unsupported_native_declaration(self):
+        source = 'import process from "std:process"\nprint(process.args())\n'
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "case.mahc"
+            path.write_bytes(compile_to_bytes(text=source))
+            result = subprocess.run(
+                [LLVM_VM, "run", "--profile", path, "input"],
+                env={**os.environ, "MAH_VM_FALLBACK": str(RUST_VM)},
+                check=True, capture_output=True, timeout=30,
+            )
+        self.assertEqual(result.stdout, b"[input]\n")
+        self.assertIn(b'LLVM profile: unsupported native declaration "process.args"\n', result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

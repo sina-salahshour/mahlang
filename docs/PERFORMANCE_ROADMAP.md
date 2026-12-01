@@ -486,9 +486,18 @@ supports using AOT for this kernel when the extraction cache is warm.
 The directory-cached AOT launcher, JIT compilation latency, and wider
 application coverage remain separate performance questions.
 
-Next, profile a fuller application and use its fallback locations to
-choose additional method or collection coverage. The current backend
-still delegates programs that need unsupported dispatch or heap types.
+#### P10.5 report application fallback sites (complete)
+
+`mah-llvm run --profile` reports the first program-level blocker,
+driver instruction, or local call that required fallback. It also
+reports compiler timing for runs that complete locally. The benchmark
+harness prints the fallback reason with the timing.
+
+The Structs example reaches `make_point` from bytecode PC 18 before
+delegating. The function constructs a `Point`. The next coverage
+target is a managed struct representation with construction and
+field reads. Mutable fields and aliasing also need the heap write and
+root protocols before that example can execute entirely in LLVM.
 
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
