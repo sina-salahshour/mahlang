@@ -426,7 +426,7 @@ fn emit_backedge(ir: &mut String, pc: usize, target: usize, slots: usize) {
 }
 
 #[cfg(feature = "jit")]
-pub(crate) fn emit_aot_ir(program: &Program, bytecode: &[u8]) -> String {
+pub(crate) fn emit_aot_ir(program: &Program, bytecode: &[u8]) -> (String, usize) {
     let mut ir = INTRINSICS.to_owned();
     writeln!(ir, "@mah_native_abi = constant i64 {}", abi::VERSION).unwrap();
     writeln!(ir, "@mah_bytecode_size = constant i64 {}", bytecode.len()).unwrap();
@@ -458,7 +458,7 @@ pub(crate) fn emit_aot_ir(program: &Program, bytecode: &[u8]) -> String {
             compiled += 1;
         }
     }
-    ir
+    (ir, compiled)
 }
 
 pub(crate) struct Backend {

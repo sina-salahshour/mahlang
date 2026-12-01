@@ -61,30 +61,53 @@ def _stub(vm_version: str, vm_target: str, vm_sha256: str, vm_offset: int, vm_si
     runtime_dir = "llvm" if runtime_kind == "llvm" else "vm"
     if runtime_kind == "llvm":
         header = "# runtime-kind: llvm\n"
+        host_check = f'''platform=$(uname -sm)
+if [ "$platform" != "Linux x86_64" ]; then
+    echo "error: this program was built for {vm_target}, found $platform" >&2
+    exit 126
+fi
+'''
         cache_setup = f'''cache=${{XDG_CACHE_HOME:-$HOME/.cache}}/mah/llvm
-if ! (umask 077 && mkdir -p "$cache") 2>/dev/null || [ ! -w "$cache" ]; then
+if {{ [ ! -d "$cache" ] && ! (umask 077 && mkdir -p "$cache") 2>/dev/null; }} || [ ! -w "$cache" ]; then
     cache=$(mktemp -d "${{TMPDIR:-/tmp}}/mah-llvm.XXXXXXXX") || exit 126
 fi
 dir=$cache/{key}
+valid_payload() {{
+    [ -x "$1/bin/mah-vm" ] &&
+        {{ [ -f "$1/bin/fallback-only" ] || {{ [ -x "$1/bin/mah-llvm" ] && [ -f "$1/bin/program.so" ]; }}; }}
+}}
 '''
         extraction = f'''    tmp=$(mktemp -d "$cache/.unpack.XXXXXXXX") || exit 126
     if ! (tail -c +{num(vm_offset + 1)} "$0" | head -c {num(vm_size)} | tar -xzf - -C "$tmp") ||
-       [ ! -x "$tmp/bin/mah-llvm" ] || [ ! -x "$tmp/bin/mah-vm" ] ||
-       [ ! -f "$tmp/bin/program.so" ]; then
+       ! valid_payload "$tmp"; then
         rm -rf "$tmp"
         echo "error: could not unpack the Mah LLVM runtime into $dir" >&2
         exit 126
     fi
     if ! mv -T "$tmp" "$dir" 2>/dev/null; then
         rm -rf "$tmp"
-        [ -x "$dir/bin/mah-llvm" ] && [ -x "$dir/bin/mah-vm" ] || exit 126
+        valid_payload "$dir" || exit 126
     fi
 '''
-        launch_env = 'export MAH_VM_FALLBACK="$dir/bin/mah-vm"\n'
+        launch_env = (
+            'if [ -f "$dir/bin/fallback-only" ]; then\n'
+            '    exec "$dir/bin/mah-vm" run "$0" "$@"\n'
+            'fi\n'
+            'export MAH_VM_FALLBACK="$dir/bin/mah-vm"\n'
+        )
         runtime_path = f"$dir/bin/{runtime_name}"
-        ready_check = '[ ! -x "$dir/bin/mah-llvm" ] || [ ! -x "$dir/bin/mah-vm" ] || [ ! -f "$dir/bin/program.so" ]'
+        ready_check = '! valid_payload "$dir"'
     else:
         header = ""
+        host_check = f'''os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m)
+case $os in darwin) os=macos ;; esac
+case $arch in arm64) arch=aarch64 ;; amd64) arch=x86_64 ;; esac
+if [ "$arch-$os" != "{vm_target}" ]; then
+    echo "error: this program was built for {vm_target}, not $arch-$os" >&2
+    exit 126
+fi
+'''
         cache_setup = f'''dir=${{XDG_CACHE_HOME:-$HOME/.cache}}/mah/{runtime_dir}/{key}
 if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
     dir=${{TMPDIR:-/tmp}}/mah-{runtime_dir}-$(id -u)-{key}
@@ -115,15 +138,7 @@ vm=$dir/{runtime_name}
 # A self-contained Mah program (built by `mah build --self-contained`):
 # this script, then its runtime payload, then the program's bytecode.
 # `mah dis` on this file shows the bytecode.
-os=$(uname -s | tr '[:upper:]' '[:lower:]')
-arch=$(uname -m)
-case $os in darwin) os=macos ;; esac
-case $arch in arm64) arch=aarch64 ;; amd64) arch=x86_64 ;; esac
-if [ "$arch-$os" != "{vm_target}" ]; then
-    echo "error: this program was built for {vm_target}, not $arch-$os" >&2
-    exit 126
-fi
-{cache_setup}if {ready_check}; then
+{host_check}{cache_setup}if {ready_check}; then
 {extraction.rstrip()}
 fi
 {launch_env}exec "{runtime_path}" run "$0" "$@"

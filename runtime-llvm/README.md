@@ -44,3 +44,5 @@ For distribution, `make llvm` also builds a launcher without LLVM linkage.
 functions, links it with `cc`, and packages the native code, launcher, bytecode,
 and Rust fallback. The launcher checks that the code was generated for the
 bundle's bytecode before entering it.
+If the build can rule out native execution, the bundle starts its embedded
+Rust fallback directly.

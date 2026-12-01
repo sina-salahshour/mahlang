@@ -442,6 +442,20 @@ method dispatch, and unsupported argument values still use the external
 fallback. Registering a root visitor disables nested local calls until
 suspended frames can be registered as roots.
 
+#### P10.2 direct launch for fallback-only bundles (complete)
+
+The AOT build skips native object emission when the runtime's program
+check rules out native execution or when no function can be lowered.
+These LLVM targets embed and start the Rust VM directly. Native bundles
+still include both launch paths. The LLVM shell launcher now checks the
+platform in one subprocess and skips directory creation on warm launches.
+
+On the same machine and nine-run harness, the Structs bundle went from
+about 2.00 MiB to 1.73 MiB and its warm median went from 14.91 to 8.97 ms.
+Plain Rust ran the same case in 2.82 ms in the new batch. Startup remains
+a cost for small programs. The native scalar bundle ran in 10.13 ms in
+that batch, and the harness checked output and error parity in all modes.
+
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In
 the first backend, keep heap references in registered frame slots

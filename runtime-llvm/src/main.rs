@@ -80,22 +80,31 @@ struct ExecutionStats {
     executable_bytes: Option<usize>,
 }
 
+fn supports_program(program: &Program) -> bool {
+    // Defer loader/runtime diagnostics and capabilities outside this
+    // slice to the reference VM before any output is published.
+    program.handlers.is_empty()
+        && program.natives.iter().all(|r| {
+            r.arity == 1 && matches!(program.strings[r.name].as_str(), "io.write" | "io.print")
+        })
+        && program.constants.iter().all(|c| match c {
+            Const::Dec(index) => {
+                mah_vm::decimal::Decimal::parse(&program.strings[*index]).is_some()
+            }
+            _ => true,
+        })
+        && !program
+            .code
+            .iter()
+            .any(|i| matches!(i, RawInstr::SharedGet { mode, .. } if *mode > 1))
+}
+
 fn run(
     program: &Program,
     bytecode: &[u8],
     baseline: Option<usize>,
 ) -> Option<(String, ExecutionStats)> {
-    // Defer loader/runtime diagnostics and capabilities outside this
-    // slice to the reference VM before any output is published.
-    if !program.handlers.is_empty()
-        || program.natives.iter().any(|r| {
-            r.arity != 1 || !matches!(program.strings[r.name].as_str(), "io.write" | "io.print")
-        })
-        || program.constants.iter().any(|c| {
-            matches!(c, Const::Dec(index) if mah_vm::decimal::Decimal::parse(&program.strings[*index]).is_none())
-        })
-        || program.code.iter().any(|i| matches!(i, RawInstr::SharedGet { mode, .. } if *mode > 1))
-    {
+    if !supports_program(program) {
         return None;
     }
 
@@ -311,11 +320,18 @@ fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         #[cfg(feature = "jit")]
-        [cmd, input, output] if cmd == "emit-object" => {
+        [cmd, input, output] if cmd == "emit-object" || cmd == "emit-bundle-object" => {
             let result = (|| {
                 let bytes = std::fs::read(input).ok()?;
                 let program = decode::decode(&bytes).ok()?;
-                let ir = native::emit_aot_ir(&program, &bytes);
+                let bundle = cmd == "emit-bundle-object";
+                if bundle && !supports_program(&program) {
+                    return Some(());
+                }
+                let (ir, functions) = native::emit_aot_ir(&program, &bytes);
+                if bundle && functions == 0 {
+                    return Some(());
+                }
                 orc::emit_object(&ir, &std::ffi::CString::new(output.as_str()).ok()?)
             })();
             if result.is_some() {

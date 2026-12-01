@@ -54,11 +54,12 @@ def bundle_payload(vm: str, fallback_vm: str, runner: str, bytecode: bytes) -> b
         with open(source, "wb") as f:
             f.write(bytecode)
         try:
-            subprocess.run([vm, "emit-object", source, obj], check=True, capture_output=True, text=True)
-            subprocess.run(
-                ["cc", "-shared", "-nostdlib", "-Wl,--no-undefined", "-o", image, obj],
-                check=True, capture_output=True, text=True,
-            )
+            subprocess.run([vm, "emit-bundle-object", source, obj], check=True, capture_output=True, text=True)
+            if os.path.isfile(obj):
+                subprocess.run(
+                    ["cc", "-shared", "-nostdlib", "-Wl,--no-undefined", "-o", image, obj],
+                    check=True, capture_output=True, text=True,
+                )
         except subprocess.CalledProcessError as e:
             raise LlvmVmNotFound(f"error: LLVM bundle compilation failed: {e.stderr.strip()}") from e
         except OSError as e:
@@ -68,9 +69,12 @@ def bundle_payload(vm: str, fallback_vm: str, runner: str, bytecode: bytes) -> b
             gzip.GzipFile(fileobj=archive, mode="wb", compresslevel=6, mtime=0) as stream,
             tarfile.open(fileobj=stream, mode="w|") as tar,
         ):
-            _add_file(tar, runner, "bin/mah-llvm", 0o755)
             _add_file(tar, fallback_vm, "bin/mah-vm", 0o755)
-            _add_file(tar, image, "bin/program.so", 0o644)
+            if os.path.isfile(image):
+                _add_file(tar, runner, "bin/mah-llvm", 0o755)
+                _add_file(tar, image, "bin/program.so", 0o644)
+            else:
+                tar.addfile(tarfile.TarInfo("bin/fallback-only"))
         return archive.getvalue()
 
 

@@ -112,6 +112,27 @@ print(label())
             self.assertIn(b"4 native call(s)\n", result.stderr)
             self.assertIn(b"2 guard exit(s) resumed locally\n", result.stderr)
 
+    @unittest.skipUnless(AOT_RUNNER.is_file(), "build the AOT launcher with make llvm")
+    def test_bundle_skips_the_llvm_launcher_for_unsupported_programs(self):
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            source = work / "args.mh"
+            source.write_text('import process from "std:process"\nprint(process.args())\n')
+            artifact = work / "args"
+            env = {**os.environ, "XDG_CACHE_HOME": str(work / "cache")}
+            subprocess.run(
+                [sys.executable, "-m", "mah", "build", "--self-contained-llvm", "--target", "release",
+                 source, "-o", artifact],
+                cwd=ROOT, env=env, check=True, timeout=30,
+            )
+            result = subprocess.run(
+                [artifact, "one", "two words"], env=env, check=True, capture_output=True, timeout=30
+            )
+            self.assertEqual(result.stdout, b"[one, two words]\n")
+            cache, = (work / "cache/mah/llvm").iterdir()
+            self.assertTrue((cache / "bin/fallback-only").is_file())
+            self.assertFalse((cache / "bin/mah-llvm").exists())
+
     def test_guard_type_error_preserves_the_reference_diagnostic(self):
         source = """
 fn work(a, b) { a - b }
