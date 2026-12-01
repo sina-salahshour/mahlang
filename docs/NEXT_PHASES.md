@@ -266,8 +266,9 @@ Landed as M43 -- see docs/V2_DESIGN.md's M43 entry and docs/PACKAGES.md.
 Deferred: `mah add`/`mah remove`, hosts other than GitHub and `git = "url"`
 sources, semver ranges and version solving, a download cache shared between
 projects, package registries, several versions of one name
-in a project, packages that bind natives, locking concurrent `mah install`
-runs against each other, and verifying commit signatures.
+in a project, packages that bind natives, and verifying commit signatures.
+Concurrent installers for the same project are now excluded by a
+per-project OS lock.
 
 `[dependencies]` in `mah-project.toml` (reserved since projects landed)
 becomes real: each entry names a GitHub repository, with an optional

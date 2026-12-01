@@ -308,10 +308,14 @@ commit into `.mah/tmp/`.
 
 ## Out of scope
 
+Installers for one project take an OS lock in `.mah/install.lock` before
+reading or writing package state. A concurrent installer for that same
+project exits with a diagnostic. Installs in different projects can run
+independently.
+
 `mah add`/`mah remove` (edit `[dependencies]` by hand); hosts other than
 GitHub and `git = "url"` sources (an unknown key is an error, so they can be
 added later); semver ranges and version solving; a download cache shared
 between projects; package registries; several versions of
 one name in a project; packages binding natives (`extern fn` stays
-`std:`-only); concurrent `mah install` runs in one project; verifying commit
-signatures.
+`std:`-only); verifying commit signatures.

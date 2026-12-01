@@ -4,9 +4,11 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import sys
+from contextlib import contextmanager
 from dataclasses import replace
 
 from .fetch import GitError, fetch_files, resolve_commit
@@ -33,6 +35,29 @@ from .packages import (
 
 class _Failure(Exception):
     """An install error, already formatted (without `error: `)."""
+
+
+@contextmanager
+def _project_install_lock(root: str):
+    """Keep the per-project lock inode even after releasing the OS lock."""
+    directory = os.path.join(root, MAH_DIR)
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, "install.lock"), "a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as e:
+            if e.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                raise _Failure("another mah install is running in this project") from e
+            raise
+        yield
 
 
 def _bracket(names) -> str:
@@ -130,6 +155,21 @@ def install(root: str, frozen: bool = False, update=None, out=None, err=None) ->
     except MahProjectError as e:
         print(f"error: {e}", file=err)
         return 2
+    root = project.root
+    if not project.dependencies and not os.path.lexists(os.path.join(root, LOCK_NAME)) and not os.path.isdir(
+        os.path.join(root, MAH_DIR)
+    ):
+        print("no dependencies to install", file=out)
+        return 0
+    try:
+        with _project_install_lock(root):
+            return _install_locked(project, frozen, update, out, err)
+    except (_Failure, OSError) as e:
+        print(f"error: {e}", file=err)
+        return 1
+
+
+def _install_locked(project, frozen, update, out, err) -> int:
     root = project.root
     try:
         lock = read_lock(root)

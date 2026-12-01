@@ -741,6 +741,19 @@ def _all_bytes(files):
 @unittest.skipUnless(_HAS_GIT, "needs git")
 @unittest.skipIf(_SKIP_RUST, "mah-vm isn't built")
 class InstallTests(_EnvTestCase):
+    def test_concurrent_installer_refuses_a_locked_project(self):
+        from mah.project.install import _project_install_lock
+
+        self.greet()
+        root = project(self.tmp, GREET_TOML, self.MAIN)
+        with _project_install_lock(root):
+            rc, _out, err = self.install(root)
+            self.assertEqual(rc, 1)
+            self.assertIn("another mah install is running in this project", err)
+            self.assertFalse(os.path.exists(os.path.join(root, "mah-lock.toml")))
+        rc, _out, err = self.install(root)
+        self.assertEqual(rc, 0, err)
+
     MAIN = 'import greet from "pkg:greet"\nprint(greet.hello("mah"))\n'
 
     def greet(self):
