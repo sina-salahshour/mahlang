@@ -33,8 +33,10 @@ defaults to `mah-vm` on `PATH`. The `test` subcommand also delegates
 to the existing VM. Use `--stats` before the file name to see native
 call counts or fallback.
 
-The scalar ABI carries no heap references. The next milestone adds
-runtime-owned handles and safepoints.
+The native ABI carries managed strings as runtime-owned handles.
+Allocation helpers and enabled loop polls expose frame roots and the
+current bytecode PC. The standalone runtime still delegates unsupported
+programs to its fallback.
 [Performance roadmap](../docs/PERFORMANCE_ROADMAP.md#p9-llvm-backend)
 
 For distribution, `make llvm` also builds a launcher without LLVM linkage.

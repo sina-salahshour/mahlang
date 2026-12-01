@@ -334,7 +334,7 @@ profiles and will be measured with P9.4 benchmarks.
 |---|---|---|
 | P9.1 Toolchain and bytecode entry point | Build the standalone runtime against LLVM 23.1. Use original bytecode PCs to build a CFG from a decoded function entry. JIT a forward-only scalar subset and buffer its observable output for safe whole-program fallback. | Both runtimes load the same existing debug and release files. LLVM verifies a tiny function emitted from current bytecode, and the standalone runtime executes it with the external fallback unavailable. Unsupported programs run through the external fallback during the transition. |
 | P9.2 Guarded scalar functions (complete) | Lower scalar loops in the JIT and AOT bundles, with exact signed integer operations and a decimal continuation. | Debug and release fixtures match the reference VM. An overflow after completed iterations resumes at the original bytecode PC with external fallback unavailable. |
-| P9.3 Runtime ABI and GC readiness | Define the internal ABI for native entry, helper calls, safepoints and VM exits. Native code accesses managed values through runtime-owned slots or handles. Publish live roots and the bytecode PC before helpers that may allocate or re-enter the VM. | A test root visitor sees live references in a native frame, updates a handle, and verifies that resumed code reads the updated value. Exercise mixed interpreter/native calls and frame recovery. |
+| P9.3 Runtime ABI and GC readiness (complete) | Version the native entry ABI. Pass managed strings through runtime-owned handles and publish tagged frame slots and the bytecode PC at allocation helpers and enabled loop polls. | A root visitor relocates a string at a native backedge, updates both aliases, and the resumed function returns the relocated handle. JIT and AOT smoke checks cover crossing the driver boundary and loading a string in native code. |
 | P9.4 Benchmarks and coverage decision | Compare both modes on the same artifacts across scalar, mixed-type, and application workloads. Record LLVM build size, native compile latency, startup, steady-state speed, and code memory. | Publish a coverage matrix and measured tradeoffs. Use the proposed 20% end-to-end gain on a representative workload as a decision target for expanding coverage. |
 
 #### Bytecode compatibility and native exits
@@ -380,11 +380,21 @@ with its extraction cache populated. These times include process startup.
 The fixture measures one scalar kernel. Broader performance and CPU
 profiling remain P9.4 work.
 
-**P9.3 runtime ABI and GC readiness** is next. The frame and exit protocol
-currently carries only scalar values. Mixed calls with managed references
-need runtime-owned roots, handle updates, and safepoints.
-
 #### Garbage collector compatibility
+
+P9.3 introduces a versioned JIT and AOT ABI for native slots, runtime
+helpers, and loop polls. Native frame slots contain Numbers, Bools,
+`none`, or handles scoped to a call. A handle indexes storage owned by
+the runtime. A helper receives the bytecode PC and initialized slots
+before allocating, and a registered visitor can rewrite handle slots in
+place. A loop poll publishes its branch target as the resume PC. Polling
+is enabled when a visitor is registered.
+
+The milestone uses strings to exercise interpreted driver calls into
+native code, native allocation, and returns across that boundary.
+Managed truth tests exit to the local continuation, which resolves the
+handle. A collector, nested native calls with managed values, and roots
+for suspended tasks remain future work.
 
 The runtime owns allocation, object identity, and reference updates.
 Keep Rust `Value`, `Rc`, and heap layouts private to the runtime. In

@@ -12,6 +12,7 @@ use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
 use mah_vm::decode::{Addr, BinOp, RawInstr};
 
+use crate::abi::{self, Context, EntryPoint, Heap, RootVisitor};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
 #[cfg(feature = "jit")]
@@ -31,6 +32,10 @@ enum Instruction {
     },
     Constant {
         value: Scalar,
+        dest: usize,
+    },
+    StringConstant {
+        index: usize,
         dest: usize,
     },
     Not {
@@ -146,10 +151,19 @@ fn decode_instruction(
             src: slot(*src)?,
             dest: slot(*dest)?,
         },
-        RawInstr::Loadk { k, dest } => Instruction::Constant {
-            value: Scalar::from_const(program.constants.get(*k)?, &program.strings)?,
-            dest: slot(*dest)?,
-        },
+        RawInstr::Loadk { k, dest } => {
+            let dest = slot(*dest)?;
+            match program.constants.get(*k)? {
+                mah_vm::decode::Const::Str(index) => Instruction::StringConstant {
+                    index: *index,
+                    dest,
+                },
+                value => Instruction::Constant {
+                    value: Scalar::from_const(value, &program.strings)?,
+                    dest,
+                },
+            }
+        }
         RawInstr::Not { a, dest } => Instruction::Not {
             src: slot(*a)?,
             dest: slot(*dest)?,
@@ -172,7 +186,12 @@ fn decode_instruction(
     })
 }
 
-fn resume(program: &Program, mut pc: usize, frame: Vec<Scalar>) -> Option<ScalarValue> {
+fn resume(
+    program: &Program,
+    mut pc: usize,
+    frame: Vec<Scalar>,
+    heap: &mut Heap,
+) -> Option<ScalarValue> {
     let mut frame: Vec<_> = frame.into_iter().map(ScalarValue::Small).collect();
     let slots = frame.len();
     let slot = |addr: Addr| {
@@ -183,8 +202,12 @@ fn resume(program: &Program, mut pc: usize, frame: Vec<Scalar>) -> Option<Scalar
         match decode_instruction(program, pc, slot)? {
             Instruction::Copy { src, dest } => frame[dest] = frame[src].clone(),
             Instruction::Constant { value, dest } => frame[dest] = ScalarValue::Small(value),
+            Instruction::StringConstant { index, dest } => {
+                let value = heap.allocate_string(program.strings.get(index)?)?;
+                frame[dest] = ScalarValue::Small(value);
+            }
             Instruction::Not { src, dest } => {
-                frame[dest] = ScalarValue::boolean(!frame[src].truthy())
+                frame[dest] = ScalarValue::boolean(!frame[src].truthy(Some(heap))?)
             }
             Instruction::Binary { op, a, b, dest } => {
                 frame[dest] = op.evaluate(&frame[a], &frame[b])?
@@ -193,7 +216,7 @@ fn resume(program: &Program, mut pc: usize, frame: Vec<Scalar>) -> Option<Scalar
                 pc = target;
                 continue;
             }
-            Instruction::JumpFalse { cond, target } if !frame[cond].truthy() => {
+            Instruction::JumpFalse { cond, target } if !frame[cond].truthy(Some(heap))? => {
                 pc = target;
                 continue;
             }
@@ -217,7 +240,8 @@ fn emit_ir(
     slots: usize,
     region: BTreeMap<usize, Instruction>,
 ) -> String {
-    let mut ir = format!("define i64 @{symbol}(ptr %frame) {{\nentry:\n");
+    let mut ir =
+        format!("define i64 @{symbol}(ptr %frame, ptr %ctx, ptr %helper, ptr %poll) {{\nentry:\n");
     for slot in 0..slots {
         writeln!(
             ir,
@@ -225,7 +249,11 @@ fn emit_ir(
         )
         .unwrap();
     }
-    writeln!(ir, "  br label %pc{entry}").unwrap();
+    writeln!(
+        ir,
+        "  %poll_enabled = icmp ne ptr %poll, null\n  br label %pc{entry}"
+    )
+    .unwrap();
 
     for (pc, instr) in region {
         let next = pc + 1;
@@ -247,8 +275,14 @@ fn emit_ir(
                 )
                 .unwrap();
             }
+            Instruction::StringConstant { index, dest } => {
+                let operation = abi::LOAD_STRING;
+                writeln!(ir, "  %loaded{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {slots}, i64 {pc}, i64 {operation}, i64 {index}, i64 {dest})").unwrap();
+                writeln!(ir, "  %ok{pc} = icmp ne i8 %loaded{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            }
             Instruction::Not { src, dest } => {
-                writeln!(ir, "  %v{pc} = load i64, ptr %s{src}").unwrap();
+                emit_truthiness(&mut ir, pc, src);
+
                 writeln!(
                     ir,
                     "  %not{pc} = icmp eq i64 %v{pc}, 0\n  %bool{pc} = zext i1 %not{pc} to i64"
@@ -287,14 +321,23 @@ fn emit_ir(
                 }
                 writeln!(ir, "  %result{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {tag}}}, i64 %r{pc}, 0\n  store {{i64, i64}} %result{pc}, ptr %s{dest}\n  br label %pc{next}").unwrap();
             }
-            Instruction::Jump { target } => writeln!(ir, "  br label %pc{target}").unwrap(),
+            Instruction::Jump { target } => {
+                let edge = if target <= pc { "back" } else { "pc" };
+                let label = if target <= pc { pc } else { target };
+                writeln!(ir, "  br label %{edge}{label}").unwrap();
+                emit_backedge(&mut ir, pc, target, slots);
+            }
             Instruction::JumpFalse { cond, target } => {
+                emit_truthiness(&mut ir, pc, cond);
+                writeln!(ir, "  %cond{pc} = icmp ne i64 %v{pc}, 0").unwrap();
+                let edge = if target <= pc { "back" } else { "pc" };
+                let label = if target <= pc { pc } else { target };
                 writeln!(
                     ir,
-                    "  %v{pc} = load i64, ptr %s{cond}\n  %cond{pc} = icmp ne i64 %v{pc}, 0"
+                    "  br i1 %cond{pc}, label %pc{next}, label %{edge}{label}"
                 )
                 .unwrap();
-                writeln!(ir, "  br i1 %cond{pc}, label %pc{next}, label %pc{target}").unwrap();
+                emit_backedge(&mut ir, pc, target, slots);
             }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),
         }
@@ -303,11 +346,28 @@ fn emit_ir(
     ir
 }
 
-pub(crate) type EntryPoint = unsafe extern "C" fn(*mut Scalar) -> usize;
+#[cfg(feature = "jit")]
+fn emit_truthiness(ir: &mut String, pc: usize, slot: usize) {
+    // Managed truthiness runs in the continuation. A handle index is not
+    // a truth value and can change when a root visitor moves the object.
+    writeln!(ir, "  %truth{pc} = load {{i64, i64}}, ptr %s{slot}\n  %tag{pc} = extractvalue {{i64, i64}} %truth{pc}, 1\n  %managed{pc} = icmp eq i64 %tag{pc}, {}\n  br i1 %managed{pc}, label %guard{pc}, label %scalar{pc}\nguard{pc}:\n  ret i64 {}\nscalar{pc}:\n  %v{pc} = extractvalue {{i64, i64}} %truth{pc}, 0",
+        Scalar::HANDLE_TAG, GUARD_EXIT | pc).unwrap();
+}
+
+#[cfg(feature = "jit")]
+fn emit_backedge(ir: &mut String, pc: usize, target: usize, slots: usize) {
+    if target <= pc {
+        // Publish the next PC and reload all frame values after a poll.
+        // Leave polling disabled until the runtime registers a visitor.
+        let operation = abi::POLL;
+        writeln!(ir, "back{pc}:\n  br i1 %poll_enabled, label %safepoint{pc}, label %pc{target}\nsafepoint{pc}:\n  call i8 %poll(ptr %ctx, ptr %frame, i64 {slots}, i64 {target}, i64 {operation}, i64 0, i64 0)\n  br label %pc{target}").unwrap();
+    }
+}
 
 #[cfg(feature = "jit")]
 pub(crate) fn emit_aot_ir(program: &Program, bytecode: &[u8]) -> String {
     let mut ir = INTRINSICS.to_owned();
+    writeln!(ir, "@mah_native_abi = constant i64 {}", abi::VERSION).unwrap();
     writeln!(ir, "@mah_bytecode_size = constant i64 {}", bytecode.len()).unwrap();
     write!(ir, "@mah_bytecode = constant [{} x i8] c\"", bytecode.len()).unwrap();
     for byte in bytecode {
@@ -386,7 +446,19 @@ impl Backend {
         &mut self,
         program: &Program,
         index: usize,
+        frame: Vec<Scalar>,
+        heap: &mut Heap,
+    ) -> Option<ScalarValue> {
+        self.call_with_visitor(program, index, frame, heap, None)
+    }
+
+    fn call_with_visitor<'a>(
+        &mut self,
+        program: &'a Program,
+        index: usize,
         mut frame: Vec<Scalar>,
+        heap: &'a mut Heap,
+        visitor: Option<&'a mut RootVisitor<'a>>,
     ) -> Option<ScalarValue> {
         let func = program.functions.get(index)?;
         let slots = usize::try_from(func.slot_count).ok()?;
@@ -416,18 +488,104 @@ impl Backend {
         };
         frame.resize(slots, Scalar::NONE);
 
-        // SAFETY: the validated region only accesses initialized scalar
-        // slots in this buffer and has no callbacks or escaping references.
-        let result = unsafe { entry(frame.as_mut_ptr()) };
+        let poll = visitor.is_some().then_some(abi::helper as abi::Helper);
+        let mut context = Context {
+            program,
+            heap,
+            visitor,
+        };
+        // SAFETY: generated code only accesses initialized frame slots. The
+        // context and helper pointers are valid for this synchronous call.
+        let result = unsafe {
+            entry(
+                frame.as_mut_ptr(),
+                std::ptr::from_mut(&mut context).cast(),
+                abi::helper,
+                poll,
+            )
+        };
         self.native_calls += 1;
         if result & GUARD_EXIT != 0 {
             self.guard_exits += 1;
-            return resume(program, result & !GUARD_EXIT, frame);
+            return resume(program, result & !GUARD_EXIT, frame, context.heap);
         }
         Some(ScalarValue::Small(*frame.get(result)?))
     }
 
     pub(crate) fn compiled_count(&self) -> usize {
         self.compiled.len()
+    }
+}
+
+#[cfg(all(test, feature = "jit"))]
+mod tests {
+    use super::*;
+    use mah_vm::decode::Const;
+
+    #[test]
+    fn native_safepoints_publish_roots_and_reload_relocated_handles() {
+        let function = |entry, slot_count, param_count| FunctionDecl {
+            entry,
+            slot_count,
+            param_count,
+            name: None,
+            params: None,
+            rest: 0,
+        };
+        let program = Program {
+            strings: vec!["literal".into()],
+            constants: vec![Const::Str(0), Const::False],
+            types: vec![],
+            natives: vec![],
+            functions: vec![function(0, 0, 0), function(1, 4, 2)],
+            code: vec![
+                RawInstr::Halt,
+                RawInstr::Move {
+                    src: (0, 0),
+                    dest: (0, 2),
+                },
+                RawInstr::Loadk { k: 0, dest: (0, 3) },
+                RawInstr::Jmpf {
+                    cond: (0, 1),
+                    target: 6,
+                },
+                RawInstr::Loadk { k: 1, dest: (0, 1) },
+                RawInstr::Jmp { target: 3 },
+                RawInstr::Ret { value: (0, 2) },
+            ],
+            debug: None,
+            handlers: vec![],
+            minor: 0,
+            tests: vec![],
+            meta: None,
+        };
+        let mut backend = Backend::new(&[]).unwrap();
+        let mut heap = Heap::default();
+        let old = heap.allocate_string("live argument").unwrap();
+        let mut relocated: Option<Scalar> = None;
+        let mut visits = Vec::new();
+        let mut visit = |pc: usize, slot: &mut Scalar, heap: &mut Heap| {
+            visits.push(pc);
+            if pc == 3 && slot.payload == old.payload {
+                let handle = *relocated.get_or_insert_with(|| heap.relocate_string(old));
+                *slot = handle;
+            }
+        };
+        let returned = backend
+            .call_with_visitor(
+                &program,
+                1,
+                vec![old, Scalar::boolean(true)],
+                &mut heap,
+                Some(&mut visit),
+            )
+            .unwrap()
+            .small()
+            .unwrap();
+        assert_eq!(visits, [2, 2, 3, 3, 3]);
+        assert_eq!(returned.payload, relocated.unwrap().payload);
+        assert!(heap.string(old).is_none());
+        assert_eq!(heap.string(returned), Some("live argument"));
+        assert_eq!(backend.guard_exits, 0);
     }
 }

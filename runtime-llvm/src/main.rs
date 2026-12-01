@@ -14,6 +14,7 @@ mod orc;
     not(any(feature = "jit", feature = "aot-runner"))
 ))]
 compile_error!("choose exactly one LLVM runtime mode");
+mod abi;
 mod value;
 
 use std::ffi::OsStr;
@@ -34,7 +35,7 @@ const OUTPUT_LIMIT: usize = 1024 * 1024;
 #[derive(Clone)]
 enum Value<'p> {
     Scalar(ScalarValue),
-    Str(&'p str),
+    Str(std::borrow::Cow<'p, str>),
     Function(usize),
 }
 
@@ -46,11 +47,11 @@ impl Value<'_> {
         }
     }
 
-    fn truthy(&self) -> bool {
+    fn truthy(&self) -> Option<bool> {
         match self {
-            Self::Scalar(value) => value.truthy(),
-            Self::Str(value) => !value.is_empty(),
-            Self::Function(_) => true,
+            Self::Scalar(value) => value.truthy(None),
+            Self::Str(value) => Some(!value.is_empty()),
+            Self::Function(_) => Some(true),
         }
     }
 
@@ -107,7 +108,7 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usiz
             RawInstr::Loadk { k, dest } => {
                 let constant = program.constants.get(*k)?;
                 *frame.get_mut(slot(*dest)?)? = match constant {
-                    Const::Str(s) => Value::Str(program.strings.get(*s)?),
+                    Const::Str(s) => Value::Str(program.strings.get(*s)?.as_str().into()),
                     _ => Value::Scalar(ScalarValue::Small(Scalar::from_const(
                         constant,
                         &program.strings,
@@ -118,7 +119,7 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usiz
                 *frame.get_mut(slot(*dest)?)? = frame.get(slot(*src)?)?.clone()
             }
             RawInstr::Not { a, dest } => {
-                let value = !frame.get(slot(*a)?)?.truthy();
+                let value = !frame.get(slot(*a)?)?.truthy()?;
                 *frame.get_mut(slot(*dest)?)? = Value::Scalar(ScalarValue::boolean(value));
             }
             RawInstr::Jmp { target } if *target > pc => {
@@ -126,7 +127,7 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usiz
                 continue;
             }
             RawInstr::Jmpf { cond, target } if *target > pc => {
-                if !frame.get(slot(*cond)?)?.truthy() {
+                if !frame.get(slot(*cond)?)?.truthy()? {
                     pc = *target;
                     continue;
                 }
@@ -138,14 +139,25 @@ fn run(program: &Program, bytecode: &[u8]) -> Option<(String, usize, usize, usiz
                 let Value::Function(func) = *frame.get(slot(*callee)?)? else {
                     return None;
                 };
+                let mut heap = abi::Heap::default();
                 let args = args
                     .iter()
-                    .map(|addr| frame.get(slot(*addr)?)?.scalar())
+                    .map(|addr| match frame.get(slot(*addr)?)? {
+                        Value::Str(string) => heap.allocate_string(string),
+                        value => value.scalar(),
+                    })
                     .collect::<Option<Vec<_>>>()?;
                 if backend.is_none() {
                     backend = Some(Backend::new(bytecode)?);
                 }
-                retval = Value::Scalar(backend.as_mut()?.call(program, func, args)?);
+                let result = backend.as_mut()?.call(program, func, args, &mut heap)?;
+                retval = match result
+                    .small()
+                    .filter(|value| value.tag == Scalar::HANDLE_TAG)
+                {
+                    Some(handle) => Value::Str(heap.string(handle)?.to_owned().into()),
+                    None => Value::Scalar(result),
+                };
             }
             RawInstr::Retval { dest } => *frame.get_mut(slot(*dest)?)? = retval.clone(),
             RawInstr::Native { native, args, dest } => {

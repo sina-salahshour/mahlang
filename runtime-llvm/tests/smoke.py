@@ -86,7 +86,7 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
             source = work / "loop.mh"
-            source.write_text(OVERFLOW_LOOP)
+            source.write_text(OVERFLOW_LOOP + '\nfn label() { "managed" }\nprint(label())\n')
             artifact = work / "loop"
             env = {**os.environ, "XDG_CACHE_HOME": str(work / "cache")}
             subprocess.run(
@@ -95,14 +95,14 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 cwd=ROOT, env=env, check=True, timeout=30,
             )
             result = subprocess.run([artifact], env=env, check=True, capture_output=True, timeout=30)
-            self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
+            self.assertEqual(result.stdout, b"165\n9223372036854775932\nmanaged\n")
             cache, = (work / "cache/mah/llvm").iterdir()
             result = subprocess.run(
                 [cache / "bin/mah-llvm", "run", "--stats", artifact],
                 env={**env, "MAH_VM_FALLBACK": str(work / "missing")},
                 check=True, capture_output=True, timeout=30,
             )
-            self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
+            self.assertEqual(result.stdout, b"165\n9223372036854775932\nmanaged\n")
             self.assertIn(b"1 guard exit(s) resumed locally\n", result.stderr)
 
     def test_guard_type_error_preserves_the_reference_diagnostic(self):
@@ -138,8 +138,40 @@ print(work(true, 1))
         )
         self.assertEqual(result.stdout, b"42\n")
 
-    def test_unsupported_number_and_arguments_fall_back(self):
-        for value in ('"text"', "1.25", "9223372036854775808", "1" + "0" * 100):
+    def test_managed_strings_cross_the_native_call_boundary(self):
+        source = """
+fn choose(flag, text) {
+    if flag { return text }
+    return "loaded in native code"
+}
+print(choose(true, "passed from the driver"))
+print(choose(false, "discarded"))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"passed from the driver\nloaded in native code\n")
+
+    def test_managed_truthiness_resumes_locally(self):
+        source = """
+fn choose(text) {
+    if text { return 1 }
+    return 0
+}
+print(choose(""), choose("x"))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n"
+                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"0 1\n")
+
+    def test_unsupported_numbers_fall_back(self):
+        for value in ("1.25", "9223372036854775808", "1" + "0" * 100):
             with self.subTest(value=value):
                 self.compare(
                     compile_to_bytes(text=f'fn identity(x) {{ x }}\nprint("once")\nprint(identity({value}))'),

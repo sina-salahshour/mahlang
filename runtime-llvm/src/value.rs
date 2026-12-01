@@ -14,6 +14,7 @@ impl Scalar {
     pub(crate) const NONE: Self = Self { payload: 0, tag: 0 };
     pub(crate) const BOOL_TAG: u64 = 1;
     pub(crate) const NUMBER_TAG: u64 = 2;
+    pub(crate) const HANDLE_TAG: u64 = 3;
 
     pub(crate) fn boolean(value: bool) -> Self {
         Self {
@@ -91,11 +92,14 @@ impl ScalarValue {
         }
     }
 
-    pub(crate) fn truthy(&self) -> bool {
-        match self {
+    pub(crate) fn truthy(&self, heap: Option<&crate::abi::Heap>) -> Option<bool> {
+        Some(match self {
+            Self::Small(value) if value.tag == Scalar::HANDLE_TAG => {
+                !heap?.string(*value)?.is_empty()
+            }
             Self::Small(value) => value.payload != 0,
             Self::Decimal(value) => !value.is_zero(),
-        }
+        })
     }
 
     pub(crate) fn write(&self, output: &mut String) -> Option<()> {

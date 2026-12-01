@@ -4,7 +4,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::os::unix::ffi::OsStrExt;
 use std::ptr::NonNull;
 
-use crate::native::EntryPoint;
+use crate::abi::{self, EntryPoint};
 
 unsafe extern "C" {
     fn dlopen(path: *const c_char, flags: c_int) -> *mut c_void;
@@ -24,6 +24,14 @@ impl NativeImage {
         // layouts. The cache keeps the image and launcher together.
         unsafe {
             let image = Self(NonNull::new(dlopen(path.as_ptr(), RTLD_NOW))?);
+            let version = image
+                .symbol(c"mah_native_abi")?
+                .cast::<u64>()
+                .as_ptr()
+                .read();
+            if version != abi::VERSION {
+                return None;
+            }
             let len = image
                 .symbol(c"mah_bytecode_size")?
                 .cast::<u64>()
