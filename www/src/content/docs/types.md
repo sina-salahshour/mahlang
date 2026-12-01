@@ -63,7 +63,7 @@ check = "loose"
 |---|---|
 | `loose` (default) | type mismatches are editor warnings; `mah run`/`mah build` don't check at all |
 | `strict` | type mismatches are compile errors, in the editor and for `mah run`/`mah build` |
-| `explicit` | `strict`, plus every declaration whose type can't be inferred must be annotated |
+| `explicit` | `strict`, plus annotations when a declaration's type can't be inferred and `throws` clauses for exported functions that can throw checked errors |
 
 A file outside a project is `loose`. The editor (the LSP) shows the
 diagnostics as you type. The checker also works out what every function

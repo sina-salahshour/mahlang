@@ -11,7 +11,9 @@ block-scoped `defer`, and cooperative async. Source files end in `.mh`.
 The whole toolchain — lexer, parser, resolver, bytecode compiler, VM,
 formatter, and language server — is hand-written, pure Python, standard
 library only. There's also a from-scratch Rust runtime (`mah-vm`) that
-runs the exact same bytecode. Nothing to `pip install`.
+runs the same bytecode and a standalone LLVM backend for eligible
+functions. Nothing to `pip install`. See [Runtimes and executable
+bundles](/docs/runtimes).
 
 ## Running a file directly
 
@@ -39,6 +41,7 @@ mah build path/to/program.mh
 ```sh
 make install-mah      # installs into ~/.local/lib/mah, links ~/.local/bin/mah
                        # (run `make vm` first to install the Rust runtime too)
+make install-all      # builds both native runtimes and installs Neovim support
 make uninstall-mah
 ```
 
@@ -81,6 +84,7 @@ from Python, JavaScript, or Rust. See [Projects](/docs/projects).
 - [Functions & closures](/docs/functions-closures)
 - [Structs](/docs/structs) and [Enums & pattern matching](/docs/enums-pattern-matching)
 - [Projects](/docs/projects) — `mah-project.toml`, `mah init`/`run`/`build`
+- [Mahtab](/docs/mahtab) — the Mah web framework and its runnable demo
 - [Tooling](/docs/tooling) — the LSP, VS Code, and Neovim
 
 Or jump straight to `examples/*.mh` in the repo for runnable programs

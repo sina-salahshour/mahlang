@@ -139,6 +139,7 @@ What the checker reports, at each [strictness level](/docs/types):
 | throwing a value whose type doesn't implement `Error` | warning | error |
 | `X is never thrown here` (a `catch` arm for an error the body can't throw) | warning | warning |
 | `Can't infer what this throws` (calling an `Unknown` value) | — | `explicit` only |
+| Exported user function with a nonempty inferred error set and no `throws` clause | — | `explicit` only |
 
 `RuntimeError`s are catchable but never tracked: almost any code can
 divide or index, so tracking them would put them in every set.

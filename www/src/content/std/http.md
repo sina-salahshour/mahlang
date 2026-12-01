@@ -262,6 +262,7 @@ closed. Options of `serve`:
 | `read_timeout` | 30000 | ms to receive a whole request (408) |
 | `idle_timeout` | 5000 | ms a kept-alive connection may wait for its next request |
 | `max_connections` | 256 | open connections (503 beyond) |
+| `max_requests_per_connection` | none | positive cap on replies per connection. The last reply closes the connection, even with more requests queued. |
 | `tls` | `none` | a `socket.tls_server_config(cert, key)` to serve HTTPS |
 | `on_error` | `none` | see Errors |
 
@@ -312,7 +313,7 @@ fn serve_https(handle: fn(http.Request) -> http.Reply) throws socket.SocketError
 
 | Server side | |
 |---|---|
-| `serve(port, handler, host, tls, max_head, max_body, read_timeout, idle_timeout, max_connections, backlog, on_error)` | starts a `Server` |
+| `serve(port, handler, host, tls, max_head, max_body, read_timeout, idle_timeout, max_connections, backlog, on_error, max_requests_per_connection)` | starts a `Server` |
 | `Server` | `host`, `port`, `tls`; `url(path)`, `shutdown(grace)`, `wait()`, `close(grace)`, `connections()` |
 | `Request` | see [Requests](#requests) |
 | `Reply` | `status`, `headers`, `body`; see [Replies](#replies) |

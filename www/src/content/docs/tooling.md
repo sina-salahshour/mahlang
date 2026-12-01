@@ -62,6 +62,7 @@ buffer via `vim.lsp.start`.
 ```sh
 make install-mah      # installs into ~/.local/lib/mah, links ~/.local/bin/mah
                        # (run `make vm` first to install the Rust runtime too)
+make install-all      # builds both native runtimes and installs Neovim support
 make uninstall-mah
 ```
 
@@ -88,7 +89,7 @@ is.
 ## The Rust runtime (`mah-vm`)
 
 `runtime/` is a second implementation of the `.mahc` machine, written in
-Rust with **only the standard library** (no crates). The Python VM stays
+Rust. The Python VM stays
 the reference implementation: the Rust one prints the same output, fails
 with the same messages and exit codes, and rejects the same malformed
 files.
@@ -100,9 +101,9 @@ mah runc --vm rust prog.mahc              # run compiled bytecode on mah-vm
 mah build --self-contained prog.mh        # one executable file with mah-vm inside
 ```
 
-In a project, `mah-project.toml` can set this per project (`[run] vm =
-"rust"`, or `self-contained = true` on a `[[target]]`) — see
-[Projects](/docs/projects).
+Set `[run] vm = "rust"` for project runs or `bundle = "rust"` on a build
+target. See [Projects](/docs/projects) for per-target options and
+[Runtimes and executable bundles](/docs/runtimes) to try LLVM.
 
 ### Self-contained executables
 

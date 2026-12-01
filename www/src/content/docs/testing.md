@@ -78,6 +78,7 @@ mah test                 # every *.test.mh under the project
 mah test divide          # tests whose name, or file::name, contains "divide"
 mah test --file src/calc.test.mh
 mah test --vm rust       # run on mah-vm instead of the Python VM
+mah test --vm llvm       # launch through mah-llvm, which delegates tests to Rust
 mah test --timeout 500   # fail any test that takes longer than 500ms
 ```
 
