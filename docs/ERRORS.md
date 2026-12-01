@@ -446,6 +446,6 @@ Still open (not in M26):
 - User `Index`/`Iterable`/`Printable` impls that throw (indexing, `for`,
   `print`'s `to_string`) aren't tracked, and neither are errors thrown
   from a struct field's closure stored before the field's type is known.
-- Written `Promise<T, E>` syntax, and timers (`std:async` doesn't exist yet).
+- Written `Promise<T, E>` syntax. Timers shipped with `std:async`.
 - Hover doesn't name error-set variables (`fn apply(f: fn(T) -> U, x: T)
   -> U`, not `... throws E`).

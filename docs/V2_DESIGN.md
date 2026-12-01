@@ -4005,8 +4005,10 @@ M0 through M41c, M37 to M39, M41s, M42, M43, M44a/M44b and M45 (and M21b, `mah f
 entry above says what changed and where it deliberately deviates from the
 design. The language has traits, generics, typed and checked errors, a
 static type checker, projects and `mah test`, async I/O with timers, and a
-`.mahc` bytecode format (currently 1.21) run by the reference Python VM
-and the native Rust VM in `runtime/`; the standard library (`std:math`,
+`.mahc` bytecode format (currently 1.22) run by the reference Python VM
+and the native Rust VM in `runtime/`. The standalone LLVM runtime in
+`runtime-llvm/` covers a subset of the format and delegates to the Rust
+VM when needed. The standard library (`std:math`,
 `std:json`, `std:csv`, `std:path`, `std:random`, `std:collections`,
 `std:regex`, `std:time`, `std:async`, `std:fs`, `std:process`, `std:reflect`,
 `std:bytes`, `std:socket`, `std:url`, `std:http`, whose server landed with M42,
@@ -4018,8 +4020,8 @@ struct/enum/trait names module-scoped (a breaking change: export the types a
 module shares, write `lib.Point` to use one). Projects can use packages from
 GitHub repositories, imported as `pkg:NAME` and fetched and pinned by
 `mah install` (M43, `docs/PACKAGES.md`), and `std:http` serves HTTP and
-HTTPS (M42). Threads (`std:thread`, `detach(t)`, `shared`/`atomic`, channels)
-landed with M44 and M45 (`docs/contracts/M44_threads.md`,
+HTTPS (M42). Threads (`std:thread`, `detach(t)`, `thread.ref`, `atomic`, channels)
+landed across M44, M45, and bytecode 1.22 (`docs/contracts/M44_threads.md`,
 `docs/contracts/M45_atomic.md`). What else is deferred and
 what comes next is in `docs/NEXT_PHASES.md`; the web framework will
 live in a separate repository, built on `http.serve`.

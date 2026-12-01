@@ -12,6 +12,27 @@ rename) — recorded here at the user's request once their scope was clear
 enough to identify as real, separate pieces of future work rather than
 something to bolt onto M7 itself.
 
+## Milestone audit
+
+The [performance roadmap](PERFORMANCE_ROADMAP.md) records the current
+LLVM runtime, its collector for strings and structs, and bytecode size
+work. The [package guide](PACKAGES.md) covers the library scaffold and
+install locking. The checker now requires exported functions in
+`explicit` projects to declare inferred errors in [ERRORS.md](ERRORS.md).
+The editor grammars cover statement-position `retry`.
+
+The remaining groups below need their own implementation and acceptance
+checks. The detailed sections and contracts retain the smaller follow-ups.
+
+| Area | Remaining work |
+|---|---|
+| Language and tooling | Collection patterns, runtime type tests and narrowing, and rename for resolved field accesses. |
+| Errors and reflection | Typing errors from iterator and formatting adapters, written Promise error parameters, remaining decorator and hook forms. See [ERRORS.md](ERRORS.md) and [REFLECTION.md](REFLECTION.md#not-in-scope-later). |
+| Packages | Dependency editing commands, additional sources, version solving and registries, shared cache, and signature verification. See [PACKAGES.md](PACKAGES.md#out-of-scope). |
+| HTTP | The HTTP/2, streaming, upgrade, TLS, and response feature backlog in the [server contract](contracts/M42_http_server.md#7-deferred-and-what-the-framework-repository-gets). |
+| Framework | A separate repository for the proposed framework, runtime decorator binding, middleware, and OpenAPI. |
+| Threads and transactions | The channel and semaphore extensions, stronger deadlock detection, nested rollback, diagnostics, and scheduler work listed below. |
+
 ## Match guards
 
 Landed as M20 -- see docs/V2_DESIGN.md's M20 entry. As sketched here, a
@@ -297,8 +318,9 @@ process-wide.
 
 Deferred (follow-ups):
 
-- Copying only the globals a job uses (free-variable slicing), instead of the
-  whole main frame per job.
+- Extending Rust's selective scalar snapshots to more jobs. P8 in the
+  [performance roadmap](PERFORMANCE_ROADMAP.md#p8-closure-and-thread-snapshot-costs)
+  already avoids copying unused globals for eligible jobs.
 - Acquire timeouts; `select` over several channels; `WaitGroup`.
 - From M45 (docs/contracts/M45_atomic.md §16): `or_else` (it needs nested
   rollback of the write set) and nested rollback of an inner `atomic` left
@@ -310,8 +332,7 @@ Deferred (follow-ups):
   smarter than "8 then exclusive" (backoff, priorities); detecting
   outer-object mutation inside `atomic` (`outer.push(x)`) and outer
   assignments from called functions/closures; detecting a busy-wait loop
-  inside `atomic`; highlighting `retry` outside statement position in the
-  tree-sitter and VS Code grammars; cheaper transaction reads (copy-on-write
+  inside `atomic`; cheaper transaction reads (copy-on-write
   working copies).
 - Deadlock detection through semaphores, channels and not-yet-started jobs,
   and through cycles of plain same-VM awaits (today those are left to the

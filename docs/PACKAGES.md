@@ -306,12 +306,14 @@ commit into `.mah/tmp/`.
   environment, so `mah install` run from a git hook works in its own scratch
   repository and never touches yours.
 
-## Out of scope
+## Concurrent installs
 
 Installers for one project take an OS lock in `.mah/install.lock` before
 reading or writing package state. A concurrent installer for that same
 project exits with a diagnostic. Installs in different projects can run
 independently.
+
+## Out of scope
 
 `mah add`/`mah remove` (edit `[dependencies]` by hand); hosts other than
 GitHub and `git = "url"` sources (an unknown key is an error, so they can be
