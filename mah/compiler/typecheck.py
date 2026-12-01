@@ -330,6 +330,7 @@ class Checker:
         # once every set is solved. `whose` is a function's name, or None for
         # a value flowing where a written `throws` list is expected.
         self.throw_checks: list = []
+        self.unannotated_exports: list[tuple[ESet, int, str]] = []
         self._check_pos = None  # the position `_expect` is checking at
         # (try-body error set, type name, position) per catch arm naming a
         # type, for the "never thrown here" warning.
@@ -806,6 +807,14 @@ class Checker:
                 item.mono = annotation if annotation is not None else sig
 
             sig, declared = self._check_fn(stmt.value, annotation, on_sig=on_sig)
+            annotated = prune(annotation) if annotation is not None else None
+            annotated_throws = annotated.throws if isinstance(annotated, TFn) else None
+            if (
+                stmt.value.throws is None
+                and (annotated_throws is None or annotated_throws.kind != "sealed")
+                and self.r.is_user_export(stmt.name, self._name_pos(stmt))
+            ):
+                self.unannotated_exports.append((sig.throws, self._name_pos(stmt), stmt.name))
             if annotation is not None:
                 self._expect(sig, annotation, stmt.value.position)
             self._exit_level()
@@ -2154,6 +2163,7 @@ class Checker:
         roots = [self.main_accs[0]]
         roots += [node for _p, node, _e in self.sites]
         roots += [n for check in self.throw_checks for n in check[:2]]
+        roots += [node for node, _position, _name in self.unannotated_exports]
         roots += [node for node, _n, _p in self.arm_checks]
         for table in (self.decl_types, self.method_types):
             for t in table.values():
@@ -2164,6 +2174,13 @@ class Checker:
             roots += esets(t.type if isinstance(t, Scheme) else t)
         solve(roots)
 
+        for node, position, name in self.unannotated_exports:
+            names = sorted(node.solved - {UNKNOWN_ERROR})
+            if names:
+                listing = " | ".join(names)
+                self.diagnostics.append(
+                    TypeDiagnostic("implicit", f"Exported function '{name}' needs a throws clause (throws {listing})", position)
+                )
         for position, node, excluded in self.sites:
             names = sorted(_minus_ex(node.solved, excluded) - {UNKNOWN_ERROR})
             if names:

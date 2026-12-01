@@ -639,6 +639,21 @@ class M26ErrorSetTests(_Base):
     def test_a_function_throws_what_it_throws(self):
         self.assertEqual(self.types("fn f() -> Number { throw A.X }")["f"], ["fn() -> Number throws A"])
 
+    def test_explicit_requires_declaring_inferred_errors_on_exports(self):
+        source = """
+fn helper() -> Number { throw A.X }
+export fn open_api() -> Number { helper() }
+export fn declared() -> Number throws A { helper() }
+export fn clean() -> Number { 1 }
+"""
+        _pp, program, resolver = _front_end(_ERRORS + source)
+        diagnostics = Checker(resolver).check(program)
+        self.assertEqual(reportable(diagnostics, "strict"), [])
+        self.assertEqual(
+            [diagnostic.message for diagnostic in reportable(diagnostics, "explicit")],
+            ["Exported function 'open_api' needs a throws clause (throws A)"],
+        )
+
     def test_errors_infect_callers(self):
         types = self.types("fn f(x) { if x { throw A.X }\n1 }\nfn g() { f(true) }")
         self.assertEqual(types["g"], ["fn() -> Number throws A"])

@@ -239,7 +239,7 @@ from .ast_nodes import (
     WildcardPat,
 )
 from ..bytecode.format import NATIVE_ARITIES
-from ..preprocessor import STD_DIR, demangle_message
+from ..preprocessor import STD_DIR, demangle_message, std_module_name
 from ..runtime_values import BUILTIN_TYPE_NAMES, SYSTEM_TRAIT_NATIVE_TYPES, SYSTEM_TRAITS, display_name
 
 # M21 (syntax only -- see docs/TYPES.md): known type names' arity (the
@@ -718,6 +718,12 @@ class Resolver:
             return 0
         path = self._pp.map_to_source(position)[0]
         return self._pp.module_index.get(path, 0)
+
+    def is_user_export(self, name: str, position: int) -> bool:
+        if self._pp is None or self._is_system_decl(position):
+            return False
+        path, _ = self._pp.map_to_source(position)
+        return std_module_name(path) is None and demangle_message(name) in self._pp.exported_names(path)
 
     def _check_decorator_variable(self, name: str, position: int) -> None:
         """A decorator runs before its own module's top-level `let`s, so it

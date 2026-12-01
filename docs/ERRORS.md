@@ -434,10 +434,12 @@ per strictness level.
   `typecheck.is_warning` decides the severity for the CLI, driver and LSP.
 - **Hover** shows `throws A | B` after a function's signature.
 
+In `explicit` projects, exported user functions with a nonempty inferred
+error set must declare a `throws` clause. This keeps changes to a public
+function's error contract visible. Private functions can infer the set.
+
 Still open (not in M26):
 
-- The `explicit`-level rule that every **exported** function with a
-  non-empty set must declare it.
 - The prelude adapters' own error parameters (`Mapped<T, U, E>`): the
   prelude is still unchecked, so a throwing `map` callback is charged to
   the `map` call rather than to whatever pulls items.
