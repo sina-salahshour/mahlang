@@ -1,0 +1,13 @@
+[package]
+name = "mah-llvm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Share the MAHC decoder, bundle reader and decimal representation.
+mah-vm = { path = "../runtime" }
+
+[profile.release]
+lto = true
+strip = true

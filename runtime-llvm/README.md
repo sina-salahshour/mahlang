@@ -1,0 +1,36 @@
+# Mah LLVM runtime
+
+`mah-llvm` is a standalone executable for existing `.mahc` artifacts.
+P9.1 targets Linux x86-64 and links dynamically to `libLLVM.so.23.1`.
+The build uses a small binding to the LLVM 23.1 C API. LLVM 23.1.5 was
+used for verification.
+
+From the repository root:
+
+```sh
+cargo build --locked --release --manifest-path runtime-llvm/Cargo.toml
+make vm
+MAH_VM_FALLBACK="$PWD/runtime/target/release/mah-vm" \
+  runtime-llvm/target/release/mah-llvm run --stats program.mahc
+python3 runtime-llvm/tests/smoke.py
+```
+
+The executable shares the decoder and decimal code with the existing
+runtime crate. LLVM verifies and compiles eligible functions through
+ORC LLJIT. The initial native instruction set covers scalar constants,
+moves, logical negation, forward jumps, and returns. Its frame slots
+hold signed 64-bit integers, Bools, and `none`. The top-level driver
+supports a small set of instructions for invoking these functions and
+writing their results.
+
+The driver buffers output until it reaches a supported program exit.
+For unsupported inputs or JIT compilation failures it discards that
+buffer and starts the external interpreter with the original artifact
+and program arguments. `MAH_VM_FALLBACK` selects that executable and
+defaults to `mah-vm` on `PATH`. The `test` subcommand also delegates
+to the existing VM. Use `--stats` before the file name to see native
+call counts or fallback.
+
+The scalar ABI carries no heap references. The next steps cover checked
+arithmetic, resumable exits, and runtime-owned handles and safepoints.
+[Performance roadmap](../docs/PERFORMANCE_ROADMAP.md#p9-llvm-backend)
