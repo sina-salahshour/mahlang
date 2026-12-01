@@ -490,3 +490,20 @@ test "WrapField and WrapStruct run on literals, assignments and construct" {
     }
     assert_eq(rejected, "n < 0")
 }
+
+struct FieldSnapshot { label: String }
+enum ReflectedVariant { Empty, Value { amount: Number } }
+
+test "reflect reads a value's field snapshot and variant" {
+    let source = FieldSnapshot { label: "moon" }
+    let members = reflect.fields(source)
+    assert_eq(members["label"], "moon")
+    members["label"] = "changed"
+    assert_eq(source.label, "moon")
+    assert_eq(reflect.variant(source), none)
+    let choice = ReflectedVariant.Value { amount: 4 }
+    assert_eq(reflect.fields(choice)["amount"], 4)
+    assert_eq(reflect.variant(choice), "Value")
+    assert_eq(reflect.variant(ReflectedVariant.Empty), "Empty")
+    assert_eq(reflect.fields("moon"), none)
+}

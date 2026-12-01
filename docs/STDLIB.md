@@ -687,6 +687,9 @@ section) and §5 (the `Type` value). In short:
   generated for a decorated program calls, which is why a program with a
   decorator imports it implicitly; its `hooks.*` natives make every program
   that imports it (or `std:json`) bytecode 1.16.
+- `fields(value)` returns a new map of a struct or enum value's declared
+  fields. `variant(value)` returns an enum value's variant name. Both
+  return `none` for values outside their respective types.
 - It reports what the source *wrote*, never what the checker inferred; an
   unannotated parameter's type is `TypeRef.Unknown`.
 - Bare type names are values (`User`, `Number`), spread calls

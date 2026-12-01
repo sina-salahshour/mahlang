@@ -47,6 +47,8 @@
 # information (an older compiler's output) still reports names and
 # `has_default`, with every type Unknown and no docs.
 
+extern fn native_fields(value: Unknown) -> Unknown = "value.fields"
+extern fn native_variant(value: Unknown) -> Unknown = "value.variant"
 extern fn native_type_of(value: Unknown) -> Type<Unknown> = "reflect.type_of"
 extern fn native_signature(f: Unknown) -> Vector<Unknown> = "reflect.signature"
 extern fn native_schema(t: Type<Unknown>) -> Unknown = "reflect.schema"
@@ -384,6 +386,13 @@ fn built(r: Vector<Unknown>) -> Unknown throws ReflectError {
 ## The runtime type of a value: `type_of(3) == Number`, `type_of(none)` is
 ## `None`, `type_of(some(1))` is `Option`.
 export fn type_of(value: Unknown) -> Type<Unknown> { native_type_of(value) }
+
+## A snapshot of a struct or enum value's fields by their declared names.
+## Returns none for other values.
+export fn fields(value: Unknown) -> Unknown { native_fields(value) }
+
+## The variant name of an enum value, or none for other values.
+export fn variant(value: Unknown) -> Unknown { native_variant(value) }
 
 ## The declared shape of a function: its name, doc, type parameters,
 ## parameters (names, types, docs, defaults), return type and `throws` list.
