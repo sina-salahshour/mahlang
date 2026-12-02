@@ -51,14 +51,14 @@ opcode.ret	0	0x22	A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/nati
 opcode.retval	0	0x23	A	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Only implemented call result paths are available
 opcode.callmethod	0	0x24	A S A* S?	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_string_methods_without_vm_fallback	Selected String methods in the JIT driver	Method resolution supports a subset of methods and traits
 opcode.defmethod	0	0x25	A S S? S B	missing				No direct LLVM implementation
-opcode.callkw	1	0x26	A A* S*	missing				No direct LLVM implementation
+opcode.callkw	1	0x26	A A* S*	partial	runtime-llvm/src/call.rs::Arguments	test_function_keywords_defaults_and_rest_match_all_runners	Reordered keywords, omitted defaults and explicit none in both LLVM runners	Direct binding and spread failure diagnostics still require parity evidence
 opcode.callmethodkw	1	0x27	A S A* S* S?	missing				No direct LLVM implementation
 opcode.detach	0	0x28	A A* A	missing				No direct LLVM implementation
 opcode.detachmethod	0	0x29	A S A* S? A	missing				No direct LLVM implementation
 opcode.await	0	0x2a	A A	missing				No direct LLVM implementation
 opcode.detachkw	1	0x2b	A A* S* A	missing				No direct LLVM implementation
 opcode.detachmethodkw	1	0x2c	A S A* S* S? A	missing				No direct LLVM implementation
-opcode.callspread	14	0x2d	A A A	missing				No direct LLVM implementation
+opcode.callspread	14	0x2d	A A A	partial	runtime-llvm/src/call.rs::Arguments	test_function_keywords_defaults_and_rest_match_all_runners	Positional Vector and keyword Map expanded for a function call in both LLVM runners	Direct binding and spread failure diagnostics still require parity evidence
 opcode.callmethodspread	14	0x2e	A S A A S?	missing				No direct LLVM implementation
 opcode.struct	0	0x30	T A* A	partial	runtime-llvm/src/main.rs::run	test_struct_aliases_survive_calls	Struct field reads and writes across calls in JIT	Only supported fields and addresses can be represented directly
 opcode.enum	0	0x31	T N A* A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_enum_fields_and_variant_matching_resume_locally	Enum construction and matching across calls in JIT	Only supported fields and addresses can be represented directly
@@ -72,7 +72,7 @@ opcode.vector	3	0x38	A* A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/sr
 opcode.map	3	0x39	A* A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_vector_and_map_values_are_managed_and_traceable	Managed collection construction and truthiness in the JIT driver	Key and value semantics are only partly supported
 opcode.matchtype	4	0x3a	A T A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_match_type_uses_managed_enum_type_identity	Managed enum type identity in JIT	Only types represented by the standalone runtime are available
 opcode.loadtype	14	0x3b	N N A	missing				No direct LLVM implementation
-opcode.spread	14	0x3c	A A B	missing				No direct LLVM implementation
+opcode.spread	14	0x3c	A A B	partial	runtime-llvm/src/heap.rs::Heap::spread	test_function_keywords_defaults_and_rest_match_all_runners	Positional and keyword spreads in both LLVM runners	Direct binding and spread failure diagnostics still require parity evidence
 opcode.decorate	15	0x3d	N N N A*	missing				No direct LLVM implementation
 opcode.paramhooks	16	0x3e	N N A	missing				No direct LLVM implementation
 opcode.deferpush	0	0x40		missing				No direct LLVM implementation

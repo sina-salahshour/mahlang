@@ -8,7 +8,6 @@ use std::ffi::CString;
 use std::fmt::Write as _;
 
 use mah_vm::decimal::Decimal;
-#[cfg(feature = "jit")]
 use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
 use mah_vm::decode::{Addr, BinOp, RawInstr};
@@ -16,6 +15,7 @@ use mah_vm::decode::{Addr, BinOp, RawInstr};
 use crate::abi::{self, Context, EntryPoint, RootVisitor, StringMethod};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
+use crate::call::Arguments;
 use crate::heap::Heap;
 #[cfg(feature = "jit")]
 use crate::orc::OrcJit;
@@ -73,8 +73,11 @@ enum Instruction {
         function: usize,
         dest: usize,
     },
-    Call {
-        callee: usize,
+    Call,
+    Spread {
+        target: usize,
+        source: usize,
+        keyword: bool,
     },
     StringMethod {
         op: StringMethod,
@@ -432,14 +435,18 @@ fn decode_instruction(
             function: *func,
             dest: slot(*dest)?,
         },
-        RawInstr::Call { callee, args } => {
-            for addr in args {
-                slot(*addr)?;
-            }
-            Instruction::Call {
-                callee: slot(*callee)?,
-            }
+        RawInstr::Call { .. } | RawInstr::CallKw { .. } | RawInstr::CallSpread { .. } => {
+            Instruction::Call
         }
+        RawInstr::Spread {
+            target,
+            source,
+            keyword,
+        } => Instruction::Spread {
+            target: slot(*target)?,
+            source: slot(*source)?,
+            keyword: *keyword,
+        },
         RawInstr::CallMethod {
             recv,
             name,
@@ -639,27 +646,30 @@ fn resume(
             Instruction::Closure { function, dest } => {
                 frame[dest] = ScalarValue::LocalFunction(function);
             }
-            Instruction::Call { callee } => {
+            Instruction::Call => {
                 // A visiting runtime must register suspended frame roots
                 // before enabling nested calls.
                 if visitor_active {
                     return None;
                 }
-                let ScalarValue::LocalFunction(function) = frame[callee] else {
+                let (callee, args) = Arguments::read(program, &program.code[pc], heap, |addr| {
+                    frame.get(slot(addr)?).cloned()
+                })?;
+                let ScalarValue::LocalFunction(function) = callee else {
                     return None;
                 };
-                let RawInstr::Call { args, .. } = &program.code[pc] else {
-                    return None;
-                };
-                let args = args
-                    .iter()
-                    .map(|addr| frame.get(slot(*addr)?).cloned())
-                    .collect::<Option<Vec<_>>>()?;
                 retval = Some(
                     heap.with_roots(scalar_roots(&frame, retval.as_ref()), |heap| {
                         backend.call_values_at_depth(program, function, args, heap, depth + 1)
                     })?,
                 );
+            }
+            Instruction::Spread {
+                target,
+                source,
+                keyword,
+            } => {
+                heap.spread(frame[target].small()?, frame[source].small()?, keyword)?;
             }
             Instruction::StringMethod { op, recv, arg } => {
                 if backend.overridden_string_methods & op.mask() != 0 {
@@ -944,7 +954,8 @@ fn emit_ir(
                 writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
             }
             Instruction::Closure { .. }
-            | Instruction::Call { .. }
+            | Instruction::Call
+            | Instruction::Spread { .. }
             | Instruction::Struct { .. }
             | Instruction::GetField { .. }
             | Instruction::SetField { .. } => {
@@ -996,9 +1007,7 @@ pub(crate) fn emit_aot_ir(program: &Program, bytecode: &[u8]) -> (String, usize)
         ) else {
             continue;
         };
-        if function.rest == 0
-            && let Some(region) = region(program, entry, slots)
-        {
+        if let Some(region) = region(program, entry, slots) {
             ir.push_str(&emit_ir(
                 &format!("mah_function_{index}"),
                 entry,
@@ -1073,20 +1082,23 @@ impl Backend {
         &mut self,
         program: &Program,
         index: usize,
-        frame: Vec<ScalarValue>,
+        args: Arguments,
         heap: &mut Heap,
     ) -> Option<ScalarValue> {
-        self.call_values_at_depth(program, index, frame, heap, 0)
+        self.call_values_at_depth(program, index, args, heap, 0)
     }
 
     fn call_values_at_depth(
         &mut self,
         program: &Program,
         index: usize,
-        mut frame: Vec<ScalarValue>,
+        args: Arguments,
         heap: &mut Heap,
         depth: usize,
     ) -> Option<ScalarValue> {
+        let func = program.functions.get(index)?;
+        let slots = Self::validated_frame_slots(func, index, depth)?;
+        let mut frame = args.bind(program, func, heap)?;
         if frame.iter().all(|value| value.small().is_some()) {
             return self.call_with_visitor(
                 program,
@@ -1100,41 +1112,9 @@ impl Backend {
                 depth,
             );
         }
-        let func = program.functions.get(index)?;
         let entry = usize::try_from(func.entry).ok()?;
-        let slots = usize::try_from(func.slot_count).ok()?;
-        let param_count = usize::try_from(func.param_count).ok()?;
-        let required = func
-            .params
-            .as_ref()
-            .map(|params| {
-                params
-                    .iter()
-                    .filter(|(_, has_default)| !has_default)
-                    .count()
-            })
-            .unwrap_or(param_count);
-        if depth >= 64
-            || index == 0
-            || func.rest != 0
-            || frame.len() < required
-            || frame.len() > param_count
-            || slots > SLOT_LIMIT
-        {
-            return None;
-        }
-        frame.resize(
-            param_count,
-            ScalarValue::Small(Scalar {
-                payload: 0,
-                tag: abi::UNSET_TAG,
-            }),
-        );
         frame.resize(slots, ScalarValue::Small(Scalar::NONE));
-        frame.push(ScalarValue::Small(Scalar {
-            payload: 0,
-            tag: abi::UNSET_TAG,
-        }));
+        frame.push(ScalarValue::Small(Scalar::UNSET));
         resume(self, program, entry, frame, heap, depth, false)
     }
 
@@ -1148,35 +1128,10 @@ impl Backend {
         depth: usize,
     ) -> Option<ScalarValue> {
         let func = program.functions.get(index)?;
-        let slots = usize::try_from(func.slot_count).ok()?;
-        let param_count = usize::try_from(func.param_count).ok()?;
-        let required = func
-            .params
-            .as_ref()
-            .map(|params| {
-                params
-                    .iter()
-                    .filter(|(_, has_default)| !has_default)
-                    .count()
-            })
-            .unwrap_or(param_count);
-        if depth >= 64
-            || index == 0
-            || func.rest != 0
-            || frame.len() < required
-            || frame.len() > param_count
-            || frame.len() > slots
-            || slots > SLOT_LIMIT
-        {
+        let slots = Self::validated_frame_slots(func, index, depth)?;
+        if frame.len() != usize::try_from(func.param_count).ok()? {
             return None;
         }
-        frame.resize(
-            param_count,
-            Scalar {
-                payload: 0,
-                tag: abi::UNSET_TAG,
-            },
-        );
         let entry = match self.compiled.get(&index) {
             Some(&entry) => entry,
             None => {
@@ -1199,10 +1154,7 @@ impl Backend {
             }
         };
         frame.resize(slots, Scalar::NONE);
-        frame.push(Scalar {
-            payload: 0,
-            tag: abi::UNSET_TAG,
-        });
+        frame.push(Scalar::UNSET);
 
         let visitor_active = visitor.is_some();
         let poll = visitor_active.then_some(abi::helper as abi::Helper);
@@ -1236,6 +1188,12 @@ impl Backend {
             );
         }
         Some(ScalarValue::Small(*frame.get(result)?))
+    }
+
+    fn validated_frame_slots(func: &FunctionDecl, index: usize, depth: usize) -> Option<usize> {
+        let slots = usize::try_from(func.slot_count).ok()?;
+        (index != 0 && depth < 64 && slots <= SLOT_LIMIT && func.param_count <= func.slot_count)
+            .then_some(slots)
     }
 
     pub(crate) fn compiled_count(&self) -> usize {

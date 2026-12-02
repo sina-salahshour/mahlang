@@ -12,6 +12,10 @@ pub(crate) struct Scalar {
 
 impl Scalar {
     pub(crate) const NONE: Self = Self { payload: 0, tag: 0 };
+    pub(crate) const UNSET: Self = Self {
+        payload: 0,
+        tag: crate::abi::UNSET_TAG,
+    };
     pub(crate) const BOOL_TAG: u64 = 1;
     pub(crate) const NUMBER_TAG: u64 = 2;
     pub(crate) const HANDLE_TAG: u64 = 3;

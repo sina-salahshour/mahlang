@@ -70,8 +70,8 @@ operators, dispatch, reflection, decorators, standard-library exports,
 services, scheduler transitions, concurrency, error behavior, and CLI
 entry points.
 
-The catalog has 372 partial rows and 1,002 missing rows. It records scoped
-LLVM fixture evidence for 217 rows. The JIT and AOT runners execute the
+At the P13.1 gate, the catalog had 372 partial rows and 1,002 missing
+rows. It recorded scoped LLVM fixture evidence for 217 rows. The JIT and AOT runners execute the
 scalar version fixture across MAHC 1.0 through 1.22. The cross-decoder
 fixture inspects every wire opcode, checks all 27 opcode version gates,
 and compares 11 malformed inputs. The shared decoder checks do not promote
@@ -139,6 +139,14 @@ complete based only on structural presence.
 ## P13.2 — Complete bytecode and value semantics
 
 **Status: in progress (estimated 10%).**
+
+Direct function calls bind positional and named arguments, mark omitted
+defaults for evaluation in the callee, and build managed positional and
+keyword rest containers. Positional and keyword spreads work for the
+supported call paths. Debug and release fixtures match Python and Rust
+with JIT and AOT fallback unavailable. The spread fixture isolates the
+call bytecode from prelude method registrations. Direct call diagnostics
+and method dispatch remain open.
 
 ### Decoder and instruction execution
 

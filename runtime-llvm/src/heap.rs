@@ -68,6 +68,50 @@ impl Default for Heap {
 }
 
 impl Heap {
+    pub(crate) fn spread(&mut self, target: Scalar, source: Scalar, keyword: bool) -> Option<()> {
+        if keyword {
+            let Object::Map(pairs) = self.object(source)? else {
+                return None;
+            };
+            for (key, value) in pairs.clone() {
+                self.string(key.small()?)?;
+                if self.map_has(target, &key)? {
+                    return None;
+                }
+                self.index_assign(target, key, value)?;
+            }
+        } else {
+            let Object::Vector(items) = self.object(source)? else {
+                return None;
+            };
+            let items = items.clone();
+            let Object::Vector(target) = self.objects.get_mut(handle_index(target)?)?.as_mut()?
+            else {
+                return None;
+            };
+            target.extend(items);
+        }
+        Some(())
+    }
+
+    pub(crate) fn spread_arguments(
+        &self,
+        positional: Scalar,
+        keywords: Scalar,
+    ) -> Option<(Vec<ScalarValue>, Vec<(String, ScalarValue)>)> {
+        let Object::Vector(positional) = self.object(positional)? else {
+            return None;
+        };
+        let Object::Map(keywords) = self.object(keywords)? else {
+            return None;
+        };
+        let keywords = keywords
+            .iter()
+            .map(|(key, value)| Some((self.string(key.small()?)?.to_owned(), value.clone())))
+            .collect::<Option<_>>()?;
+        Some((positional.clone(), keywords))
+    }
+
     pub(crate) fn with_roots<T>(
         &mut self,
         roots: impl IntoIterator<Item = Scalar>,

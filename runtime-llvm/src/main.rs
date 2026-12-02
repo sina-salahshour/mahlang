@@ -15,6 +15,7 @@ mod orc;
 ))]
 compile_error!("choose exactly one LLVM runtime mode");
 mod abi;
+mod call;
 mod heap;
 mod value;
 
@@ -27,6 +28,7 @@ use mah_vm::decode::{Addr, Const, Program, RawInstr};
 use mah_vm::{bundle, decode};
 
 use abi::StringMethod;
+use call::Arguments;
 use heap::Heap;
 use native::{Backend, Binary, matches_range};
 use value::{Scalar, ScalarValue, scalar_roots};
@@ -66,14 +68,14 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::Not { .. } => ("not", Function),
         RawInstr::Closure { .. } => ("closure", Driver),
         RawInstr::Call { .. } => ("call", Partial),
-        RawInstr::CallKw { .. } => ("callkw", Unsupported),
+        RawInstr::CallKw { .. } => ("callkw", Partial),
         RawInstr::Ret { .. } => ("ret", Function),
         RawInstr::Retval { .. } => ("retval", Driver),
         RawInstr::CallMethod { .. } => ("callmethod", Partial),
         RawInstr::CallMethodKw { .. } => ("callmethodkw", Unsupported),
-        RawInstr::CallSpread { .. } => ("callspread", Unsupported),
+        RawInstr::CallSpread { .. } => ("callspread", Partial),
         RawInstr::CallMethodSpread { .. } => ("callmethodspread", Unsupported),
-        RawInstr::Spread { .. } => ("spread", Unsupported),
+        RawInstr::Spread { .. } => ("spread", Partial),
         RawInstr::LoadType { .. } => ("loadtype", Unsupported),
         RawInstr::Decorate { .. } => ("decorate", Unsupported),
         RawInstr::ParamHooks { .. } => ("paramhooks", Unsupported),
@@ -125,14 +127,14 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("not", Coverage::Function),
     ("closure", Coverage::Driver),
     ("call", Coverage::Partial),
-    ("callkw", Coverage::Unsupported),
+    ("callkw", Coverage::Partial),
     ("ret", Coverage::Function),
     ("retval", Coverage::Driver),
     ("callmethod", Coverage::Partial),
     ("callmethodkw", Coverage::Unsupported),
-    ("callspread", Coverage::Unsupported),
+    ("callspread", Coverage::Partial),
     ("callmethodspread", Coverage::Unsupported),
-    ("spread", Coverage::Unsupported),
+    ("spread", Coverage::Partial),
     ("loadtype", Coverage::Unsupported),
     ("decorate", Coverage::Unsupported),
     ("paramhooks", Coverage::Unsupported),
@@ -501,14 +503,26 @@ fn run(
             RawInstr::Closure { func, dest } => {
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::LocalFunction(*func)
             }
-            RawInstr::Call { callee, args } => {
-                let ScalarValue::LocalFunction(func) = *frame.get(slot(*callee)?)? else {
+            RawInstr::Spread {
+                target,
+                source,
+                keyword,
+            } => {
+                heap.spread(
+                    frame.get(slot(*target)?)?.small()?,
+                    frame.get(slot(*source)?)?.small()?,
+                    *keyword,
+                )?;
+            }
+            instruction @ (RawInstr::Call { .. }
+            | RawInstr::CallKw { .. }
+            | RawInstr::CallSpread { .. }) => {
+                let (callee, args) = Arguments::read(program, instruction, &heap, |addr| {
+                    frame.get(slot(addr)?).cloned()
+                })?;
+                let ScalarValue::LocalFunction(func) = callee else {
                     return None;
                 };
-                let args = args
-                    .iter()
-                    .map(|addr| frame.get(slot(*addr)?).cloned())
-                    .collect::<Option<Vec<_>>>()?;
                 *fallback_site = FallbackSite::JitOrAotCall { pc, function: func };
                 if backend.is_none() {
                     backend = Some(Backend::new(program, bytecode)?);

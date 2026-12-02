@@ -332,8 +332,8 @@ P13.1 is complete. The [runtime inventory](../runtime-llvm/README.md#coverage-in
 has 1,374 rows covering the wire format, built-ins and dispatch, native and
 standard-library declarations, services, scheduler and thread operations,
 errors, and CLI and bundle modes. Each row identifies a reference fixture
-or suite and records any existing LLVM evidence. The inventory classifies
-372 rows as partial and 1,002 as missing. P13.2 and P13.3 use those rows to
+or suite and records any existing LLVM evidence. At the P13.1 gate,
+372 rows were partial and 1,002 were missing. P13.2 and P13.3 use those rows to
 track direct implementation and parity. `make check-llvm-inventory` runs
 the CI gate and `python3 runtime-llvm/inventory.py --json` emits the report.
 
@@ -348,6 +348,12 @@ continuation; that path bypasses LLVM machine code and is a migration gap.
 Smoke tests compare behavior with the reference VM while setting
 `MAH_VM_FALLBACK` to an unavailable executable. This does not establish full
 instruction, value, or error-path parity.
+
+The JIT driver and local continuation share a function argument binder
+for positional and named arguments, omitted defaults, positional and
+keyword rest parameters, and spread calls. AOT emits the same function
+entries for rest parameters. The no-fallback fixtures cover valid calls
+in both build profiles. Argument errors still require direct parity.
 
 Vector and Map creation now allocates managed containers and traces their
 elements during collection. The LLVM continuation supports vector reads and

@@ -43,7 +43,8 @@ class InventoryTests(unittest.TestCase):
             inventory.load_catalog()
 
     def test_reference_fixture_alone_cannot_mark_a_row_complete(self):
-        self.rows["opcode.callkw"]["status"] = "complete"
+        row = self.rows["opcode.callkw"]
+        row.update(status="complete", llvm="", fixture="", dynamic_coverage="")
         self.write_catalog()
         with self.assertRaisesRegex(ValueError, "complete coverage requires"):
             inventory.load_catalog()
