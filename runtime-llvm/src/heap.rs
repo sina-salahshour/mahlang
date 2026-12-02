@@ -158,7 +158,21 @@ impl Heap {
         pairs: Vec<(ScalarValue, ScalarValue)>,
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<Scalar> {
-        self.allocate(Object::Map(pairs), roots)
+        let mut entries: Vec<(ScalarValue, ScalarValue)> = Vec::with_capacity(pairs.len());
+        for (key, value) in pairs {
+            if !valid_map_key(&key, self) {
+                return None;
+            }
+            if let Some((_, previous)) = entries
+                .iter_mut()
+                .find(|(candidate, _)| map_key_equal(candidate, &key, self))
+            {
+                *previous = value;
+            } else {
+                entries.push((key, value));
+            }
+        }
+        self.allocate(Object::Map(entries), roots)
     }
 
     fn allocate(
@@ -257,6 +271,65 @@ impl Heap {
         } else {
             items.pop().unwrap_or(ScalarValue::Small(Scalar::NONE))
         })
+    }
+
+    pub(crate) fn map_has(&self, recv: Scalar, key: &ScalarValue) -> Option<bool> {
+        if !valid_map_key(key, self) {
+            return None;
+        }
+        let Object::Map(pairs) = self.object(recv)? else {
+            return None;
+        };
+        Some(
+            pairs
+                .iter()
+                .any(|(candidate, _)| map_key_equal(candidate, key, self)),
+        )
+    }
+
+    pub(crate) fn map_remove(&mut self, recv: Scalar, key: &ScalarValue) -> Option<ScalarValue> {
+        if !valid_map_key(key, self) {
+            return None;
+        }
+        let position = match self.object(recv)? {
+            Object::Map(pairs) => pairs
+                .iter()
+                .position(|(candidate, _)| map_key_equal(candidate, key, self)),
+            _ => return None,
+        };
+        let index = handle_index(recv)?;
+        let Object::Map(pairs) = self.objects.get_mut(index)?.as_mut()? else {
+            return None;
+        };
+        Some(
+            position.map_or(ScalarValue::Small(Scalar::NONE), |position| {
+                pairs.remove(position).1
+            }),
+        )
+    }
+
+    pub(crate) fn map_keys(
+        &mut self,
+        recv: Scalar,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        let keys = match self.object(recv)? {
+            Object::Map(pairs) => pairs.iter().map(|(key, _)| key.clone()).collect(),
+            _ => return None,
+        };
+        self.allocate_vector(keys, roots)
+    }
+
+    pub(crate) fn map_values(
+        &mut self,
+        recv: Scalar,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        let values = match self.object(recv)? {
+            Object::Map(pairs) => pairs.iter().map(|(_, value)| value.clone()).collect(),
+            _ => return None,
+        };
+        self.allocate_vector(values, roots)
     }
 
     fn field_index(&self, program: &Program, value: Scalar, name: usize) -> Option<usize> {

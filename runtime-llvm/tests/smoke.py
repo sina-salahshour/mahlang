@@ -338,6 +338,62 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, b"1\n3\n20\n30\n1\n10\nnone\n0\n1\n")
 
+    def test_map_helpers_deduplicate_and_preserve_order_without_fallback(self):
+        program = Program(
+            strings=[
+                "io.print", "Index", "index", "len", "has", "remove", "keys", "values",
+                "key", "missing",
+            ],
+            constants=[
+                Const(TAG_STR, 8), Const(TAG_STR, 9), Const(TAG_INT, 10),
+                Const(TAG_INT, 20), Const(TAG_INT, 0),
+            ],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 38, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("loadk", (3, (0, 3))),
+                Instr("loadk", (4, (0, 4))),
+                Instr("map", (((0, 0), (0, 2), (0, 0), (0, 3)), (0, 5))),
+                Instr("callmethod", ((0, 5), 3, (), None)),
+                Instr("retval", ((0, 6),)),
+                Instr("native", (0, ((0, 6),), None)),
+                Instr("callmethod", ((0, 5), 4, ((0, 0),), None)),
+                Instr("retval", ((0, 6),)),
+                Instr("native", (0, ((0, 6),), None)),
+                Instr("callmethod", ((0, 5), 4, ((0, 1),), None)),
+                Instr("retval", ((0, 6),)),
+                Instr("native", (0, ((0, 6),), None)),
+                Instr("callmethod", ((0, 5), 6, (), None)),
+                Instr("retval", ((0, 6),)),
+                Instr("callmethod", ((0, 6), 2, ((0, 4),), 1)),
+                Instr("retval", ((0, 7),)),
+                Instr("native", (0, ((0, 7),), None)),
+                Instr("callmethod", ((0, 5), 7, (), None)),
+                Instr("retval", ((0, 6),)),
+                Instr("callmethod", ((0, 6), 2, ((0, 4),), 1)),
+                Instr("retval", ((0, 7),)),
+                Instr("native", (0, ((0, 7),), None)),
+                Instr("callmethod", ((0, 5), 5, ((0, 1),), None)),
+                Instr("retval", ((0, 7),)),
+                Instr("native", (0, ((0, 7),), None)),
+                Instr("callmethod", ((0, 5), 3, (), None)),
+                Instr("retval", ((0, 6),)),
+                Instr("native", (0, ((0, 6),), None)),
+                Instr("callmethod", ((0, 5), 5, ((0, 0),), None)),
+                Instr("retval", ((0, 7),)),
+                Instr("native", (0, ((0, 7),), None)),
+                Instr("callmethod", ((0, 5), 3, (), None)),
+                Instr("retval", ((0, 6),)),
+                Instr("native", (0, ((0, 6),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"1\ntrue\nfalse\nkey\n20\nnone\n1\n20\n0\n")
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }

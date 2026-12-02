@@ -403,6 +403,24 @@ fn run(
                     (None, "pop_start", []) => {
                         retval = heap.vector_pop(recv_value, true)?;
                     }
+                    (None, "has", [key]) => {
+                        let key = frame.get(slot(*key)?)?.clone();
+                        retval = ScalarValue::boolean(heap.map_has(recv_value, &key)?);
+                    }
+                    (None, "remove", [key]) => {
+                        let key = frame.get(slot(*key)?)?.clone();
+                        retval = heap.map_remove(recv_value, &key)?;
+                    }
+                    (None, "keys", []) => {
+                        retval = ScalarValue::Small(
+                            heap.map_keys(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                        );
+                    }
+                    (None, "values", []) => {
+                        retval = ScalarValue::Small(
+                            heap.map_values(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                        );
+                    }
                     (None, method, args) => {
                         let operation = StringMethod::decode(method)?;
                         let recv = heap.string_object(recv_value)?;
