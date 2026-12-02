@@ -292,6 +292,51 @@ payload. The selective snapshot copied zero padding bytes. Use
 `thread-jobs-small` and `thread-jobs-large` in the benchmark harness
 to measure arithmetic-job throughput with the same heap sizes.
 
+### P13 LLVM runtime completeness
+
+**Goal:** make the standalone LLVM backend execute every valid, currently
+supported Mah program without delegating execution or tests to the Rust VM.
+Keep the Python and Rust VMs as independent conformance references. LLVM
+coverage means the LLVM runtime implements the observable semantics of the
+complete supported bytecode and runtime contract, not just every opcode
+number. An opcode is not complete when it only dispatches to `mah-vm`.
+
+The deliverable is a standalone LLVM-backed executable and runtime that
+has no dependency on `mah-vm`, no embedded Rust VM, and no fallback path
+for unsupported programs, functions, instructions, values, or test files.
+LLVM-generated code may call a documented native runtime ABI for memory
+management, operating-system I/O, and other primitives. Those helpers must
+implement the operation directly and may not re-enter either reference VM.
+Unsupported valid input is a release blocker, not a reason to delegate.
+
+Preserve compatibility with every supported MAHC version, debug positions,
+error values and unwinding, evaluation and handler order, aliases and
+identity, async scheduling, threads and atomic transactions, standard
+library behavior, CLI arguments and exit status. Invalid bytecode must
+continue to fail validation before execution. Maintain Python and Rust as
+independent reference backends and keep their behavior unchanged.
+
+| Step | Work | Exit check |
+|---|---|---|
+| P13.1 Runtime contract and coverage inventory | Derive a machine-checkable inventory from the decoder, VM opcode handlers, builtins, native declarations, standard library and CLI. For each item, record its LLVM implementation, direct runtime helper, parity fixture and status. Separate structural inventory from dynamic execution coverage. | The inventory accounts for every supported MAHC version, opcode, native, builtin operation, error path, scheduler operation, thread operation, and CLI entry point. Every row has an owner and a parity test. CI fails when the decoder or reference runtime adds an unclassified operation. |
+| P13.2 Complete bytecode and value semantics | Implement every validated instruction and operand shape in the LLVM runtime, including closures and captures, dynamic and trait dispatch, decorators and reflection, mutable aggregate values, checked errors and `defer`, decimal semantics, debug locations, and old artifact compatibility. Add managed representations for all runtime values and preserve identity, aliasing and cycle behavior. | Differential tests run all supported examples and generated instruction/operand fixtures on Python, Rust and LLVM with identical stdout, stderr, exit status, and normalized errors. LLVM reports no unsupported instruction or value and never invokes a reference VM. |
+| P13.3 Complete runtime services | Implement the supported standard-library native surface, filesystem, process, socket and HTTP behavior, timers and cooperative async, Promise scheduling, threads, channels, shared references and atomic transactions. System calls may use direct ABI helpers with parity coverage for failure paths and scheduling. | The complete existing standard-library and runtime test suites pass on LLVM as well as both reference VMs. Network-dependent tests use local deterministic fixtures. Every native declaration has a passing success and applicable failure-path test. |
+| P13.4 Remove interpreter fallback | Delete the `MAH_VM_FALLBACK` execution path, `mah-vm` subprocess invocation, embedded Rust VM payload, fallback-only bundle startup and `test` delegation. Replace fallback profiling with coverage diagnostics that make unsupported behavior a test failure. AOT build and launch depend only on the documented LLVM toolchain and platform runtime libraries. | Build and run with `mah-vm` absent from PATH and with `MAH_VM_FALLBACK` set to a program that fails if executed. Run, build, self-contained launch, tests and error cases all succeed without invoking it. Inspect the executable and link dependencies to confirm it contains no VM fallback. |
+| P13.5 Release conformance gate | Run the full compatibility corpus against all reference VMs, include old supported artifacts, randomized bytecode-valid programs and standard-library integration coverage, then publish the inventory with release artifacts. | Every inventory row is complete, the full differential and native suites pass, and CI asserts zero fallback attempts. Any coverage gap blocks the LLVM runtime release. |
+
+P13.1 has started: `mah-llvm coverage FILE` classifies each instruction
+present in an artifact, and its exhaustive match requires new decoded
+instructions to receive an initial status. This is a structural inventory
+only. Native semantic coverage, runtime services, and fallback removal
+remain incomplete.
+
+A partial conversion may keep working behind an explicit experimental
+command while P13 is underway. It must not be presented as complete, and
+its fallback behavior cannot satisfy any P13 exit check. The completion
+criterion is semantic coverage of the supported runtime contract. Counting
+opcode kinds alone is insufficient because one opcode may have multiple
+operand shapes or value-specific behavior.
+
 ### P9 LLVM backend
 
 Build a separate LLVM runtime in [`runtime-llvm/`](../runtime-llvm/README.md)

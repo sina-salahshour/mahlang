@@ -30,6 +30,177 @@ use heap::Heap;
 use native::Backend;
 use value::{Scalar, ScalarValue, scalar_roots};
 
+#[derive(Clone, Copy)]
+enum Coverage {
+    Driver,
+    Function,
+    Partial,
+    Unsupported,
+}
+
+impl Coverage {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Driver => "driver",
+            Self::Function => "function subset",
+            Self::Partial => "partial",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+/// Exhaustive by design. A new MAHC instruction must be classified here
+/// before the LLVM coverage report compiles.
+fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
+    use Coverage::*;
+    let coverage = match instruction {
+        RawInstr::Halt => ("halt", Driver),
+        RawInstr::Move { .. } => ("move", Function),
+        RawInstr::Loadk { .. } => ("loadk", Function),
+        RawInstr::Jmp { .. } => ("jmp", Function),
+        RawInstr::Jmpf { .. } => ("jmpf", Function),
+        RawInstr::Jmpset { .. } => ("jmpset", Unsupported),
+        RawInstr::BinOp { .. } => ("binop", Partial),
+        RawInstr::Neg { .. } => ("neg", Unsupported),
+        RawInstr::Not { .. } => ("not", Function),
+        RawInstr::Closure { .. } => ("closure", Driver),
+        RawInstr::Call { .. } => ("call", Partial),
+        RawInstr::CallKw { .. } => ("callkw", Unsupported),
+        RawInstr::Ret { .. } => ("ret", Function),
+        RawInstr::Retval { .. } => ("retval", Driver),
+        RawInstr::CallMethod { .. } => ("callmethod", Partial),
+        RawInstr::CallMethodKw { .. } => ("callmethodkw", Unsupported),
+        RawInstr::CallSpread { .. } => ("callspread", Unsupported),
+        RawInstr::CallMethodSpread { .. } => ("callmethodspread", Unsupported),
+        RawInstr::Spread { .. } => ("spread", Unsupported),
+        RawInstr::LoadType { .. } => ("loadtype", Unsupported),
+        RawInstr::Decorate { .. } => ("decorate", Unsupported),
+        RawInstr::ParamHooks { .. } => ("paramhooks", Unsupported),
+        RawInstr::SharedGet { .. } => ("sharedget", Unsupported),
+        RawInstr::SharedSet { .. } => ("sharedset", Unsupported),
+        RawInstr::AtomicBegin => ("atomicbegin", Unsupported),
+        RawInstr::AtomicEnd => ("atomicend", Unsupported),
+        RawInstr::AtomicAbort => ("atomicabort", Unsupported),
+        RawInstr::Retry => ("retry", Unsupported),
+        RawInstr::Defmethod { .. } => ("defmethod", Unsupported),
+        RawInstr::Detach { .. } => ("detach", Unsupported),
+        RawInstr::DetachKw { .. } => ("detachkw", Unsupported),
+        RawInstr::DetachMethod { .. } => ("detachmethod", Unsupported),
+        RawInstr::DetachMethodKw { .. } => ("detachmethodkw", Unsupported),
+        RawInstr::Await { .. } => ("await", Unsupported),
+        RawInstr::Struct { .. } => ("struct", Driver),
+        RawInstr::Enum { .. } => ("enum", Unsupported),
+        RawInstr::GetField { .. } => ("getfield", Driver),
+        RawInstr::SetField { .. } => ("setfield", Driver),
+        RawInstr::MatchStruct { .. } => ("matchstruct", Unsupported),
+        RawInstr::MatchEnum { .. } => ("matchenum", Unsupported),
+        RawInstr::MatchFail => ("matchfail", Unsupported),
+        RawInstr::MatchRange { .. } => ("matchrange", Unsupported),
+        RawInstr::Vector { .. } => ("vector", Unsupported),
+        RawInstr::Map { .. } => ("map", Unsupported),
+        RawInstr::DeferPush => ("deferpush", Unsupported),
+        RawInstr::DeferAdd { .. } => ("deferadd", Unsupported),
+        RawInstr::DeferPeek { .. } => ("deferpeek", Unsupported),
+        RawInstr::DeferPop { .. } => ("deferpop", Unsupported),
+        RawInstr::DeferScopePop => ("deferscopepop", Unsupported),
+        RawInstr::MatchType { .. } => ("matchtype", Unsupported),
+        RawInstr::DeferDepth { .. } => ("deferdepth", Unsupported),
+        RawInstr::DeferAbove { .. } => ("deferabove", Unsupported),
+        RawInstr::Throw { .. } => ("throw", Unsupported),
+        RawInstr::Native { .. } => ("native", Partial),
+    };
+    coverage
+}
+
+const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
+    ("halt", Coverage::Driver),
+    ("move", Coverage::Function),
+    ("loadk", Coverage::Function),
+    ("jmp", Coverage::Function),
+    ("jmpf", Coverage::Function),
+    ("jmpset", Coverage::Unsupported),
+    ("binop", Coverage::Partial),
+    ("neg", Coverage::Unsupported),
+    ("not", Coverage::Function),
+    ("closure", Coverage::Driver),
+    ("call", Coverage::Partial),
+    ("callkw", Coverage::Unsupported),
+    ("ret", Coverage::Function),
+    ("retval", Coverage::Driver),
+    ("callmethod", Coverage::Partial),
+    ("callmethodkw", Coverage::Unsupported),
+    ("callspread", Coverage::Unsupported),
+    ("callmethodspread", Coverage::Unsupported),
+    ("spread", Coverage::Unsupported),
+    ("loadtype", Coverage::Unsupported),
+    ("decorate", Coverage::Unsupported),
+    ("paramhooks", Coverage::Unsupported),
+    ("sharedget", Coverage::Unsupported),
+    ("sharedset", Coverage::Unsupported),
+    ("atomicbegin", Coverage::Unsupported),
+    ("atomicend", Coverage::Unsupported),
+    ("atomicabort", Coverage::Unsupported),
+    ("retry", Coverage::Unsupported),
+    ("defmethod", Coverage::Unsupported),
+    ("detach", Coverage::Unsupported),
+    ("detachkw", Coverage::Unsupported),
+    ("detachmethod", Coverage::Unsupported),
+    ("detachmethodkw", Coverage::Unsupported),
+    ("await", Coverage::Unsupported),
+    ("struct", Coverage::Driver),
+    ("enum", Coverage::Unsupported),
+    ("getfield", Coverage::Driver),
+    ("setfield", Coverage::Driver),
+    ("matchstruct", Coverage::Unsupported),
+    ("matchenum", Coverage::Unsupported),
+    ("matchfail", Coverage::Unsupported),
+    ("matchrange", Coverage::Unsupported),
+    ("vector", Coverage::Unsupported),
+    ("map", Coverage::Unsupported),
+    ("deferpush", Coverage::Unsupported),
+    ("deferadd", Coverage::Unsupported),
+    ("deferpeek", Coverage::Unsupported),
+    ("deferpop", Coverage::Unsupported),
+    ("deferscopepop", Coverage::Unsupported),
+    ("matchtype", Coverage::Unsupported),
+    ("deferdepth", Coverage::Unsupported),
+    ("deferabove", Coverage::Unsupported),
+    ("throw", Coverage::Unsupported),
+    ("native", Coverage::Partial),
+];
+
+fn print_coverage(program: &Program) {
+    use std::collections::BTreeMap;
+    let mut counts = BTreeMap::<&'static str, usize>::new();
+    for instruction in &program.code {
+        let (name, coverage) = instruction_coverage(instruction);
+        debug_assert_eq!(
+            INSTRUCTION_CATALOG
+                .iter()
+                .find(|(catalog_name, _)| *catalog_name == name)
+                .map(|(_, catalog_coverage)| catalog_coverage.label()),
+            Some(coverage.label())
+        );
+        *counts.entry(name).or_default() += 1;
+    }
+    println!("coverage\tstatus\topcode\tcount");
+    for (name, coverage) in INSTRUCTION_CATALOG {
+        let count = counts.get(name).copied().unwrap_or_default();
+        let status = coverage.label();
+        println!("{status}\t{name}\t{count}");
+    }
+    println!("\nnative\tstatus\tname\tarity");
+    for native in &program.natives {
+        let name = &program.strings[native.name];
+        let status = if native.arity == 1 && matches!(name.as_str(), "io.write" | "io.print") {
+            "driver"
+        } else {
+            "unsupported"
+        };
+        println!("native\t{status}\t{name}\t{}", native.arity);
+    }
+}
+
 const MAIN_SLOT_LIMIT: usize = 1024;
 const MAIN_INSTRUCTION_LIMIT: usize = 2048;
 const OUTPUT_LIMIT: usize = 1024 * 1024;
@@ -369,6 +540,31 @@ fn run_file(path: &str, args: &[String], stats: bool, profile: bool) -> ExitCode
     )
 }
 
+fn coverage_file(path: &str) -> ExitCode {
+    let Ok(data) = std::fs::read(path) else {
+        eprintln!("Error: file not found '{path}'");
+        return ExitCode::from(2);
+    };
+    let bytecode = match bundle::split(&data) {
+        Ok(Some((_info, bytes))) => bytes,
+        Ok(None) => &data,
+        Err(message) => {
+            eprintln!("error: invalid .mahc file: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    match decode::decode(bytecode) {
+        Ok(program) => {
+            print_coverage(&program);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("error: invalid .mahc file: {}", error.0);
+            ExitCode::from(2)
+        }
+    }
+}
+
 fn fallback(args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> ExitCode {
     let interpreter = std::env::var_os("MAH_VM_FALLBACK").unwrap_or_else(|| "mah-vm".into());
     let error = Command::new(&interpreter).args(args).exec();
@@ -412,6 +608,7 @@ fn main() -> ExitCode {
             );
             ExitCode::SUCCESS
         }
+        [cmd, path] if cmd == "coverage" => coverage_file(path),
         [cmd, flag, path, rest @ ..] if cmd == "run" && flag == "--stats" => {
             run_file(path, rest, true, false)
         }
@@ -422,7 +619,7 @@ fn main() -> ExitCode {
         [cmd, _, _] if cmd == "test" => fallback(args),
         _ => {
             eprintln!(
-                "usage: mah-llvm --version | mah-llvm run [--stats|--profile] <path> [args...] | mah-llvm test <path> <index>"
+                "usage: mah-llvm --version | mah-llvm coverage <path> | mah-llvm run [--stats|--profile] <path> [args...] | mah-llvm test <path> <index>"
             );
             ExitCode::from(2)
         }

@@ -12,8 +12,16 @@ cargo build --locked --release --manifest-path runtime-llvm/Cargo.toml
 make vm
 MAH_VM_FALLBACK="$PWD/runtime/target/release/mah-vm" \
   runtime-llvm/target/release/mah-llvm run --stats program.mahc
+runtime-llvm/target/release/mah-llvm coverage program.mahc
 python3 runtime-llvm/tests/smoke.py
 ```
+
+`coverage` lists every decoded instruction, including those absent from the
+artifact, with an occurrence count and its current status. It also lists
+native declarations present in the artifact. The instruction match is
+exhaustive, so adding a bytecode instruction requires assigning it a coverage
+status before this runtime builds. This structural report does not claim
+semantic or workload coverage.
 
 The executable shares the decoder and decimal code with the existing
 runtime crate. LLVM verifies and compiles eligible functions through
