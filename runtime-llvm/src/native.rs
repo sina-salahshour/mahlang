@@ -112,6 +112,8 @@ enum Binary {
     Idiv,
     Mod,
     Pow,
+    Eq,
+    Neq,
     Lt,
     Le,
     Gt,
@@ -128,6 +130,8 @@ impl Binary {
             BinOp::Idiv => Self::Idiv,
             BinOp::Mod => Self::Mod,
             BinOp::Pow => Self::Pow,
+            BinOp::Eq => Self::Eq,
+            BinOp::Neq => Self::Neq,
             BinOp::Lt => Self::Lt,
             BinOp::Le => Self::Le,
             BinOp::Gt => Self::Gt,
@@ -136,7 +140,32 @@ impl Binary {
         })
     }
 
-    fn evaluate(self, a: &ScalarValue, b: &ScalarValue) -> Option<ScalarValue> {
+    fn evaluate(self, a: &ScalarValue, b: &ScalarValue, heap: &Heap) -> Option<ScalarValue> {
+        if matches!(self, Self::Eq | Self::Neq) {
+            let equal = match (a.number(), b.number()) {
+                (Some(a), Some(b)) => a == b,
+                (None, None) => match (a, b) {
+                    (ScalarValue::Small(a), ScalarValue::Small(b)) if a.tag == b.tag => {
+                        if a.tag == Scalar::HANDLE_TAG {
+                            match (heap.string(*a), heap.string(*b)) {
+                                (Some(a), Some(b)) => a == b,
+                                _ => a.payload == b.payload,
+                            }
+                        } else {
+                            a.payload == b.payload
+                        }
+                    }
+                    (ScalarValue::LocalFunction(a), ScalarValue::LocalFunction(b)) => a == b,
+                    _ => false,
+                },
+                _ => false,
+            };
+            return Some(ScalarValue::boolean(if matches!(self, Self::Eq) {
+                equal
+            } else {
+                !equal
+            }));
+        }
         let (a, b) = (a.number()?, b.number()?);
         let value = match self {
             Self::Add => a.add(&b),
@@ -146,6 +175,7 @@ impl Binary {
             Self::Idiv => a.idiv(&b),
             Self::Mod => a.rem(&b),
             Self::Pow => a.pow(&b),
+            Self::Eq | Self::Neq => unreachable!(),
             Self::Lt => return Some(ScalarValue::boolean(a < b)),
             Self::Le => return Some(ScalarValue::boolean(a <= b)),
             Self::Gt => return Some(ScalarValue::boolean(a > b)),
@@ -346,7 +376,7 @@ fn resume(
                 frame[dest] = ScalarValue::from_number(frame[src].number()?.neg().ok()?);
             }
             Instruction::Binary { op, a, b, dest } => {
-                frame[dest] = op.evaluate(&frame[a], &frame[b])?
+                frame[dest] = op.evaluate(&frame[a], &frame[b], heap)?
             }
             Instruction::Jump { target } => {
                 pc = target;
@@ -531,6 +561,8 @@ fn emit_ir(
                     Binary::Sub => (number, "ssub"),
                     Binary::Mul => (number, "smul"),
                     Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow => unreachable!(),
+                    Binary::Eq => (Scalar::BOOL_TAG, "eq"),
+                    Binary::Neq => (Scalar::BOOL_TAG, "ne"),
                     Binary::Lt => (Scalar::BOOL_TAG, "slt"),
                     Binary::Le => (Scalar::BOOL_TAG, "sle"),
                     Binary::Gt => (Scalar::BOOL_TAG, "sgt"),

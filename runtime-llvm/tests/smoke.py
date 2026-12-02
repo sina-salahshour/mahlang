@@ -81,6 +81,19 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_equality_uses_native_numbers_and_local_managed_strings(self):
+        source = """
+fn equal(a, b) { a == b }
+print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 1 function(s) compiled, 4 native call(s)\n"
+                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"true false true false\n")
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }
