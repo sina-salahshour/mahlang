@@ -324,11 +324,17 @@ independent reference backends and keep their behavior unchanged.
 | P13.4 Remove interpreter fallback | Delete the `MAH_VM_FALLBACK` execution path, `mah-vm` subprocess invocation, embedded Rust VM payload, fallback-only bundle startup and `test` delegation. Replace fallback profiling with coverage diagnostics that make unsupported behavior a test failure. AOT build and launch depend only on the documented LLVM toolchain and platform runtime libraries. | Build and run with `mah-vm` absent from PATH and with `MAH_VM_FALLBACK` set to a program that fails if executed. Run, build, self-contained launch, tests and error cases all succeed without invoking it. Inspect the executable and link dependencies to confirm it contains no VM fallback. |
 | P13.5 Release conformance gate | Run the full compatibility corpus against all reference VMs, include old supported artifacts, randomized bytecode-valid programs and standard-library integration coverage, then publish the inventory with release artifacts. | Every inventory row is complete, the full differential and native suites pass, and CI asserts zero fallback attempts. Any coverage gap blocks the LLVM runtime release. |
 
-P13.1 has started: `mah-llvm coverage FILE` classifies each instruction
+P13.1 is in progress: `mah-llvm coverage FILE` classifies each instruction
 present in an artifact, and its exhaustive match requires new decoded
 instructions to receive an initial status. This is a structural inventory
 only. Native semantic coverage, runtime services, and fallback removal
 remain incomplete.
+
+P13.2 has started with native lowering for numeric negation. The function
+tier continues through the decimal continuation when negating the minimum
+signed integer overflows. A differential fixture checks both paths with the
+Rust fallback set to an unavailable executable. Driver constants now retain
+whole Numbers outside the signed 64-bit range as decimal runtime values.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and

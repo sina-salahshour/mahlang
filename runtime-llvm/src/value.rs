@@ -68,6 +68,18 @@ pub(crate) enum ScalarValue {
 }
 
 impl ScalarValue {
+    pub(crate) fn from_const(value: &Const, strings: &[String]) -> Option<Self> {
+        if let Some(value) = Scalar::from_const(value, strings) {
+            return Some(Self::Small(value));
+        }
+        let value = match value {
+            Const::Int(groups) => Decimal::from_zigzag_groups(groups),
+            Const::Dec(index) => Decimal::parse(strings.get(*index)?)?,
+            Const::None | Const::False | Const::True | Const::Str(_) => return None,
+        };
+        Some(Self::Decimal(value))
+    }
+
     pub(crate) fn from_number(value: Decimal) -> Self {
         Scalar::from_number(&value).map_or_else(|| Self::Decimal(value), Self::Small)
     }

@@ -81,6 +81,18 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_numeric_negation_stays_native(self):
+        source = """
+fn negate(value) { -value }
+print(negate(17), negate(-9))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"-17 9\n")
+
     @unittest.skipUnless(AOT_RUNNER.is_file(), "build the AOT launcher with make llvm")
     def test_bundled_loop_resumes_locally(self):
         with tempfile.TemporaryDirectory() as work:

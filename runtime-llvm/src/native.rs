@@ -43,6 +43,10 @@ enum Instruction {
         src: usize,
         dest: usize,
     },
+    Neg {
+        src: usize,
+        dest: usize,
+    },
     Binary {
         op: Binary,
         a: usize,
@@ -198,6 +202,10 @@ fn decode_instruction(
             src: slot(*a)?,
             dest: slot(*dest)?,
         },
+        RawInstr::Neg { a, dest } => Instruction::Neg {
+            src: slot(*a)?,
+            dest: slot(*dest)?,
+        },
         RawInstr::Jmp { target } => Instruction::Jump { target: *target },
         RawInstr::Jmpf { cond, target } => Instruction::JumpFalse {
             cond: slot(*cond)?,
@@ -304,6 +312,9 @@ fn resume(
             }
             Instruction::Not { src, dest } => {
                 frame[dest] = ScalarValue::boolean(!frame[src].truthy(heap)?)
+            }
+            Instruction::Neg { src, dest } => {
+                frame[dest] = ScalarValue::from_number(frame[src].number()?.neg().ok()?);
             }
             Instruction::Binary { op, a, b, dest } => {
                 frame[dest] = op.evaluate(&frame[a], &frame[b])?
@@ -456,6 +467,12 @@ fn emit_ir(
                     "  store {{i64, i64}} %pair{pc}, ptr %s{dest}\n  br label %pc{next}"
                 )
                 .unwrap();
+            }
+            Instruction::Neg { src, dest } => {
+                let number = Scalar::NUMBER_TAG;
+                writeln!(ir,
+                    "  %value{pc} = load {{i64, i64}}, ptr %s{src}\n  %tag{pc} = extractvalue {{i64, i64}} %value{pc}, 1\n  %is_number{pc} = icmp eq i64 %tag{pc}, {number}\n  br i1 %is_number{pc}, label %neg{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nneg{pc}:\n  %payload{pc} = extractvalue {{i64, i64}} %value{pc}, 0\n  %checked{pc} = call {{i64, i1}} @llvm.ssub.with.overflow.i64(i64 0, i64 %payload{pc})\n  %overflow{pc} = extractvalue {{i64, i1}} %checked{pc}, 1\n  br i1 %overflow{pc}, label %guard{pc}, label %store{pc}\nstore{pc}:\n  %result{pc} = extractvalue {{i64, i1}} %checked{pc}, 0\n  %pair{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {number}}}, i64 %result{pc}, 0\n  store {{i64, i64}} %pair{pc}, ptr %s{dest}\n  br label %pc{}", GUARD_EXIT | pc, pc + 1
+                ).unwrap();
             }
             Instruction::Binary { op, a, b, dest } => {
                 let number = Scalar::NUMBER_TAG;

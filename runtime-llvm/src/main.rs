@@ -61,7 +61,7 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::Jmpf { .. } => ("jmpf", Function),
         RawInstr::Jmpset { .. } => ("jmpset", Unsupported),
         RawInstr::BinOp { .. } => ("binop", Partial),
-        RawInstr::Neg { .. } => ("neg", Unsupported),
+        RawInstr::Neg { .. } => ("neg", Partial),
         RawInstr::Not { .. } => ("not", Function),
         RawInstr::Closure { .. } => ("closure", Driver),
         RawInstr::Call { .. } => ("call", Partial),
@@ -120,7 +120,7 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("jmpf", Coverage::Function),
     ("jmpset", Coverage::Unsupported),
     ("binop", Coverage::Partial),
-    ("neg", Coverage::Unsupported),
+    ("neg", Coverage::Partial),
     ("not", Coverage::Function),
     ("closure", Coverage::Driver),
     ("call", Coverage::Partial),
@@ -346,7 +346,7 @@ fn run(
                         program.strings.get(*s)?,
                         scalar_roots(&frame, Some(&retval)),
                     )?),
-                    _ => ScalarValue::Small(Scalar::from_const(constant, &program.strings)?),
+                    _ => ScalarValue::from_const(constant, &program.strings)?,
                 };
             }
             RawInstr::Move { src, dest } => {
