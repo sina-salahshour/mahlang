@@ -252,6 +252,18 @@ impl Heap {
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<ScalarValue> {
         let text = self.string(recv)?.to_owned();
+        if name == "lines" && args.is_empty() {
+            let parts = text.lines().map(str::to_owned).collect::<Vec<_>>();
+            let mut roots: Vec<Scalar> = roots.into_iter().collect();
+            let mut values = Vec::with_capacity(parts.len());
+            for part in parts {
+                let value = self.allocate_string(&part, roots.iter().copied())?;
+                roots.push(value);
+                values.push(ScalarValue::Small(value));
+            }
+            let vector = self.allocate_vector(values, roots.iter().copied())?;
+            return Some(ScalarValue::Small(vector));
+        }
         if let ("split", [separator, limit]) = (name, args) {
             let max = if separator.small()?.tag == Scalar::NONE.tag
                 && separator.small()?.payload == Scalar::NONE.payload

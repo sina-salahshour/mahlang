@@ -668,6 +668,25 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, b"2\n")
 
+    def test_string_lines_allocates_managed_vector_without_fallback(self):
+        program = Program(
+            strings=["io.print", "lines", "len", "a\nb\n"],
+            constants=[Const(TAG_STR, 3)],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 7, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("callmethod", ((0, 0), 1, (), None)),
+                Instr("retval", ((0, 1),)),
+                Instr("callmethod", ((0, 1), 2, (), None)),
+                Instr("retval", ((0, 2),)),
+                Instr("native", (0, ((0, 2),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"2\n")
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }

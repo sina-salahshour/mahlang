@@ -351,7 +351,7 @@ full local continuation values, including Decimal values and managed
 references. Numeric Map keys compare by numeric value; duplicate Map literal
 keys retain their first position and final assigned value. Equality preserves
 managed container identity and compares supported scalar values by value.
-The direct String method subset is `len`, `char_at`, `split`, `starts_with`,
+The direct String method subset is `len`, `char_at`, `split`, `lines`, `starts_with`,
 `ends_with`, `contains`, `repeat`, case conversion, and trimming.
 Single and global string replacement, `parse_number`, `pad_start`, and
 `pad_end` are also supported. `index_of` returns the declared `Option` enum.
