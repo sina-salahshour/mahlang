@@ -374,16 +374,38 @@ fn run(
                 trait_,
             } => {
                 let method = program.strings.get(*name)?;
-                let recv = frame.get(slot(*recv)?)?.small()?;
+                let recv_value = frame.get(slot(*recv)?)?.small()?;
                 let trait_name = trait_.and_then(|index| program.strings.get(index));
                 match (
                     trait_name.map(String::as_str),
                     method.as_str(),
                     args.as_slice(),
                 ) {
+                    (None, "len", []) => {
+                        let len = heap.collection_len(recv_value)?;
+                        retval = ScalarValue::from_number(mah_vm::decimal::Decimal::from_i64(
+                            i64::try_from(len).ok()?,
+                        ));
+                    }
+                    (None, "push", [value]) => {
+                        let value = frame.get(slot(*value)?)?.clone();
+                        heap.vector_push(recv_value, value)?;
+                        retval = ScalarValue::Small(Scalar::NONE);
+                    }
+                    (None, "push_start", [value]) => {
+                        let value = frame.get(slot(*value)?)?.clone();
+                        heap.vector_push_start(recv_value, value)?;
+                        retval = ScalarValue::Small(Scalar::NONE);
+                    }
+                    (None, "pop", []) => {
+                        retval = heap.vector_pop(recv_value, false)?;
+                    }
+                    (None, "pop_start", []) => {
+                        retval = heap.vector_pop(recv_value, true)?;
+                    }
                     (None, method, args) => {
                         let operation = StringMethod::decode(method)?;
-                        let recv = heap.string_object(recv)?;
+                        let recv = heap.string_object(recv_value)?;
                         let arg = match (operation, args) {
                             (StringMethod::Len, []) => None,
                             (StringMethod::Len, _) => return None,
@@ -394,12 +416,12 @@ fn run(
                     }
                     (Some("Index"), "index", [key]) => {
                         let key = frame.get(slot(*key)?)?.clone();
-                        retval = heap.index(recv, &key)?;
+                        retval = heap.index(recv_value, &key)?;
                     }
                     (Some("IndexAssign"), "index_assign", [key, value]) => {
                         let key = frame.get(slot(*key)?)?.clone();
                         let value = frame.get(slot(*value)?)?.clone();
-                        heap.index_assign(recv, key, value)?;
+                        heap.index_assign(recv_value, key, value)?;
                         retval = ScalarValue::Small(Scalar::NONE);
                     }
                     _ => return None,

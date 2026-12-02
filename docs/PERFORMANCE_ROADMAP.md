@@ -351,8 +351,9 @@ full local continuation values, including Decimal values and managed
 references. Numeric Map keys compare by numeric value. Equality preserves
 managed container identity and compares supported scalar values by value.
 These operations are still partial: closure captures, invalid-key and out-of-range assignment
-diagnostics, collection methods, and several other runtime types remain
-unsupported. Enum and struct field operations, variant matching, type checks,
+diagnostics, collection methods beyond `len`, `push`, `push_start`, `pop`, and
+`pop_start`, and several other runtime types remain unsupported. Enum and
+struct field operations, variant matching, type checks,
 numeric and string range checks, string concatenation and comparison have
 focused parity fixtures. Every instruction status remains partial unless all
 of its operand and value shapes have complete native semantics.

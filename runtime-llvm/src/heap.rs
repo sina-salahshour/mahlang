@@ -219,6 +219,46 @@ impl Heap {
         })
     }
 
+    pub(crate) fn collection_len(&self, value: Scalar) -> Option<usize> {
+        match self.object(value)? {
+            Object::String(string) => Some(string.char_count()),
+            Object::Vector(items) => Some(items.len()),
+            Object::Map(pairs) => Some(pairs.len()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn vector_push(&mut self, recv: Scalar, value: ScalarValue) -> Option<()> {
+        let Object::Vector(items) = self.objects.get_mut(handle_index(recv)?)?.as_mut()? else {
+            return None;
+        };
+        items.push(value);
+        Some(())
+    }
+
+    pub(crate) fn vector_push_start(&mut self, recv: Scalar, value: ScalarValue) -> Option<()> {
+        let Object::Vector(items) = self.objects.get_mut(handle_index(recv)?)?.as_mut()? else {
+            return None;
+        };
+        items.insert(0, value);
+        Some(())
+    }
+
+    pub(crate) fn vector_pop(&mut self, recv: Scalar, start: bool) -> Option<ScalarValue> {
+        let Object::Vector(items) = self.objects.get_mut(handle_index(recv)?)?.as_mut()? else {
+            return None;
+        };
+        Some(if start {
+            if items.is_empty() {
+                ScalarValue::Small(Scalar::NONE)
+            } else {
+                items.remove(0)
+            }
+        } else {
+            items.pop().unwrap_or(ScalarValue::Small(Scalar::NONE))
+        })
+    }
+
     fn field_index(&self, program: &Program, value: Scalar, name: usize) -> Option<usize> {
         let names = match self.object(value)? {
             Object::Struct { type_index, .. } => {
