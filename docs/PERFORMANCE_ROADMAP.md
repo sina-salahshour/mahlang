@@ -342,7 +342,8 @@ decimal continuation, with differential coverage for their basic numeric
 results. Equality handles integer numbers in LLVM and resumes for managed
 strings and other local values. Logical `&` and `|` operations resume locally
 for managed truthiness and return the reference runtime's boolean results.
-This still does not cover every comparison, decimal operation or bytecode
+Ordered comparisons now resume locally for managed strings and use LLVM for
+integer numbers. This still does not cover every decimal operation or bytecode
 instruction.
 
 A partial conversion may keep working behind an explicit experimental
