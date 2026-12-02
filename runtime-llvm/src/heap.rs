@@ -373,6 +373,19 @@ impl Heap {
         self.allocate_vector(values, roots)
     }
 
+    pub(crate) fn collection_copy(
+        &mut self,
+        recv: Scalar,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        let object = match self.object(recv)? {
+            Object::Vector(items) => Object::Vector(items.clone()),
+            Object::Map(pairs) => Object::Map(pairs.clone()),
+            _ => return None,
+        };
+        self.allocate(object, roots)
+    }
+
     fn field_index(&self, program: &Program, value: Scalar, name: usize) -> Option<usize> {
         let names = match self.object(value)? {
             Object::Struct { type_index, .. } => {

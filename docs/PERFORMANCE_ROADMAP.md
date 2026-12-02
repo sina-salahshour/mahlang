@@ -356,7 +356,8 @@ The direct String method subset is `len`, `char_at`, `starts_with`,
 These operations are still partial: closure captures, invalid-key and
 out-of-range assignment diagnostics, collection methods beyond `len`,
 `push`, `push_start`, `pop`, `pop_start`, `has`, `remove`, `keys`, and
-`values`, and several other runtime types remain unsupported. Enum and
+`values`, and shallow `copy`; deep copy and several other runtime types remain
+unsupported. Enum and
 struct field operations, variant matching, type checks,
 numeric and string range checks, String multiplication/repetition,
 concatenation and comparison have

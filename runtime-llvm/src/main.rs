@@ -403,6 +403,20 @@ fn run(
                     (None, "pop_start", []) => {
                         retval = heap.vector_pop(recv_value, true)?;
                     }
+                    (None, "copy", []) => {
+                        retval = ScalarValue::Small(
+                            heap.collection_copy(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                        );
+                    }
+                    (None, "copy", [deep]) => {
+                        let deep = frame.get(slot(*deep)?)?;
+                        if deep.truthy(&heap)? {
+                            return None;
+                        }
+                        retval = ScalarValue::Small(
+                            heap.collection_copy(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                        );
+                    }
                     (None, "has", [key]) => {
                         let key = frame.get(slot(*key)?)?.clone();
                         retval = ScalarValue::boolean(heap.map_has(recv_value, &key)?);

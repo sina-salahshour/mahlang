@@ -511,6 +511,47 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, "🌿\né\n".encode())
 
+    def test_collection_copy_is_shallow_and_preserves_identity(self):
+        program = Program(
+            strings=["io.print", "Index", "index", "IndexAssign", "index_assign", "copy", "key"],
+            constants=[Const(TAG_INT, 10), Const(TAG_INT, 20), Const(TAG_INT, 0), Const(TAG_STR, 6)],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 28, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("loadk", (3, (0, 3))),
+                Instr("vector", (((0, 0),), (0, 4))),
+                Instr("callmethod", ((0, 4), 5, (), None)),
+                Instr("retval", ((0, 5),)),
+                Instr("callmethod", ((0, 4), 4, ((0, 2), (0, 1)), 3)),
+                Instr("callmethod", ((0, 5), 2, ((0, 2),), 1)),
+                Instr("retval", ((0, 6),)),
+                Instr("native", (0, ((0, 6),), None)),
+                Instr("callmethod", ((0, 4), 2, ((0, 2),), 1)),
+                Instr("retval", ((0, 6),)),
+                Instr("native", (0, ((0, 6),), None)),
+                Instr("neq", ((0, 4), (0, 5), (0, 7))),
+                Instr("native", (0, ((0, 7),), None)),
+                Instr("map", (((0, 3), (0, 0)), (0, 8))),
+                Instr("callmethod", ((0, 8), 5, (), None)),
+                Instr("retval", ((0, 9),)),
+                Instr("callmethod", ((0, 8), 4, ((0, 3), (0, 1)), 3)),
+                Instr("callmethod", ((0, 9), 2, ((0, 3),), 1)),
+                Instr("retval", ((0, 10),)),
+                Instr("native", (0, ((0, 10),), None)),
+                Instr("callmethod", ((0, 8), 2, ((0, 3),), 1)),
+                Instr("retval", ((0, 10),)),
+                Instr("native", (0, ((0, 10),), None)),
+                Instr("neq", ((0, 8), (0, 9), (0, 11))),
+                Instr("native", (0, ((0, 11),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"10\n20\ntrue\n10\n20\ntrue\n")
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }
