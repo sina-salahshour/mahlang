@@ -345,9 +345,10 @@ for managed truthiness and return the reference runtime's boolean results.
 Ordered comparisons now resume locally for managed strings and use LLVM for
 integer numbers. String concatenation resumes locally and allocates through
 the managed heap. This still does not cover every decimal operation or
-bytecode instruction. Decimal function arguments now enter a local
-continuation without invoking the external VM, but this path does not execute
-LLVM machine code and remains a migration gap for P13.2.
+bytecode instruction. Top-level string methods now use the same managed
+runtime helpers as function continuations. Decimal function arguments enter a
+local continuation without invoking the external VM, but this path does not
+execute LLVM machine code and remains a migration gap for P13.2.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and

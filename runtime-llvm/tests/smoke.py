@@ -81,6 +81,15 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_driver_dispatches_string_methods_without_vm_fallback(self):
+        source = 'print("Mahlang".starts_with("Mah"), "Mahlang".len(), "compiler".contains("pil"))\n'
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"true 7 true\n")
+
     def test_decimal_arguments_enter_local_continuation_without_vm_fallback(self):
         source = """
 fn add(a, b) { a + b }

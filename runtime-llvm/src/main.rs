@@ -26,6 +26,7 @@ use std::process::{Command, ExitCode};
 use mah_vm::decode::{Addr, Const, Program, RawInstr};
 use mah_vm::{bundle, decode};
 
+use abi::StringMethod;
 use heap::Heap;
 use native::Backend;
 use value::{Scalar, ScalarValue, scalar_roots};
@@ -355,6 +356,22 @@ fn run(
             RawInstr::Not { a, dest } => {
                 let value = !frame.get(slot(*a)?)?.truthy(&heap)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(value);
+            }
+            RawInstr::CallMethod {
+                recv,
+                name,
+                args,
+                trait_: None,
+            } => {
+                let operation = StringMethod::decode(program.strings.get(*name)?)?;
+                let recv = heap.string_object(frame.get(slot(*recv)?)?.small()?)?;
+                let arg = match (operation, args.as_slice()) {
+                    (StringMethod::Len, []) => None,
+                    (StringMethod::Len, _) => return None,
+                    (_, [arg]) => Some(heap.string(frame.get(slot(*arg)?)?.small()?)?),
+                    _ => return None,
+                };
+                retval = operation.evaluate(recv, arg)?;
             }
             RawInstr::Jmp { target } if *target > pc => {
                 pc = *target;
