@@ -8,12 +8,12 @@ used for verification.
 From the repository root:
 
 ```sh
-cargo build --locked --release --manifest-path runtime-llvm/Cargo.toml
-make vm
+make vm llvm
 MAH_VM_FALLBACK="$PWD/runtime/target/release/mah-vm" \
   runtime-llvm/target/release/mah-llvm run --stats program.mahc
 runtime-llvm/target/release/mah-llvm coverage program.mahc
 python3 runtime-llvm/tests/smoke.py
+python3 runtime-llvm/tests/wire.py
 make check-llvm-inventory
 python3 runtime-llvm/inventory.py --json
 ```
@@ -25,14 +25,28 @@ exhaustive, so adding a bytecode instruction requires assigning it a coverage
 status before this runtime builds. This structural report does not claim
 semantic or workload coverage.
 
-The [runtime inventory](inventory.tsv) records support for MAHC headers,
-wire opcodes, sections, and native declarations. Run
-`python3 runtime-llvm/inventory.py` for status totals or pass `--json` for
-the versioned report with per-row details.
-`make check-llvm-inventory` checks the catalog against the Python format
-tables, Python native registry, Rust decoder, and Rust linker. The smoke
-suite exercises a scalar call on every supported minor against both
-references, using JIT and, when built, AOT.
+## Coverage inventory
+
+The checked-in `inventory*.tsv` tables cover the MAHC wire format,
+built-ins, methods, dispatch, natives, standard-library services, errors,
+and CLI modes. Run `python3 runtime-llvm/inventory.py` for status totals or
+pass `--json` for schema version 2 with per-row owners, version ranges,
+implementation paths, and fixtures.
+
+`reference_fixtures` contains Python unittest selectors for the relevant
+reference cases or suites. Run these with `python3 -m unittest SELECTOR`
+or prefix that command with `MAH_TEST_VM=rust` to select the Rust VM for
+VM-backed tests. `decoder_fixtures` names structural tests.
+`llvm_fixture` and `dynamic_coverage` describe the LLVM evidence and
+its scope. Rows with partial or missing coverage record the gap.
+
+`make check-llvm-inventory` runs the declaration and fixture checks used
+in CI. The smoke suite executes scalar calls on every supported MAHC
+minor against both references with JIT and AOT. The wire suite compares
+decoded opcode counts and malformed-input diagnostics without executing
+the inspected programs.
+
+## Execution
 
 The executable shares the decoder and decimal code with the existing
 runtime crate. LLVM verifies and compiles eligible functions through

@@ -2,19 +2,17 @@
 
 | Overall progress sheet | Estimate |
 |---|---:|
-| **P13 complete** | **10%** |
-| Current phase | P13.1 inventory and P13.2 semantics, both in progress |
-| Completed phase gates | 0 of 5 |
+| **P13 complete** | **21%** |
+| Current phase | P13.2 semantics in progress |
+| Completed phase gates | 1 of 5 |
 | Reference VM fallback allowed at release | No |
-| Last reviewed | 2026-12-02 |
+| Last reviewed | 2026-12-03 |
 
-The percentage is a planning estimate, not an opcode count or a claim that
-the LLVM runtime is production-complete. It uses phase weights of 15% for
-P13.1, 45% for P13.2, 25% for P13.3, 10% for P13.4, and 5% for P13.5.
-Current phase estimates are 25%, 10%, 5%, 0%, and 0%, respectively; the
-weighted result is 9.5%, rounded to 10%. Replace these estimates with
-inventory-derived measurements once P13.1's machine-readable catalog is
-complete. No phase currently passes its exit gate.
+The weighted estimate uses phase weights of 15%, 45%, 25%, 10%, and 5%
+for P13.1 through P13.5. P13.1 has passed its inventory gate. The remaining
+phase estimates are 10%, 5%, 0%, and 0%. The weighted total is 20.75%,
+rounded to 21%. LLVM implementation coverage is tracked separately in the
+catalog.
 
 ## Objective and invariants
 
@@ -63,65 +61,69 @@ run through the local continuation rather than compiled machine code. See
 
 ## P13.1 — Runtime contract and coverage inventory
 
-**Status: in progress (estimated 25%).** The initial catalog contains 23
-MAHC version rows, 68 wire opcode rows, 115 native declarations, and 11
-known bytecode sections. A scalar call-and-print fixture compares both
-reference VMs with JIT and AOT across MAHC 1.0 through 1.22.
-Version and opcode rows with direct execution remain partial pending
-coverage of their semantic variants and failure behavior.
+**Status: complete.** The catalog has 1,374 rows across 20 categories.
+It covers all 23 supported MAHC minors, 68 wire opcodes, 11 known sections,
+115 native declarations, 63 native methods, and 122 standard-library extern
+declarations, including aliases. The remaining rows cover operand and
+payload variants, decoder diagnostics, built-in types and traits,
+operators, dispatch, reflection, decorators, standard-library exports,
+services, scheduler transitions, concurrency, error behavior, and CLI
+entry points.
 
-The current `mah-llvm coverage FILE` command classifies instruction kinds
-found in an artifact. Its exhaustive instruction match is useful for
-structural drift, but it does not yet account for all versions, operand
-shapes, values, methods, natives, errors, services, schedulers, or CLI
-behavior.
+The catalog has 372 partial rows and 1,002 missing rows. It records scoped
+LLVM fixture evidence for 217 rows. The JIT and AOT runners execute the
+scalar version fixture across MAHC 1.0 through 1.22. The cross-decoder
+fixture inspects every wire opcode, checks all 27 opcode version gates,
+and compares 11 malformed inputs. The shared decoder checks do not promote
+a runtime operation to complete.
 
-The [catalog](../runtime-llvm/inventory.tsv) records opcode encodings,
-introduction minors, wire operand sequences, native arities, and section
-IDs. For sections, the version range records when decoders accept the
-section. META is optional on all supported headers and was introduced to
-encoders in 1.14. A no-fallback fixture verifies that the JIT skips unknown
-optional sections and rejects unknown, duplicate, or version-ineligible
-sections before producing output. Section payload variants still need
-separate evidence. The native rows use the Python runtime registry and
-the Rust linker's names and arities. Scalar output has direct LLVM native
-parity evidence. Run
-`make check-llvm-inventory` to check it against the Python format tables
-and Rust decoder. `python3 runtime-llvm/inventory.py --json` emits the
-versioned report. The phase checkboxes below track coverage of the full
-runtime contract.
+Run `make check-llvm-inventory` for the same drift checks used by the
+[LLVM inventory workflow](../.github/workflows/llvm-inventory.yml).
+The checks use Python format tables, the compiler's standard-library
+declarations, both native registries, both decoders, and the live Rust
+method and built-in type tables. The catalog explicitly records the
+pre-existing difference in `RuntimeError.Printable.to_string` registration.
+Python registers the trait method and Rust supplies generic structural
+formatting without that registration.
+
+`python3 runtime-llvm/inventory.py --json` emits schema version 2. Each row
+has an owner and a named reference fixture or suite to use for parity.
+`llvm_fixture` and `dynamic_coverage` record existing LLVM evidence.
+`decoder_fixtures` links structural cross-decoder checks. A row can use a
+reference suite while its specific behavior still needs a direct parity
+case. `mah-llvm coverage FILE` reports instruction counts for one artifact.
 
 ### Work items
 
-- [ ] Enumerate every supported MAHC minor version and version-gated opcode,
+- [x] Enumerate every supported MAHC minor version and version-gated opcode,
   native declaration, native method, type, and bytecode section from the
   decoder and format tables.
-- [ ] Enumerate each opcode's operand shapes and semantic variants, not just
+- [x] Enumerate each opcode's operand shapes and semantic variants, not just
   its opcode number. Include branch targets, optional operands, variadic
   operands, register/address forms, and debug metadata.
-- [ ] Enumerate built-in types, operators, dynamic and trait methods,
+- [x] Enumerate built-in types, operators, dynamic and trait methods,
   reflection operations, decorators, and native method signatures from the
   resolver, runtime method tables, and bytecode format.
-- [ ] Enumerate all standard-library extern declarations and their
+- [x] Enumerate all standard-library extern declarations and their
   implementation paths. Include filesystem, process, socket, HTTP, time,
   random, regex, I/O, reflection, bytes, promises, threads, and channels.
-- [ ] Enumerate observable error paths: malformed artifacts, type/arity
+- [x] Enumerate observable error paths: malformed artifacts, type/arity
   errors, indexing and range errors, checked errors, thrown values,
   `defer`, cancellation, I/O failures, and source-location/backtrace output.
-- [ ] Enumerate CLI commands and modes (`run`, `build`, `test`, `coverage`,
+- [x] Enumerate CLI commands and modes (`run`, `build`, `test`, `coverage`,
   profiling/statistics, bundle/self-contained modes, and argument/env
   handling) for both JIT and AOT executables.
-- [ ] Add a checked-in, machine-readable coverage catalog. Every row must
+- [x] Add a checked-in, machine-readable coverage catalog. Every row must
   record: stable identifier, supported version range, operand/value shape,
   reference implementation, LLVM implementation/helper, parity fixture,
   dynamic coverage, and status (`missing`, `partial`, or `complete`).
-- [ ] Separate structural classification from dynamic parity. Mark an
+- [x] Separate structural classification from dynamic parity. Mark an
   operation complete only when all valid shapes and applicable failure
   behavior have direct LLVM implementation and tests.
-- [ ] Make CI compare the inventory against decoder/runtime declarations so
+- [x] Make CI compare the inventory against decoder/runtime declarations so
   new operations cannot silently appear unclassified. Require a fixture for
   every complete row and a reason/owner for every partial row.
-- [ ] Add a report mode that emits stable machine-readable output (for
+- [x] Add a report mode that emits stable machine-readable output (for
   example JSON) as well as a readable terminal summary. Keep per-file
   artifact coverage separate from the complete runtime catalog.
 
@@ -321,9 +323,7 @@ unclassified row blocks the LLVM runtime release.
 
 ## Recommended implementation order
 
-1. Finish P13.1's declaration-derived catalog and drift check. This makes
-   the large remaining surface visible and gives every slice a closure
-   criterion.
+1. P13.1's declaration-derived catalog and drift check are complete.
 2. Finish P13.2 by value family and instruction family, prioritizing
    closures/calls, errors/unwinding, and complete bytecode semantics.
 3. Implement P13.3 services from deterministic primitives outward: I/O and

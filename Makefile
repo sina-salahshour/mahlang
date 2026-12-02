@@ -47,6 +47,7 @@ llvm:
 
 check-llvm-inventory:
 	$(PYTHON) runtime-llvm/inventory.py
+	$(PYTHON) runtime-llvm/tests/test_inventory.py
 	$(CARGO) test --locked --manifest-path runtime/Cargo.toml --lib llvm_inventory_
 
 bench: vm

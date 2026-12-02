@@ -296,7 +296,7 @@ to measure arithmetic-job throughput with the same heap sizes.
 
 See [the P13 milestone checklist](MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md)
 for the detailed remaining work and weighted overall progress sheet (currently
-estimated at 10%; no P13 phase exit gate is complete).
+estimated at 21% with P13.1 complete).
 
 **Goal:** make the standalone LLVM backend execute every valid, currently
 supported Mah program without delegating execution or tests to the Rust VM.
@@ -328,16 +328,14 @@ independent reference backends and keep their behavior unchanged.
 | P13.4 Remove interpreter fallback | Delete the `MAH_VM_FALLBACK` execution path, `mah-vm` subprocess invocation, embedded Rust VM payload, fallback-only bundle startup and `test` delegation. Replace fallback profiling with coverage diagnostics that make unsupported behavior a test failure. AOT build and launch depend only on the documented LLVM toolchain and platform runtime libraries. | Build and run with `mah-vm` absent from PATH and with `MAH_VM_FALLBACK` set to a program that fails if executed. Run, build, self-contained launch, tests and error cases all succeed without invoking it. Inspect the executable and link dependencies to confirm it contains no VM fallback. |
 | P13.5 Release conformance gate | Run the full compatibility corpus against all reference VMs, include old supported artifacts, randomized bytecode-valid programs and standard-library integration coverage, then publish the inventory with release artifacts. | Every inventory row is complete, the full differential and native suites pass, and CI asserts zero fallback attempts. Any coverage gap blocks the LLVM runtime release. |
 
-P13.1 is in progress. The [runtime catalog](../runtime-llvm/inventory.tsv)
-records all 23 supported MAHC version headers, 68 wire opcodes, 115
-native declarations, and 11 known sections with their required or optional status.
-`make check-llvm-inventory` checks the catalog against the Python format
-tables and registry, Rust decoder, and Rust linker.
-`python3 runtime-llvm/inventory.py --json` emits
-the catalog, including recorded parity evidence. `mah-llvm coverage FILE`
-continues to report instruction counts for a single artifact. Opcode
-semantics, section payload variants, builtins, native signatures, services,
-errors, and concurrency still require inventory work.
+P13.1 is complete. The [runtime inventory](../runtime-llvm/README.md#coverage-inventory)
+has 1,374 rows covering the wire format, built-ins and dispatch, native and
+standard-library declarations, services, scheduler and thread operations,
+errors, and CLI and bundle modes. Each row identifies a reference fixture
+or suite and records any existing LLVM evidence. The inventory classifies
+372 rows as partial and 1,002 as missing. P13.2 and P13.3 use those rows to
+track direct implementation and parity. `make check-llvm-inventory` runs
+the CI gate and `python3 runtime-llvm/inventory.py --json` emits the report.
 
 P13.2 is in progress. LLVM lowers signed negation, integer arithmetic and
 comparisons, logical not, jumps, and optional-parameter checks. Division,
