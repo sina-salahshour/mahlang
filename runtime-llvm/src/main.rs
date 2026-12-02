@@ -375,7 +375,7 @@ fn run(
                 };
                 let args = args
                     .iter()
-                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .map(|addr| frame.get(slot(*addr)?).cloned())
                     .collect::<Option<Vec<_>>>()?;
                 *fallback_site = FallbackSite::JitOrAotCall { pc, function: func };
                 if backend.is_none() {
@@ -383,7 +383,7 @@ fn run(
                 }
                 let backend = backend.as_mut()?;
                 retval = heap.with_roots(scalar_roots(&frame, Some(&retval)), |heap| {
-                    backend.call(program, func, args, heap)
+                    backend.call_values(program, func, args, heap)
                 })?;
             }
             RawInstr::Retval { dest } => *frame.get_mut(slot(*dest)?)? = retval.clone(),

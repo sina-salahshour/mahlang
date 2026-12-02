@@ -384,12 +384,11 @@ fn resume(
     backend: &mut Backend,
     program: &Program,
     mut pc: usize,
-    frame: Vec<Scalar>,
+    mut frame: Vec<ScalarValue>,
     heap: &mut Heap,
     depth: usize,
     visitor_active: bool,
 ) -> Option<ScalarValue> {
-    let mut frame: Vec<_> = frame.into_iter().map(ScalarValue::Small).collect();
     let mut retval = frame.pop().filter(|value| {
         value
             .small()
@@ -798,6 +797,61 @@ impl Backend {
         self.call_with_visitor(program, index, frame, heap, None, 0)
     }
 
+    pub(crate) fn call_values(
+        &mut self,
+        program: &Program,
+        index: usize,
+        mut frame: Vec<ScalarValue>,
+        heap: &mut Heap,
+    ) -> Option<ScalarValue> {
+        if frame.iter().all(|value| value.small().is_some()) {
+            return self.call(
+                program,
+                index,
+                frame
+                    .into_iter()
+                    .map(|value| value.small())
+                    .collect::<Option<Vec<_>>>()?,
+                heap,
+            );
+        }
+        let func = program.functions.get(index)?;
+        let entry = usize::try_from(func.entry).ok()?;
+        let slots = usize::try_from(func.slot_count).ok()?;
+        let param_count = usize::try_from(func.param_count).ok()?;
+        let required = func
+            .params
+            .as_ref()
+            .map(|params| {
+                params
+                    .iter()
+                    .filter(|(_, has_default)| !has_default)
+                    .count()
+            })
+            .unwrap_or(param_count);
+        if index == 0
+            || func.rest != 0
+            || frame.len() < required
+            || frame.len() > param_count
+            || slots > SLOT_LIMIT
+        {
+            return None;
+        }
+        frame.resize(
+            param_count,
+            ScalarValue::Small(Scalar {
+                payload: 0,
+                tag: abi::UNSET_TAG,
+            }),
+        );
+        frame.resize(slots, ScalarValue::Small(Scalar::NONE));
+        frame.push(ScalarValue::Small(Scalar {
+            payload: 0,
+            tag: abi::UNSET_TAG,
+        }));
+        resume(self, program, entry, frame, heap, 0, false)
+    }
+
     fn call_with_visitor<'a>(
         &mut self,
         program: &'a Program,
@@ -889,7 +943,7 @@ impl Backend {
                 self,
                 program,
                 result & !GUARD_EXIT,
-                frame,
+                frame.into_iter().map(ScalarValue::Small).collect(),
                 context.heap,
                 depth,
                 visitor_active,

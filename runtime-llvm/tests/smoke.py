@@ -81,6 +81,18 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_decimal_arguments_enter_local_continuation_without_vm_fallback(self):
+        source = """
+fn add(a, b) { a + b }
+print(add(9223372036854775808, 1))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"9223372036854775809\n")
+
     def test_string_concatenation_resumes_with_managed_allocation(self):
         source = """
 fn cat(a, b) { a + b }
@@ -361,12 +373,13 @@ print(starts("Mah", 1))
         )
         self.assertEqual(result.returncode, 1)
 
-    def test_unsupported_numbers_fall_back(self):
+    def test_decimal_values_use_local_continuation_without_vm_fallback(self):
         for value in ("1.25", "9223372036854775808", "1" + "0" * 100):
             with self.subTest(value=value):
                 self.compare(
                     compile_to_bytes(text=f'fn identity(x) {{ x }}\nprint("once")\nprint(identity({value}))'),
-                    stats=b"LLVM JIT: using interpreter fallback\n",
+                    stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+                    no_fallback=True,
                 )
 
     def test_fallback_preserves_output_and_error_location(self):
