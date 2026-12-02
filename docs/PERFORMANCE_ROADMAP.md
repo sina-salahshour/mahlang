@@ -334,13 +334,16 @@ P13.2 has started with native lowering for numeric negation. Decimal
 constants outside the signed 64-bit range now trigger a local continuation,
 which preserves the arbitrary precision value semantics. Differential smoke
 coverage checks signed negation and a folded minimum-integer expression with
-the Rust fallback set to an unavailable executable. Optional-parameter `jmpset` now has native and continuation behavior, and
-calls initialize omitted optional slots with the bytecode runtime's absent
-value. Division, integer division, remainder and exponentiation now enter the
-same local decimal continuation, with differential coverage for their basic
-numeric results. Equality handles integer numbers in LLVM and resumes for
-managed strings and other local values. This still does not cover every
-comparison, decimal operation or bytecode instruction.
+the Rust fallback set to an unavailable executable. Optional-parameter
+`jmpset` now has native and continuation behavior, and calls initialize
+omitted optional slots with the bytecode runtime's absent value. Division,
+integer division, remainder and exponentiation now enter the same local
+decimal continuation, with differential coverage for their basic numeric
+results. Equality handles integer numbers in LLVM and resumes for managed
+strings and other local values. Logical `&` and `|` operations resume locally
+for managed truthiness and return the reference runtime's boolean results.
+This still does not cover every comparison, decimal operation or bytecode
+instruction.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and
