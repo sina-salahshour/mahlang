@@ -434,7 +434,8 @@ fn run(
                     }
                     (Some("Index"), "index", [key]) => {
                         let key = frame.get(slot(*key)?)?.clone();
-                        retval = heap.index(recv_value, &key)?;
+                        retval =
+                            heap.index(recv_value, &key, scalar_roots(&frame, Some(&retval)))?;
                     }
                     (Some("IndexAssign"), "index_assign", [key, value]) => {
                         let key = frame.get(slot(*key)?)?.clone();

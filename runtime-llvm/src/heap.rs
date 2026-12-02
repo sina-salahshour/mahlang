@@ -386,8 +386,24 @@ impl Heap {
         Some(())
     }
 
-    pub(crate) fn index(&self, recv: Scalar, key: &ScalarValue) -> Option<ScalarValue> {
+    pub(crate) fn index(
+        &mut self,
+        recv: Scalar,
+        key: &ScalarValue,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<ScalarValue> {
         match self.object(recv)? {
+            Object::String(string) => {
+                let character = sequence_index(string.char_count(), key)?
+                    .and_then(|index| string.text.chars().nth(index))
+                    .map(|character| character.to_string());
+                match character {
+                    Some(character) => self
+                        .allocate_string(&character, roots)
+                        .map(ScalarValue::Small),
+                    None => Some(ScalarValue::Small(Scalar::NONE)),
+                }
+            }
             Object::Vector(items) => Some(
                 sequence_index(items.len(), key)?
                     .and_then(|index| items.get(index).cloned())

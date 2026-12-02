@@ -335,7 +335,7 @@ comparisons, logical not, jumps, and optional-parameter checks. Division,
 integer division, remainder, exponentiation, managed string operations,
 aggregate creation and matching use local continuation code. The top-level
 driver handles scalar binary operations, string methods, bounded loops,
-structs, enums, vectors, and maps. Decimal function arguments, including
+Unicode string indexing, structs, enums, vectors, and maps. Decimal function arguments, including
 nested local calls, currently run the function from its entry in that local
 continuation; that path bypasses LLVM machine code and is a migration gap.
 Smoke tests compare behavior with the reference VM while setting
