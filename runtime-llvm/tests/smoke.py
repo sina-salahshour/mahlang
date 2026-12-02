@@ -449,6 +449,46 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, b"haha\nhaha\n\n\n")
 
+    def test_string_repeat_case_and_trim_methods_run_without_fallback(self):
+        program = Program(
+            strings=[
+                "io.print", "repeat", "to_upper", "to_lower", "trim", "trim_start",
+                "trim_end", "hÉllo", "  trim  ", "ha", "2.0",
+            ],
+            constants=[
+                Const(TAG_STR, 7), Const(TAG_STR, 8), Const(TAG_STR, 9), Const(TAG_DEC, 10),
+            ],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 23, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("loadk", (3, (0, 3))),
+                Instr("callmethod", ((0, 0), 2, (), None)),
+                Instr("retval", ((0, 4),)),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("callmethod", ((0, 0), 3, (), None)),
+                Instr("retval", ((0, 4),)),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("callmethod", ((0, 1), 4, (), None)),
+                Instr("retval", ((0, 4),)),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("callmethod", ((0, 1), 5, (), None)),
+                Instr("retval", ((0, 4),)),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("callmethod", ((0, 1), 6, (), None)),
+                Instr("retval", ((0, 4),)),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("callmethod", ((0, 2), 1, ((0, 3),), None)),
+                Instr("retval", ((0, 4),)),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, "HÉLLO\nhéllo\ntrim\ntrim  \n  trim\nhaha\n".encode())
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }

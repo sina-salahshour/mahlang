@@ -422,15 +422,27 @@ fn run(
                         );
                     }
                     (None, method, args) => {
-                        let operation = StringMethod::decode(method)?;
-                        let recv = heap.string_object(recv_value)?;
-                        let arg = match (operation, args) {
-                            (StringMethod::Len, []) => None,
-                            (StringMethod::Len, _) => return None,
-                            (_, [arg]) => Some(heap.string(frame.get(slot(*arg)?)?.small()?)?),
-                            _ => return None,
-                        };
-                        retval = operation.evaluate(recv, arg)?;
+                        if let Some(operation) = StringMethod::decode(method) {
+                            let recv = heap.string_object(recv_value)?;
+                            let arg = match (operation, args) {
+                                (StringMethod::Len, []) => None,
+                                (StringMethod::Len, _) => return None,
+                                (_, [arg]) => Some(heap.string(frame.get(slot(*arg)?)?.small()?)?),
+                                _ => return None,
+                            };
+                            retval = operation.evaluate(recv, arg)?;
+                        } else {
+                            let args = args
+                                .iter()
+                                .map(|addr| frame.get(slot(*addr)?).cloned())
+                                .collect::<Option<Vec<_>>>()?;
+                            retval = heap.string_method(
+                                recv_value,
+                                method,
+                                &args,
+                                scalar_roots(&frame, Some(&retval)),
+                            )?;
+                        }
                     }
                     (Some("Index"), "index", [key]) => {
                         let key = frame.get(slot(*key)?)?.clone();

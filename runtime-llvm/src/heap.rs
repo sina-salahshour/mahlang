@@ -242,6 +242,39 @@ impl Heap {
         }
     }
 
+    pub(crate) fn string_method(
+        &mut self,
+        recv: Scalar,
+        name: &str,
+        args: &[ScalarValue],
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<ScalarValue> {
+        let text = self.string(recv)?.to_owned();
+        let output = match (name, args) {
+            ("repeat", [count]) => {
+                let count = count.number()?;
+                if !count.is_integer() {
+                    return None;
+                }
+                let count = usize::try_from(count.to_i64()?).ok()?;
+                let capacity = text.len().checked_mul(count)?;
+                let mut output = String::new();
+                output.try_reserve_exact(capacity).ok()?;
+                for _ in 0..count {
+                    output.push_str(&text);
+                }
+                output
+            }
+            ("to_upper", []) => text.chars().flat_map(char::to_uppercase).collect(),
+            ("to_lower", []) => text.chars().flat_map(char::to_lowercase).collect(),
+            ("trim", []) => text.trim().to_owned(),
+            ("trim_start", []) => text.trim_start().to_owned(),
+            ("trim_end", []) => text.trim_end().to_owned(),
+            _ => return None,
+        };
+        self.allocate_string(&output, roots).map(ScalarValue::Small)
+    }
+
     pub(crate) fn vector_push(&mut self, recv: Scalar, value: ScalarValue) -> Option<()> {
         let Object::Vector(items) = self.objects.get_mut(handle_index(recv)?)?.as_mut()? else {
             return None;
