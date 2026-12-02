@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -1218,12 +1217,46 @@ print(named["c"], named["b"], keys().len())
         expected = "8 13 15\nnone 88\n芽 き 0\nsea bee 0\n".encode()
         for target in ("debug", "release"):
             with self.subTest(target=target):
-                # The preprocessor includes all prelude method registrations
-                # for any adjacent dots, including the spread syntax here.
-                # This fixture uses no prelude declarations.
-                with patch("mah.preprocessor._uses_prelude", return_value=False):
-                    bytecode = compile_to_bytes(text=source, target=target)
+                bytecode = compile_to_bytes(text=source, target=target)
                 self.compare_direct_runners(bytecode, expected)
+
+    def test_registered_trait_spread_and_callable_field_methods_match_all_runners(self):
+        source = """
+trait Multiplied { fn measure(self, amount) }
+struct Gauge { base }
+impl Gauge {
+    fn measure(self, amount = 2) { self.base + amount }
+}
+impl Multiplied for Gauge {
+    fn measure(self, amount) { self.base * amount }
+}
+trait Description { fn describe(self) }
+fn identified(x) { x + 1 }
+impl Description for identified {
+    fn describe(self) { self(8) }
+}
+struct Handler { action }
+fn nested(receiver, amount) { receiver.measure(amount: amount) }
+let gauge = Gauge { base: 6 }
+let handler = Handler { action: identified }
+print(gauge.measure(), nested(gauge, 4), Multiplied.measure(gauge, amount: 3))
+print(gauge.measure(...[], **["amount": 5]), handler.action(3), identified.describe())
+"""
+        expected = b"8 10 18\n11 4 9\n"
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(compile_to_bytes(text=source, target=target), expected)
+
+    def test_registered_printable_override_preserves_reference_dispatch(self):
+        source = """
+struct Badge { }
+impl Printable for Badge {
+    fn to_string(self) -> String { "overridden" }
+}
+print(Badge {})
+"""
+        result = self.compare(compile_to_bytes(text=source), stats=b"LLVM JIT: using interpreter fallback\n")
+        self.assertEqual(result.stdout, b"overridden\n")
 
     def test_string_methods_stay_native_across_helpers(self):
         source = """

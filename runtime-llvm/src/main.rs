@@ -18,6 +18,7 @@ mod abi;
 mod call;
 mod frame;
 mod heap;
+mod method;
 mod value;
 
 use std::ffi::OsStr;
@@ -28,10 +29,10 @@ use std::process::{Command, ExitCode};
 use mah_vm::decode::{Addr, Const, Program, RawInstr};
 use mah_vm::{bundle, decode};
 
-use abi::StringMethod;
 use call::Arguments;
 use frame::Frame;
 use heap::Heap;
+use method::{MethodCall, Target};
 use native::{Backend, Binary, matches_range};
 use value::{Scalar, ScalarValue};
 
@@ -74,9 +75,9 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::Ret { .. } => ("ret", Function),
         RawInstr::Retval { .. } => ("retval", Driver),
         RawInstr::CallMethod { .. } => ("callmethod", Partial),
-        RawInstr::CallMethodKw { .. } => ("callmethodkw", Unsupported),
+        RawInstr::CallMethodKw { .. } => ("callmethodkw", Partial),
         RawInstr::CallSpread { .. } => ("callspread", Partial),
-        RawInstr::CallMethodSpread { .. } => ("callmethodspread", Unsupported),
+        RawInstr::CallMethodSpread { .. } => ("callmethodspread", Partial),
         RawInstr::Spread { .. } => ("spread", Partial),
         RawInstr::LoadType { .. } => ("loadtype", Unsupported),
         RawInstr::Decorate { .. } => ("decorate", Unsupported),
@@ -87,7 +88,7 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::AtomicEnd => ("atomicend", Unsupported),
         RawInstr::AtomicAbort => ("atomicabort", Unsupported),
         RawInstr::Retry => ("retry", Unsupported),
-        RawInstr::Defmethod { .. } => ("defmethod", Unsupported),
+        RawInstr::Defmethod { .. } => ("defmethod", Partial),
         RawInstr::Detach { .. } => ("detach", Unsupported),
         RawInstr::DetachKw { .. } => ("detachkw", Unsupported),
         RawInstr::DetachMethod { .. } => ("detachmethod", Unsupported),
@@ -133,9 +134,9 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("ret", Coverage::Function),
     ("retval", Coverage::Driver),
     ("callmethod", Coverage::Partial),
-    ("callmethodkw", Coverage::Unsupported),
+    ("callmethodkw", Coverage::Partial),
     ("callspread", Coverage::Partial),
-    ("callmethodspread", Coverage::Unsupported),
+    ("callmethodspread", Coverage::Partial),
     ("spread", Coverage::Partial),
     ("loadtype", Coverage::Unsupported),
     ("decorate", Coverage::Unsupported),
@@ -146,7 +147,7 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("atomicend", Coverage::Unsupported),
     ("atomicabort", Coverage::Unsupported),
     ("retry", Coverage::Unsupported),
-    ("defmethod", Coverage::Unsupported),
+    ("defmethod", Coverage::Partial),
     ("detach", Coverage::Unsupported),
     ("detachkw", Coverage::Unsupported),
     ("detachmethod", Coverage::Unsupported),
@@ -370,121 +371,42 @@ fn run(
                 let value = Binary::decode(op)?.evaluate(&left, &right, &mut heap, &roots)?;
                 *frame.get_mut(slot(*dest)?)? = value;
             }
-            RawInstr::CallMethod {
-                recv,
-                name,
-                args,
-                trait_,
-            } => {
-                let method = program.strings.get(*name)?;
-                let recv_value = frame.get(slot(*recv)?)?.small()?;
-                let trait_name = trait_.and_then(|index| program.strings.get(index));
-                match (
-                    trait_name.map(String::as_str),
-                    method.as_str(),
-                    args.as_slice(),
-                ) {
-                    (None, "len", []) => {
-                        let len = heap.collection_len(recv_value)?;
-                        retval = ScalarValue::from_number(mah_vm::decimal::Decimal::from_i64(
-                            i64::try_from(len).ok()?,
-                        ));
-                    }
-                    (None, "push", [value]) => {
-                        let value = frame.get(slot(*value)?)?.clone();
-                        heap.vector_push(recv_value, value)?;
-                        retval = ScalarValue::Small(Scalar::NONE);
-                    }
-                    (None, "push_start", [value]) => {
-                        let value = frame.get(slot(*value)?)?.clone();
-                        heap.vector_push_start(recv_value, value)?;
-                        retval = ScalarValue::Small(Scalar::NONE);
-                    }
-                    (None, "pop", []) => {
-                        retval = heap.vector_pop(recv_value, false)?;
-                    }
-                    (None, "pop_start", []) => {
-                        retval = heap.vector_pop(recv_value, true)?;
-                    }
-                    (None, "copy", []) => {
-                        retval = ScalarValue::Small(
-                            heap.collection_copy(recv_value, frame.roots(Some(&retval)))?,
-                        );
-                    }
-                    (None, "copy", [deep]) => {
-                        let deep = frame.get(slot(*deep)?)?;
-                        if deep.truthy(&heap)? {
-                            return None;
+            instruction @ (RawInstr::CallMethod { .. }
+            | RawInstr::CallMethodKw { .. }
+            | RawInstr::CallMethodSpread { .. }) => {
+                let call =
+                    MethodCall::read(program, instruction, &heap, |addr| frame.read(&heap, addr))?;
+                retval = match heap.methods.resolve(program, &heap, &call)? {
+                    Target::Native(qualifier) => method::call_native(
+                        program,
+                        &mut heap,
+                        call,
+                        qualifier,
+                        frame.roots(Some(&retval)),
+                    )?,
+                    Target::Registered(closure, include_receiver) => {
+                        *fallback_site = FallbackSite::JitOrAotCall {
+                            pc,
+                            function: closure.function,
+                        };
+                        if backend.is_none() {
+                            backend = Some(Backend::new(program, bytecode)?);
                         }
-                        retval = ScalarValue::Small(
-                            heap.collection_copy(recv_value, frame.roots(Some(&retval)))?,
-                        );
-                    }
-                    (None, "has", [key]) => {
-                        let key = frame.get(slot(*key)?)?.clone();
-                        retval = ScalarValue::boolean(heap.map_has(recv_value, &key)?);
-                    }
-                    (None, "remove", [key]) => {
-                        let key = frame.get(slot(*key)?)?.clone();
-                        retval = heap.map_remove(recv_value, &key)?;
-                    }
-                    (None, "keys", []) => {
-                        retval = ScalarValue::Small(
-                            heap.map_keys(recv_value, frame.roots(Some(&retval)))?,
-                        );
-                    }
-                    (None, "values", []) => {
-                        retval = ScalarValue::Small(
-                            heap.map_values(recv_value, frame.roots(Some(&retval)))?,
-                        );
-                    }
-                    (None, "join", []) => {
-                        retval = heap.vector_join(recv_value, None, frame.roots(Some(&retval)))?;
-                    }
-                    (None, "join", [separator]) => {
-                        let separator = frame.get(slot(*separator)?)?.clone();
-                        retval = heap.vector_join(
-                            recv_value,
-                            Some(&separator),
-                            frame.roots(Some(&retval)),
-                        )?;
-                    }
-                    (None, method, args) => {
-                        if let Some(operation) = StringMethod::decode(method) {
-                            let recv = heap.string_object(recv_value)?;
-                            let arg = match (operation, args) {
-                                (StringMethod::Len, []) => None,
-                                (StringMethod::Len, _) => return None,
-                                (_, [arg]) => Some(heap.string(frame.get(slot(*arg)?)?.small()?)?),
-                                _ => return None,
-                            };
-                            retval = operation.evaluate(recv, arg)?;
+                        let args = if include_receiver {
+                            call.args.with_receiver(call.recv)
                         } else {
-                            let args = args
-                                .iter()
-                                .map(|addr| frame.get(slot(*addr)?).cloned())
-                                .collect::<Option<Vec<_>>>()?;
-                            retval = heap.string_method(
-                                program,
-                                recv_value,
-                                method,
-                                &args,
-                                frame.roots(Some(&retval)),
-                            )?;
-                        }
+                            call.args
+                        };
+                        let backend = backend.as_mut()?;
+                        frame.with_suspended(&mut heap, Some(&retval), |heap| {
+                            backend.call_values(program, closure, args, heap)
+                        })?
                     }
-                    (Some("Index"), "index", [key]) => {
-                        let key = frame.get(slot(*key)?)?.clone();
-                        retval = heap.index(recv_value, &key, frame.roots(Some(&retval)))?;
-                    }
-                    (Some("IndexAssign"), "index_assign", [key, value]) => {
-                        let key = frame.get(slot(*key)?)?.clone();
-                        let value = frame.get(slot(*value)?)?.clone();
-                        heap.index_assign(recv_value, key, value)?;
-                        retval = ScalarValue::Small(Scalar::NONE);
-                    }
-                    _ => return None,
-                }
+                };
+            }
+            instruction @ RawInstr::Defmethod { closure, .. } => {
+                let closure = heap.closure(frame.read(&heap, *closure)?.small()?)?;
+                heap.methods.register(program, instruction, closure)?;
             }
             RawInstr::Jmp { target } => {
                 pc = *target;

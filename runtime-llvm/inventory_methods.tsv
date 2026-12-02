@@ -116,13 +116,13 @@ decorator.struct_hook_order	16		WrapStruct after-fields literal-or-reflect-const
 decorator.type	15		decorate kind=2 declared-type-index source-order	missing				No direct LLVM implementation
 decorator.variant	15		decorate kind=4 enum-type-index variant-index source-order	missing				No direct LLVM implementation
 dispatch.ambiguous_trait	0		unqualified multiple-trait-targets NoSuchMethod	missing				No direct LLVM implementation
-dispatch.callable_field	0		struct-or-enum-field absent-or-static-target no-implicit-receiver	missing				No direct LLVM implementation
-dispatch.closure	0		receiver first-positional fresh-frame return-register	missing				No direct LLVM implementation
+dispatch.callable_field	0		struct-or-enum-field absent-or-static-target no-implicit-receiver	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
+dispatch.closure	0		receiver first-positional fresh-frame return-register	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
 dispatch.detach	0		method closure new-task Promise native immediate-settlement	missing				No direct LLVM implementation
 dispatch.detach_keyword	1		method keyword binding Promise	missing				No direct LLVM implementation
-dispatch.function_item	16		fn#identity first Function fallback trait-qualified-or-unqualified	missing				No direct LLVM implementation
-dispatch.inherent	0		unqualified inherent-before-traits	partial	runtime-llvm/src/main.rs::run	test_driver_dispatches_string_methods_without_vm_fallback	Built-in inherent methods in JIT	Only a guarded subset of the native target table executes directly
-dispatch.keyword	1		receiver positional named default binding	missing				No direct LLVM implementation
+dispatch.function_item	16		fn#identity first Function fallback trait-qualified-or-unqualified	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
+dispatch.inherent	0		unqualified inherent-before-traits	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
+dispatch.keyword	1		receiver positional named default binding	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
 dispatch.missing_method	0		unqualified absent-target NoSuchMethod	missing				No direct LLVM implementation
 dispatch.missing_trait	0		qualified absent-target NoSuchMethod	missing				No direct LLVM implementation
 dispatch.native	0		receiver positional required optional return-register	partial	runtime-llvm/src/main.rs::run	test_driver_dispatches_string_methods_without_vm_fallback	Built-in positional calls and return register in JIT	Only a guarded subset of the native target table executes directly
@@ -163,14 +163,14 @@ dispatch.prelude.__Iter.inherent.call_reduce	3		static f:Unknown acc:Unknown val
 dispatch.prelude.__Iter.inherent.collect	3		static iterable:Unknown returns=Unknown	missing				No direct LLVM implementation
 dispatch.prelude.__Iter.inherent.require_number	3		static v:Unknown returns=Unknown	missing				No direct LLVM implementation
 dispatch.printable	0		optional Printable override structural-fallback recursive-format	missing				No direct LLVM implementation
-dispatch.qualified_trait	0		trait-specific no-inherent-fallback	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Built-in Index and IndexAssign targets in JIT	Only a guarded subset of the native target table executes directly
-dispatch.register_inherent	0		defmethod type name closure is_method	missing				No direct LLVM implementation
-dispatch.register_item	16		defmethod canonical-fn#N-key identity closure	missing				No direct LLVM implementation
+dispatch.qualified_trait	0		trait-specific no-inherent-fallback	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
+dispatch.register_inherent	0		defmethod type name closure is_method	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
+dispatch.register_item	16		defmethod canonical-fn#N-key identity closure	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
 dispatch.register_replace	0		last-definition-of-type-trait-name-wins	missing				No direct LLVM implementation
-dispatch.register_trait	0		defmethod type trait name closure is_method	missing				No direct LLVM implementation
+dispatch.register_trait	0		defmethod type trait name closure is_method	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
 dispatch.rest_receiver	16		receiver first-item-of-rest-vector	missing				No direct LLVM implementation
 dispatch.single_trait	0		unqualified single-trait-target	missing				No direct LLVM implementation
-dispatch.spread	14		receiver positional=Vector keyword=Map left-to-right binding	missing				No direct LLVM implementation
+dispatch.spread	14		receiver positional=Vector keyword=Map left-to-right binding	partial	runtime-llvm/src/method.rs::MethodRegistry	test_registered_trait_spread_and_callable_field_methods_match_all_runners	Inherent and qualified methods, callable fields and function-item dispatch in JIT and AOT	Overrides, native argument variants and dispatch diagnostics still need direct parity
 dispatch.static_instance_error	0		non-method-target receiver-call NoSuchMethod	missing				No direct LLVM implementation
 dispatch.static_path	0		type-path or trait-path explicit-receiver or static-callee	missing				No direct LLVM implementation
 dispatch.trait_default	0		trait body as registered fallback static-receiver-resolution	missing				No direct LLVM implementation

@@ -117,6 +117,15 @@ impl ScalarValue {
     }
 
     pub(crate) fn write(&self, heap: &crate::heap::Heap, output: &mut String) -> Option<()> {
+        let type_name = match self {
+            Self::Small(value) if value.tag == Scalar::HANDLE_TAG => "String",
+            Self::Small(value) if value.tag == Scalar::BOOL_TAG => "Bool",
+            Self::Small(value) if value.tag == Scalar::NONE.tag => "Option",
+            _ => "Number",
+        };
+        if heap.methods.overrides_printable(type_name) {
+            return None;
+        }
         match self {
             Self::Small(value) if value.tag == Scalar::HANDLE_TAG => {
                 output.push_str(heap.string(*value)?);

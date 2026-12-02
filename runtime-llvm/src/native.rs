@@ -18,6 +18,7 @@ use crate::aot::NativeImage;
 use crate::call::Arguments;
 use crate::frame::{Closure, Frame};
 use crate::heap::Heap;
+use crate::method::{self, MethodCall, Target};
 #[cfg(feature = "jit")]
 use crate::orc::OrcJit;
 use crate::value::{Scalar, ScalarValue};
@@ -75,11 +76,14 @@ enum Instruction<S> {
         dest: S,
     },
     Call,
+    MethodCall,
+    RegisterMethod,
     Spread {
         target: S,
         source: S,
         keyword: bool,
     },
+    #[cfg_attr(not(feature = "jit"), allow(dead_code))]
     StringMethod {
         op: StringMethod,
         recv: S,
@@ -464,19 +468,27 @@ fn decode_instruction<S>(
             args,
             trait_: None,
         } => {
-            let op = StringMethod::decode(program.strings.get(*name)?)?;
-            let arg = match (op, args.as_slice()) {
-                (StringMethod::Len, []) => None,
-                (StringMethod::Len, _) => return None,
-                (_, [arg]) => Some(slot(*arg)?),
-                _ => return None,
-            };
-            Instruction::StringMethod {
-                op,
-                recv: slot(*recv)?,
-                arg,
+            let string_method = StringMethod::decode(program.strings.get(*name)?);
+            match (string_method, args.as_slice()) {
+                (Some(op @ StringMethod::Len), []) => Instruction::StringMethod {
+                    op,
+                    recv: slot(*recv)?,
+                    arg: None,
+                },
+                (Some(op), [arg]) if !matches!(op, StringMethod::Len) => {
+                    Instruction::StringMethod {
+                        op,
+                        recv: slot(*recv)?,
+                        arg: Some(slot(*arg)?),
+                    }
+                }
+                _ => Instruction::MethodCall,
             }
         }
+        RawInstr::CallMethod { .. }
+        | RawInstr::CallMethodKw { .. }
+        | RawInstr::CallMethodSpread { .. } => Instruction::MethodCall,
+        RawInstr::Defmethod { .. } => Instruction::RegisterMethod,
         RawInstr::Struct {
             type_idx,
             values,
@@ -687,16 +699,40 @@ fn resume(
             } => {
                 heap.spread(read!(target).small()?, read!(source).small()?, keyword)?;
             }
-            Instruction::StringMethod { op, recv, arg } => {
-                if backend.overridden_string_methods & op.mask() != 0 {
+            Instruction::StringMethod { .. } | Instruction::MethodCall => {
+                let call = MethodCall::read(program, &program.code[pc], heap, |addr| {
+                    frame.read(heap, addr)
+                })?;
+                retval = Some(match heap.methods.resolve(program, heap, &call)? {
+                    Target::Native(qualifier) => method::call_native(
+                        program,
+                        heap,
+                        call,
+                        qualifier,
+                        frame.roots(retval.as_ref()),
+                    )?,
+                    Target::Registered(closure, include_receiver) => {
+                        if visitor_active {
+                            return None;
+                        }
+                        let args = if include_receiver {
+                            call.args.with_receiver(call.recv)
+                        } else {
+                            call.args
+                        };
+                        frame.with_suspended(heap, retval.as_ref(), |heap| {
+                            backend.call_values_at_depth(program, closure, args, heap, depth + 1)
+                        })?
+                    }
+                });
+            }
+            Instruction::RegisterMethod => {
+                let instruction = &program.code[pc];
+                let RawInstr::Defmethod { closure, .. } = instruction else {
                     return None;
-                }
-                let recv = heap.string_object(read!(recv).small()?)?;
-                let arg = match arg {
-                    Some(index) => Some(heap.string(read!(index).small()?)?),
-                    None => None,
                 };
-                retval = Some(op.evaluate(recv, arg)?);
+                let closure = heap.closure(read!(*closure).small()?)?;
+                heap.methods.register(program, instruction, closure)?;
             }
             Instruction::Struct { type_index, dest } => {
                 let RawInstr::Struct { values, .. } = &program.code[pc] else {
@@ -989,6 +1025,8 @@ fn emit_ir(
             }
             Instruction::Closure { .. }
             | Instruction::Call
+            | Instruction::MethodCall
+            | Instruction::RegisterMethod
             | Instruction::Spread { .. }
             | Instruction::Struct { .. }
             | Instruction::GetField { .. }

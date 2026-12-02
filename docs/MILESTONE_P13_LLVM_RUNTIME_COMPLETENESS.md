@@ -144,9 +144,7 @@ Direct function calls bind positional and named arguments, mark omitted
 defaults for evaluation in the callee, and build managed positional and
 keyword rest containers. Positional and keyword spreads work for the
 supported call paths. Debug and release fixtures match Python and Rust
-with JIT and AOT fallback unavailable. The spread fixture isolates the
-call bytecode from prelude method registrations. Direct call diagnostics
-and method dispatch remain open.
+with JIT and AOT fallback unavailable. Direct call diagnostics remain open.
 
 Closures carry a traced handle to their defining frame. Fresh activation
 frames share live captured slots while the caller is suspended and
@@ -154,6 +152,13 @@ retain those slots when closures escape. JIT and AOT parity covers
 multiple lexical depths, mutation through sibling closures, recursive
 named calls, function identity, and collection of unreachable closure
 cycles. Captured instructions still use the local continuation.
+
+The driver and local continuation register inherent, trait, and
+function-item methods, and dispatch through the registered target or a
+callable field. The regular compiler pipeline exercises prelude method
+registration, method defaults, keywords, and spreads with fallback
+unavailable. Native method variants, custom `Printable` formatting,
+and dispatch errors remain partial.
 
 ### Decoder and instruction execution
 

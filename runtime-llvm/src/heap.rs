@@ -6,6 +6,7 @@ use mah_vm::decimal::Decimal;
 use mah_vm::decode::{Program, TypeBody};
 
 use crate::frame::Closure;
+use crate::method::MethodRegistry;
 use crate::value::{Scalar, ScalarValue};
 
 const MIN_THRESHOLD: usize = 64;
@@ -55,6 +56,7 @@ pub(crate) struct Heap {
     suspended: Vec<Scalar>,
     live: usize,
     threshold: usize,
+    pub(crate) methods: MethodRegistry,
     pub(crate) collections: usize,
     pub(crate) reclaimed: usize,
 }
@@ -67,6 +69,7 @@ impl Default for Heap {
             suspended: Vec::new(),
             live: 0,
             threshold: MIN_THRESHOLD,
+            methods: MethodRegistry::default(),
             collections: 0,
             reclaimed: 0,
         }
@@ -101,6 +104,32 @@ impl Heap {
             return None;
         };
         Some(*closure)
+    }
+
+    pub(crate) fn dispatch_type<'a>(
+        &self,
+        program: &'a Program,
+        value: &ScalarValue,
+    ) -> Option<&'a str> {
+        let Some(value) = value.small() else {
+            return Some("Number");
+        };
+        Some(match value.tag {
+            Scalar::BOOL_TAG => "Bool",
+            Scalar::NUMBER_TAG => "Number",
+            Scalar::HANDLE_TAG => match self.object(value)? {
+                Object::Closure(_) => "Function",
+                Object::String(_) => "String",
+                Object::Struct { type_index, .. } | Object::Enum { type_index, .. } => program
+                    .strings
+                    .get(program.declared_type(*type_index)?.name)?,
+                Object::Vector(_) => "Vector",
+                Object::Map(_) => "Map",
+                Object::Frame { .. } => return None,
+            },
+            0 => "Option",
+            _ => return None,
+        })
     }
 
     pub(crate) fn frame_slots_mut(&mut self, handle: Scalar) -> Option<&mut Vec<ScalarValue>> {
@@ -681,7 +710,7 @@ impl Heap {
         self.allocate(object, roots)
     }
 
-    fn field_index(&self, program: &Program, value: Scalar, name: usize) -> Option<usize> {
+    fn field_index(&self, program: &Program, value: Scalar, key: &str) -> Option<usize> {
         let names = match self.object(value)? {
             Object::Struct { type_index, .. } => {
                 let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
@@ -701,13 +730,21 @@ impl Heap {
             }
             _ => return None,
         };
-        let key = program.strings.get(name)?;
         names
             .iter()
-            .position(|index| program.strings.get(*index) == Some(key))
+            .position(|index| program.strings.get(*index).is_some_and(|name| name == key))
     }
 
     pub(crate) fn get_field(&self, program: &Program, recv: Scalar, name: usize) -> Option<Scalar> {
+        self.named_field(program, recv, program.strings.get(name)?)
+    }
+
+    pub(crate) fn named_field(
+        &self,
+        program: &Program,
+        recv: Scalar,
+        name: &str,
+    ) -> Option<Scalar> {
         let index = self.field_index(program, recv, name)?;
         let fields = match self.object(recv)? {
             Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
@@ -723,7 +760,7 @@ impl Heap {
         name: usize,
         value: Scalar,
     ) -> Option<()> {
-        let index = self.field_index(program, recv, name)?;
+        let index = self.field_index(program, recv, program.strings.get(name)?)?;
         let fields = match self.objects.get_mut(handle_index(recv)?)?.as_mut()? {
             Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
             _ => return None,
@@ -893,7 +930,11 @@ impl Heap {
                 pending.push(index);
             }
         };
-        for root in roots.into_iter().chain(self.suspended.iter().copied()) {
+        for root in roots
+            .into_iter()
+            .chain(self.suspended.iter().copied())
+            .chain(self.methods.roots())
+        {
             mark(root, &mut marked, &mut pending);
         }
         while let Some(index) = pending.pop() {

@@ -6,7 +6,8 @@ use crate::heap::Heap;
 use crate::value::{Scalar, ScalarValue, scalar_roots};
 
 pub(crate) struct Arguments {
-    pub(crate) positional: Vec<ScalarValue>,
+    positional: Vec<ScalarValue>,
+    has_receiver: bool,
     keywords: Vec<(String, ScalarValue)>,
 }
 
@@ -29,18 +30,22 @@ impl Arguments {
                 args,
                 kwargs,
             } => {
-                let (positional, keywords) =
-                    heap.spread_arguments(read(*args)?.small()?, read(*kwargs)?.small()?)?;
                 return Some((
                     read(*callee)?,
-                    Self {
-                        positional,
-                        keywords,
-                    },
+                    Self::from_spread(heap, read(*args)?, read(*kwargs)?)?,
                 ));
             }
             _ => return None,
         };
+        Some((read(*callee)?, Self::from_flat(program, args, names, read)?))
+    }
+
+    pub(crate) fn from_flat(
+        program: &Program,
+        args: &[Addr],
+        names: &[usize],
+        read: impl Fn(Addr) -> Option<ScalarValue>,
+    ) -> Option<Self> {
         let split = args.len().checked_sub(names.len())?;
         let positional = args[..split]
             .iter()
@@ -51,13 +56,30 @@ impl Arguments {
             .zip(&args[split..])
             .map(|(&name, &addr)| Some((program.strings.get(name)?.clone(), read(addr)?)))
             .collect::<Option<_>>()?;
-        Some((
-            read(*callee)?,
-            Self {
-                positional,
-                keywords,
-            },
-        ))
+        Some(Self {
+            positional,
+            keywords,
+            has_receiver: false,
+        })
+    }
+
+    pub(crate) fn from_spread(heap: &Heap, args: ScalarValue, kwargs: ScalarValue) -> Option<Self> {
+        let (positional, keywords) = heap.spread_arguments(args.small()?, kwargs.small()?)?;
+        Some(Self {
+            positional,
+            keywords,
+            has_receiver: false,
+        })
+    }
+
+    pub(crate) fn with_receiver(mut self, receiver: ScalarValue) -> Self {
+        self.positional.insert(0, receiver);
+        self.has_receiver = true;
+        self
+    }
+
+    pub(crate) fn into_positional(self) -> Option<Vec<ScalarValue>> {
+        self.keywords.is_empty().then_some(self.positional)
     }
 
     pub(crate) fn bind(
@@ -70,6 +92,7 @@ impl Arguments {
         let Self {
             mut positional,
             keywords,
+            has_receiver,
         } = self;
         if function.rest == 0 && positional.len() == count && keywords.is_empty() {
             return Some(positional);
@@ -93,11 +116,13 @@ impl Arguments {
 
         let mut bound: Vec<_> = positional.into_iter().map(Some).collect();
         bound.resize(ordinary, None);
+        let skip = usize::from(has_receiver && ordinary > 0);
         let mut keyword_extras = Vec::new();
         for (name, value) in keywords {
-            let index = params[..ordinary]
+            let index = params[skip..ordinary]
                 .iter()
-                .rposition(|(id, _)| program.strings.get(*id) == Some(&name));
+                .rposition(|(id, _)| program.strings.get(*id) == Some(&name))
+                .map(|index| skip + index);
             if let Some(index) = index {
                 if bound[index].replace(value).is_some() {
                     return None;

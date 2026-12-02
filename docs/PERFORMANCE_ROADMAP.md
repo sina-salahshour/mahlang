@@ -362,6 +362,13 @@ continuation at the first captured instruction. JIT and AOT fixtures cover
 escaping closures, shared mutation, recursive calls, and tracing of live
 captures while unreachable frame cycles are reclaimed.
 
+LLVM executes `defmethod` registrations and dispatches inherent,
+trait-qualified, and function-item methods. Callable fields use the same
+function binder. Debug and release fixtures include the compiler's
+prelude registrations and exercise keyword and spread calls on both
+LLVM runners. Custom `Printable` formatting and direct dispatch
+diagnostics still need parity.
+
 Vector and Map creation now allocates managed containers and traces their
 elements during collection. The LLVM continuation supports vector reads and
 assignment by signed integer Number indexes (including whole-valued Decimals
