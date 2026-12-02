@@ -2,6 +2,7 @@
 
 use std::cell::OnceCell;
 
+use mah_vm::decimal::Decimal;
 use mah_vm::decode::{Program, TypeBody};
 
 use crate::value::{Scalar, ScalarValue};
@@ -281,6 +282,16 @@ impl Heap {
                 } else {
                     text.replace(&from, &to)
                 }
+            }
+            ("parse_number", []) => {
+                let text = text.trim();
+                if is_number_text(text) {
+                    return Some(
+                        Decimal::parse(text)
+                            .map_or(ScalarValue::Small(Scalar::NONE), ScalarValue::from_number),
+                    );
+                }
+                return Some(ScalarValue::Small(Scalar::NONE));
             }
             ("to_upper", []) => text.chars().flat_map(char::to_uppercase).collect(),
             ("to_lower", []) => text.chars().flat_map(char::to_lowercase).collect(),
@@ -715,4 +726,41 @@ fn map_key_equal(left: &ScalarValue, right: &ScalarValue, heap: &Heap) -> bool {
         }
         _ => false,
     }
+}
+
+fn is_number_text(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut index = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let before = index;
+    while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+        index += 1;
+    }
+    let integer_digits = index - before;
+    let mut fraction_digits = 0;
+    if bytes.get(index) == Some(&b'.') {
+        index += 1;
+        let fraction_start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        fraction_digits = index - fraction_start;
+    }
+    if integer_digits == 0 && fraction_digits == 0 {
+        return false;
+    }
+    if matches!(bytes.get(index), Some(b'e' | b'E')) {
+        index += 1;
+        if matches!(bytes.get(index), Some(b'+' | b'-')) {
+            index += 1;
+        }
+        let exponent_start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        let exponent_digits = index - exponent_start;
+        if !(1..=5).contains(&exponent_digits) {
+            return false;
+        }
+    }
+    index == bytes.len()
 }
