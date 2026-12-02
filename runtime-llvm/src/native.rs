@@ -114,6 +114,8 @@ enum Binary {
     Pow,
     Eq,
     Neq,
+    And,
+    Or,
     Lt,
     Le,
     Gt,
@@ -132,15 +134,24 @@ impl Binary {
             BinOp::Pow => Self::Pow,
             BinOp::Eq => Self::Eq,
             BinOp::Neq => Self::Neq,
+            BinOp::And => Self::And,
+            BinOp::Or => Self::Or,
             BinOp::Lt => Self::Lt,
             BinOp::Le => Self::Le,
             BinOp::Gt => Self::Gt,
             BinOp::Ge => Self::Ge,
-            _ => return None,
         })
     }
 
     fn evaluate(self, a: &ScalarValue, b: &ScalarValue, heap: &Heap) -> Option<ScalarValue> {
+        if matches!(self, Self::And | Self::Or) {
+            let (a, b) = (a.truthy(heap)?, b.truthy(heap)?);
+            return Some(ScalarValue::boolean(if matches!(self, Self::And) {
+                a && b
+            } else {
+                a || b
+            }));
+        }
         if matches!(self, Self::Eq | Self::Neq) {
             let equal = match (a.number(), b.number()) {
                 (Some(a), Some(b)) => a == b,
@@ -175,7 +186,7 @@ impl Binary {
             Self::Idiv => a.idiv(&b),
             Self::Mod => a.rem(&b),
             Self::Pow => a.pow(&b),
-            Self::Eq | Self::Neq => unreachable!(),
+            Self::Eq | Self::Neq | Self::And | Self::Or => unreachable!(),
             Self::Lt => return Some(ScalarValue::boolean(a < b)),
             Self::Le => return Some(ScalarValue::boolean(a <= b)),
             Self::Gt => return Some(ScalarValue::boolean(a > b)),
@@ -546,7 +557,8 @@ fn emit_ir(
                 ).unwrap();
             }
             Instruction::Binary {
-                op: Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow,
+                op:
+                    Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow | Binary::And | Binary::Or,
                 ..
             } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
@@ -563,6 +575,7 @@ fn emit_ir(
                     Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow => unreachable!(),
                     Binary::Eq => (Scalar::BOOL_TAG, "eq"),
                     Binary::Neq => (Scalar::BOOL_TAG, "ne"),
+                    Binary::And | Binary::Or => unreachable!(),
                     Binary::Lt => (Scalar::BOOL_TAG, "slt"),
                     Binary::Le => (Scalar::BOOL_TAG, "sle"),
                     Binary::Gt => (Scalar::BOOL_TAG, "sgt"),

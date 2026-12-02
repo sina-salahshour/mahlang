@@ -81,6 +81,20 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_logical_operators_resume_with_managed_truthiness(self):
+        source = """
+fn both(a, b) { a & b }
+fn either(a, b) { a | b }
+print(both("yes", "ok"), both("yes", none), either(none, "ok"), either(none, none))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 2 function(s) compiled, 4 native call(s)\n"
+                   b"LLVM: 4 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"true false true false\n")
+
     def test_equality_uses_native_numbers_and_local_managed_strings(self):
         source = """
 fn equal(a, b) { a == b }
