@@ -366,14 +366,14 @@ impl Heap {
             let TypeBody::Enum(variants) = &program.declared_type(option_type)?.body else {
                 return None;
             };
-            if let Some(position) = text.find(part) {
+            if let Some(byte_position) = text.find(part) {
                 let variant = variants.iter().position(|(name, _)| {
                     program
                         .strings
                         .get(*name)
                         .is_some_and(|name| name == "some")
                 })?;
-                let position = i64::try_from(position).ok()?;
+                let position = i64::try_from(text[..byte_position].chars().count()).ok()?;
                 let value = self.allocate_enum(
                     program,
                     option_type,

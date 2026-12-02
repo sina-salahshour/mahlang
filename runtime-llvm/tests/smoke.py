@@ -632,7 +632,7 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
             strings=["io.print", "Option", "none", "some", "index_of", "a🌿b", "b", "value", "xyz"],
             constants=[Const(TAG_STR, 5), Const(TAG_STR, 6), Const(TAG_STR, 8)],
             types=[TypeDecl(1, 1, None, [(2, []), (3, [7])])],
-            natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 7, 0)],
+            natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 8, 0)],
             code=[
                 Instr("loadk", (0, (0, 0))),
                 Instr("loadk", (1, (0, 1))),
@@ -640,12 +640,14 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
                 Instr("retval", ((0, 2),)),
                 Instr("matchenum", ((0, 2), 3, 1, (0, 3))),
                 Instr("native", (0, ((0, 3),), None)),
+                Instr("getfield", ((0, 2), 7, (0, 4))),
+                Instr("native", (0, ((0, 4),), None)),
                 Instr("halt"),
             ],
             minor=4,
         )
         result = self.compare(encode(program), no_fallback=True)
-        self.assertEqual(result.stdout, b"true\n")
+        self.assertEqual(result.stdout, b"true\n2\n")
 
     def test_string_split_allocates_managed_vector_without_fallback(self):
         program = Program(
