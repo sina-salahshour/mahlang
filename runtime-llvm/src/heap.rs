@@ -293,6 +293,24 @@ impl Heap {
                 }
                 return Some(ScalarValue::Small(Scalar::NONE));
             }
+            ("pad_start", [width, fill]) | ("pad_end", [width, fill]) => {
+                let width = width.number()?;
+                if !width.is_integer() {
+                    return None;
+                }
+                let width = usize::try_from(width.to_i64()?).ok()?;
+                let fill = self.string(fill.small()?)?.to_owned();
+                if fill.is_empty() {
+                    return None;
+                }
+                let missing = width.saturating_sub(text.chars().count());
+                let padding: String = fill.chars().cycle().take(missing).collect();
+                if name == "pad_start" {
+                    format!("{padding}{text}")
+                } else {
+                    format!("{text}{padding}")
+                }
+            }
             ("to_upper", []) => text.chars().flat_map(char::to_uppercase).collect(),
             ("to_lower", []) => text.chars().flat_map(char::to_lowercase).collect(),
             ("trim", []) => text.trim().to_owned(),
