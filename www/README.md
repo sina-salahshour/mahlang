@@ -1,4 +1,4 @@
-# mahlang.dev — the Mah website
+# mahlang.drhexe.ir — the Mah website
 
 A SvelteKit site for the [Mah language](../README.md): a landing page,
 user-facing docs, and a blog (including version changelogs). Built with

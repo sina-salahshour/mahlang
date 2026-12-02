@@ -26,7 +26,7 @@ for Neovim and VS Code.
   manifests, and `mah lsp` (diagnostics, typed hover, completion, go to
   definition, cross-file rename, formatting).
 
-Website and docs: [mahlang.dev](https://mahlang.dev).
+Website and docs: [mahlang.drhexe.ir](https://mahlang.drhexe.ir).
 
 ## Why it's built this way
 
@@ -266,7 +266,7 @@ An explicit CLI bundle flag overrides the choice for the selected targets.
 In `[types] check = "explicit"` projects, exported functions also declare
 the errors they can throw.
 
-See [Projects](https://mahlang.dev/docs/projects) and the
+See [Projects](https://mahlang.drhexe.ir/docs/projects) and the
 [package guide](docs/PACKAGES.md).
 
 ### Installing the `mah` command
@@ -420,13 +420,13 @@ backend compiles selected functions from the same bytecode. Try it with
 Unsupported programs use the Rust fallback. The LLVM runtime has a
 mark-and-sweep collector for its managed strings and structs.
 
-See the [runtime guide](https://mahlang.dev/docs/runtimes), the
+See the [runtime guide](https://mahlang.drhexe.ir/docs/runtimes), the
 [performance roadmap](docs/PERFORMANCE_ROADMAP.md), and the
 [remaining milestones](docs/NEXT_PHASES.md#milestone-audit).
 
 ## Docs
 
-The website at [mahlang.dev](https://mahlang.dev) has the user-facing
+The website at [mahlang.drhexe.ir](https://mahlang.drhexe.ir) has the user-facing
 guide and changelog. The design docs in this repo:
 
 - `docs/V2_DESIGN.md`: the language design and milestone-by-milestone
