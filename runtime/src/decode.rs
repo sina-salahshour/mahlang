@@ -1924,6 +1924,7 @@ mod tests {
         let catalog = include_str!("../../runtime-llvm/inventory.tsv");
         let mut versions = std::collections::BTreeSet::new();
         let mut opcodes = std::collections::BTreeMap::new();
+        let mut sections = std::collections::BTreeMap::new();
         for row in catalog.lines().skip(1) {
             let mut fields = row.split('\t');
             let id = fields.next().unwrap();
@@ -1943,6 +1944,11 @@ mod tests {
                 assert_eq!(fields.next(), Some(""), "{id}");
                 let arity = fields.next().unwrap().strip_prefix("arity=").unwrap().parse().unwrap();
                 assert_eq!(crate::vm::native_arity(name), Some(arity), "{id}");
+            } else if let Some(name) = id.strip_prefix("section.") {
+                let encoding = fields.next().unwrap().strip_prefix("0x").unwrap();
+                let code = u8::from_str_radix(encoding, 16).unwrap();
+                let presence = fields.next().unwrap();
+                assert!(sections.insert(code, (name, minor, presence)).is_none(), "{id}");
             }
         }
         assert_eq!(versions, (0..=MINOR).collect());
@@ -1952,6 +1958,39 @@ mod tests {
                 opcode_info(code).map(|(name, gate)| (name, gate.unwrap_or(0))),
                 "opcode 0x{code:02x}"
             );
+        }
+        let known_sections = [
+            (SEC_STRINGS, "strings"),
+            (SEC_CONSTANTS, "constants"),
+            (SEC_TYPES, "types"),
+            (SEC_NATIVES, "natives"),
+            (SEC_FUNCTIONS, "functions"),
+            (SEC_CODE, "code"),
+            (SEC_PARAMS, "params"),
+            (SEC_HANDLERS, "handlers"),
+            (SEC_DEBUG, "debug"),
+            (SEC_TESTS, "tests"),
+            (SEC_META, "meta"),
+        ];
+        assert_eq!(sections.len(), known_sections.len());
+        for (code, name) in known_sections {
+            let expected = if code >= 0x80 {
+                (name, 0, "optional")
+            } else {
+                let minor = [(0, REQUIRED_SECTIONS), (1, REQUIRED_SECTIONS_V1), (4, REQUIRED_SECTIONS_V4)]
+                    .into_iter()
+                    .find(|(_, required)| required.contains(&code))
+                    .unwrap()
+                    .0;
+                (name, minor, "required")
+            };
+            assert_eq!(sections.get(&code).copied(), Some(expected), "section {name}");
+        }
+        for (minor, required) in [(0, REQUIRED_SECTIONS), (1, REQUIRED_SECTIONS_V1), (4, REQUIRED_SECTIONS_V4)] {
+            let catalog_required: std::collections::BTreeSet<_> = sections.iter()
+                .filter_map(|(&code, &(_, since, presence))| (presence == "required" && since <= minor).then_some(code))
+                .collect();
+            assert_eq!(catalog_required, required.iter().copied().collect(), "MAHC 1.{minor}");
         }
     }
 

@@ -1164,6 +1164,30 @@ print(starts("Mah", 1))
         result = self.compare(b"invalid", no_fallback=True)
         self.assertEqual(result.returncode, 2)
 
+    def test_section_validation_precedes_execution_without_fallback(self):
+        program = Program(
+            strings=["io.print"], constants=[Const(TAG_INT, 42)], types=[],
+            natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 1, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("native", (0, ((0, 0),), None)),
+                Instr("halt"),
+            ],
+        )
+        bytecode = encode(program)
+        skipped = self.compare(bytecode + b"\xfe\x01\xff", no_fallback=True)
+        self.assertEqual((skipped.returncode, skipped.stdout), (0, b"42\n"))
+        for extra, error in (
+            (b"\x7f\x00", b"unknown required section 0x7f"),
+            (b"\x06\x00", b"duplicate required section 0x06"),
+            (b"\x07\x00", b"unknown required section 0x07"),
+            (b"\x80\x02\x00\x00" * 2, b"duplicate DEBUG section"),
+        ):
+            with self.subTest(section=extra.hex()):
+                result = self.compare(bytecode + extra, no_fallback=True)
+                self.assertEqual((result.returncode, result.stdout), (2, b""))
+                self.assertIn(error, result.stderr)
+
     def test_profile_reports_unsupported_native_declaration(self):
         source = 'import process from "std:process"\nprint(process.args())\n'
         with tempfile.TemporaryDirectory() as work:

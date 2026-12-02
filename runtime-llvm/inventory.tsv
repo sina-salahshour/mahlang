@@ -205,3 +205,14 @@ native.time.sleep_async	0		arity=1	missing				No direct LLVM implementation
 native.value.fields	7		arity=1	missing				No direct LLVM implementation
 native.value.type_name	7		arity=1	missing				No direct LLVM implementation
 native.value.variant	7		arity=1	missing				No direct LLVM implementation
+section.strings	0	0x01	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Scalar program with an I/O native name in JIT and AOT across applicable minors	String layouts and malformed payload variants need parity fixtures
+section.constants	0	0x02	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Integer literal loaded in the native call in JIT and AOT across applicable minors	Additional constant kinds and malformed payloads need parity fixtures
+section.types	0	0x03	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Empty user type table in JIT and AOT across applicable minors	User type layout variants and malformed payloads need parity fixtures
+section.natives	0	0x04	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Single io.print declaration in JIT and AOT across applicable minors	Native arity and declaration failures need parity fixtures
+section.functions	0	0x05	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Main and one zero-argument function in JIT and AOT across applicable minors	Function declaration variants and malformed payloads need parity fixtures
+section.code	0	0x06	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Scalar function call and print in JIT and AOT across applicable minors	Opcode variants and malformed payloads need parity fixtures
+section.params	1	0x07	required	partial	runtime/src/decode.rs::decode	test_optional_parameters_use_native_set_jumps	Supplied and omitted scalar default argument in JIT	Binding variants and malformed payloads need parity fixtures
+section.handlers	4	0x08	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Empty handler table in JIT and AOT across applicable minors	Programs with non-empty handler tables currently delegate
+section.debug	0	0x80	optional	partial	runtime/src/decode.rs::decode	test_native_calls_with_current_debug_and_release_bytecode	Debug and release variants of a scalar function in JIT	Direct error locations and malformed payloads need parity fixtures
+section.tests	0	0x81	optional	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; the test subcommand delegates
+section.meta	0	0x82	optional	partial	runtime/src/decode.rs::decode			Decoded on any supported minor; direct metadata and reflection behavior remains unverified

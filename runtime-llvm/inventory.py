@@ -9,6 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from mah.bytecode import format as bytecode_format
 from mah.bytecode.format import (
     MAJOR, MINOR, NATIVE_ARITIES, NATIVE_SINCE_MINOR, OPCODES, OPCODE_SINCE_MINOR,
 )
@@ -28,6 +29,7 @@ def load_catalog():
             "version": ["mah/bytecode/decode.py", "runtime/src/decode.rs"],
             "opcode": ["mah/code_interpreter.py", "runtime/src/vm/exec.rs"],
             "native": ["mah/natives.py::NATIVES", "runtime/src/vm/link.rs::native_by_name"],
+            "section": ["mah/bytecode/decode.py::_read_sections", "runtime/src/decode.rs::read_sections"],
         }[category]
         if category == "native":
             name = entry["id"].removeprefix("native.")
@@ -76,6 +78,23 @@ def check_catalog(rows):
         f"native.{name}": (NATIVE_SINCE_MINOR.get(name, 0), None, (f"arity={arity}",))
         for name, arity in NATIVE_ARITIES.items()
     })
+    required_sections = (
+        (0, bytecode_format.REQUIRED_SECTIONS),
+        (1, bytecode_format.REQUIRED_SECTIONS_V1),
+        (4, bytecode_format.REQUIRED_SECTIONS_V4),
+    )
+    for symbol, encoding in vars(bytecode_format).items():
+        if not symbol.startswith("SEC_"):
+            continue
+        name = symbol.removeprefix("SEC_").lower()
+        if encoding >= 0x80:
+            section = (0, encoding, ("optional",))
+        else:
+            since = next((minor for minor, ids in required_sections if encoding in ids), None)
+            if since is None:
+                raise ValueError(f"{symbol} is absent from the required section lists")
+            section = (since, encoding, ("required",))
+        expected[f"section.{name}"] = section
     for row in rows:
         identity = row["id"]
         declared = expected.pop(identity, None)
@@ -112,12 +131,12 @@ def main():
         print(json.dumps({"schema_version": 1, "rows": rows}, indent=2))
     else:
         print("LLVM runtime inventory")
-        for category in ("version", "opcode", "native"):
+        for category in ("version", "opcode", "native", "section"):
             statuses = [row["status"] for row in rows if row["id"].startswith(f"{category}.")]
             print(f"{category}: {len(statuses)} rows (" + ", ".join(
                 f"{statuses.count(status)} {status}" for status in ("complete", "partial", "missing")
             ) + ")")
-        print("Scope: MAHC headers, opcode encodings, and native declarations. See P13.1 for remaining runtime surfaces.")
+        print("Scope: MAHC headers, opcode encodings, sections, and native declarations.")
 
 
 if __name__ == "__main__":
