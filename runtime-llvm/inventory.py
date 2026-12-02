@@ -18,9 +18,10 @@ from mah.bytecode.format import (
 from mah.natives import NATIVES
 
 import inventory_surfaces
+import inventory_wire
 
 CATALOG = Path(__file__).with_name("inventory.tsv")
-EXTENSIONS = (inventory_surfaces,)
+EXTENSIONS = (inventory_surfaces, inventory_wire)
 FIELDS = "id since_minor encoding operands status llvm fixture dynamic_coverage reason".split()
 SMOKE_FILE = "runtime-llvm/tests/smoke.py"
 STATUSES = ("complete", "partial", "missing")
@@ -133,17 +134,21 @@ def check_fixture(selector):
 
 
 def catalog_sources():
-    yield CATALOG, base_expected_rows(), base_references, base_reference_fixtures
+    yield CATALOG, base_expected_rows(), base_references, base_reference_fixtures, None
     for module in EXTENSIONS:
         yield (Path(module.__file__).with_suffix(".tsv"), module.expected_rows(),
-               module.references, module.reference_fixtures)
+               module.references, module.reference_fixtures, module)
 
 
 def load_catalog():
     rows = []
     identifiers = set()
-    for path, declarations, references, reference_fixtures in catalog_sources():
+    for path, declarations, references, reference_fixtures, module in catalog_sources():
         declared = declarations.copy()
+        last_minors = getattr(module, "LAST_MINORS", {})
+        decoder_fixtures = getattr(module, "decoder_fixtures", None)
+        if last_minors.keys() - declarations.keys():
+            raise ValueError(f"{path.name}: version ranges refer to unknown rows")
         with path.open(encoding="utf-8", newline="") as file:
             table = csv.DictReader(file, delimiter="\t")
             if table.fieldnames != FIELDS:
@@ -158,7 +163,9 @@ def load_catalog():
                 expectation = declared.pop(identity, None)
                 if expectation is None:
                     raise ValueError(f"{identity}: absent from the declarations for {path.name}")
-                row = parse_entry(entry, references(identity), reference_fixtures(identity))
+                row = parse_entry(entry, references(identity), reference_fixtures(identity),
+                                  last_minors.get(identity),
+                                  decoder_fixtures(identity) if decoder_fixtures else ())
                 actual = (row["supported_versions"]["first_minor"], row["encoding"], row["operand_shape"])
                 since, encoding, operands = expectation
                 expected = (since, encoding, list(operands))
@@ -170,14 +177,16 @@ def load_catalog():
     return rows
 
 
-def parse_entry(entry, references, reference_fixtures):
+def parse_entry(entry, references, reference_fixtures, last_minor, decoder_fixtures):
     identity = entry["id"]
     category, _ = identity.split(".", 1)
     since = int(entry["since_minor"])
+    if last_minor is None:
+        last_minor = since if category == "version" else MINOR
     llvm_fixture = f"{SMOKE_FILE}::BackendSmokeTests.{entry['fixture']}" if entry["fixture"] else None
     status = entry["status"]
-    if not 0 <= since <= MINOR:
-        raise ValueError(f"{identity}: invalid starting minor {since}")
+    if not 0 <= since <= last_minor <= MINOR:
+        raise ValueError(f"{identity}: invalid minor range {since}..{last_minor}")
     if status not in STATUSES:
         raise ValueError(f"{identity}: invalid status {status!r}")
     if status != "complete" and not entry["reason"]:
@@ -188,20 +197,20 @@ def parse_entry(entry, references, reference_fixtures):
         raise ValueError(f"{identity}: a named LLVM fixture and its evidence must be recorded together")
     if not references or not reference_fixtures:
         raise ValueError(f"{identity}: missing reference implementation or parity fixture")
-    for fixture in reference_fixtures:
+    for fixture in (*reference_fixtures, *decoder_fixtures):
         check_fixture(fixture)
     if llvm_fixture:
         check_fixture(llvm_fixture)
     return {
         "id": identity,
-        "supported_versions": {"major": MAJOR, "first_minor": since,
-                               "last_minor": since if category == "version" else MINOR},
+        "supported_versions": {"major": MAJOR, "first_minor": since, "last_minor": last_minor},
         "encoding": int(entry["encoding"], 16) if entry["encoding"] else None,
         "operand_shape": entry["operands"].split(),
         "reference": references,
         "llvm": entry["llvm"] or None,
         "parity_fixture": llvm_fixture or reference_fixtures[0],
         "reference_fixtures": list(reference_fixtures),
+        "decoder_fixtures": list(decoder_fixtures),
         "llvm_fixture": llvm_fixture,
         "dynamic_coverage": entry["dynamic_coverage"] or None,
         "status": status,
