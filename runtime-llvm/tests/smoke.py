@@ -351,6 +351,36 @@ print(work(true, 1))
         )
         self.assertEqual(result.stdout, b"true\n")
 
+    def test_function_range_opcode_guards_to_local_continuation(self):
+        program = Program(
+            strings=["io.write", "x", "3", "2", "4", "\n"],
+            constants=[Const(TAG_INT, 3), Const(TAG_INT, 2), Const(TAG_INT, 4), Const(TAG_STR, 5)],
+            types=[], natives=[NativeRef(0, 1)],
+            functions=[FunctionDecl(0, 3, 0, params=[]), FunctionDecl(8, 4, 1, params=[(1, False)])],
+            code=[
+                Instr("closure", (1, (0, 0))),
+                Instr("loadk", (0, (0, 1))),
+                Instr("call", ((0, 0), ((0, 1),))),
+                Instr("retval", ((0, 1),)),
+                Instr("native", (0, ((0, 1),), None)),
+                Instr("loadk", (3, (0, 2))),
+                Instr("native", (0, ((0, 2),), None)),
+                Instr("halt"),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("matchrange", ((0, 0), (0, 1), (0, 2), True, (0, 3))),
+                Instr("ret", ((0, 3),)),
+            ],
+            minor=4,
+        )
+        result = self.compare(
+            encode(program),
+            stats=(b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n"
+                   b"LLVM: 1 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"true\n")
+
     def test_bytecode_1_0_runs_natively(self):
         program = Program(
             strings=["io.print"], constants=[Const(TAG_INT, 42)], types=[], natives=[NativeRef(0, 1)],
