@@ -371,17 +371,39 @@ fn run(
                 recv,
                 name,
                 args,
-                trait_: None,
+                trait_,
             } => {
-                let operation = StringMethod::decode(program.strings.get(*name)?)?;
-                let recv = heap.string_object(frame.get(slot(*recv)?)?.small()?)?;
-                let arg = match (operation, args.as_slice()) {
-                    (StringMethod::Len, []) => None,
-                    (StringMethod::Len, _) => return None,
-                    (_, [arg]) => Some(heap.string(frame.get(slot(*arg)?)?.small()?)?),
+                let method = program.strings.get(*name)?;
+                let recv = frame.get(slot(*recv)?)?.small()?;
+                let trait_name = trait_.and_then(|index| program.strings.get(index));
+                match (
+                    trait_name.map(String::as_str),
+                    method.as_str(),
+                    args.as_slice(),
+                ) {
+                    (None, method, args) => {
+                        let operation = StringMethod::decode(method)?;
+                        let recv = heap.string_object(recv)?;
+                        let arg = match (operation, args) {
+                            (StringMethod::Len, []) => None,
+                            (StringMethod::Len, _) => return None,
+                            (_, [arg]) => Some(heap.string(frame.get(slot(*arg)?)?.small()?)?),
+                            _ => return None,
+                        };
+                        retval = operation.evaluate(recv, arg)?;
+                    }
+                    (Some("Index"), "index", [key]) => {
+                        let key = frame.get(slot(*key)?)?.small()?;
+                        retval = ScalarValue::Small(heap.index(recv, key)?);
+                    }
+                    (Some("IndexAssign"), "index_assign", [key, value]) => {
+                        let key = frame.get(slot(*key)?)?.small()?;
+                        let value = frame.get(slot(*value)?)?.small()?;
+                        heap.index_assign(recv, key, value)?;
+                        retval = ScalarValue::Small(Scalar::NONE);
+                    }
                     _ => return None,
-                };
-                retval = operation.evaluate(recv, arg)?;
+                }
             }
             RawInstr::Jmp { target } => {
                 pc = *target;

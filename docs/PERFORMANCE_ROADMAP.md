@@ -343,8 +343,13 @@ Smoke tests compare behavior with the reference VM while setting
 instruction, value, or error-path parity.
 
 Vector and Map creation now allocates managed containers and traces their
-elements during collection. Indexing, mutation, identity and method behavior
-remain incomplete. Enum and struct field operations, variant matching, type
+elements during collection. The LLVM continuation supports vector reads and
+assignment by signed integer index (including negative indexes and `none`
+for out-of-range reads), plus Map reads and assignment for String, Bool, and
+small integer keys. These calls and container values are still partial:
+arbitrary Decimal values, reference-valued Vector/Map elements, invalid-key
+diagnostics, collection methods, and identity/equality behavior are not
+implemented. Enum and struct field operations, variant matching, type
 checks, numeric and string range checks, string concatenation and comparison
 have focused parity fixtures. Every instruction status remains partial unless
 all of its operand and value shapes have complete native semantics.

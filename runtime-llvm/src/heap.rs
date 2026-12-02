@@ -272,6 +272,57 @@ impl Heap {
         Some(())
     }
 
+    pub(crate) fn index(&self, recv: Scalar, key: Scalar) -> Option<Scalar> {
+        match self.object(recv)? {
+            Object::Vector(items) => Some(
+                sequence_index(items.len(), key)?
+                    .and_then(|index| items.get(index).copied())
+                    .unwrap_or(Scalar::NONE),
+            ),
+            Object::Map(pairs) => {
+                if !valid_map_key(key, self) {
+                    return None;
+                }
+                pairs
+                    .iter()
+                    .rev()
+                    .find(|(candidate, _)| map_key_equal(*candidate, key, self))
+                    .map(|(_, value)| *value)
+                    .or(Some(Scalar::NONE))
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn index_assign(&mut self, recv: Scalar, key: Scalar, value: Scalar) -> Option<()> {
+        let index = handle_index(recv)?;
+        let map_position = match self.object(recv)? {
+            Object::Map(pairs) if valid_map_key(key, self) => Some(
+                pairs
+                    .iter()
+                    .position(|(candidate, _)| map_key_equal(*candidate, key, self)),
+            ),
+            Object::Map(_) => return None,
+            Object::Vector(items) => Some(sequence_index(items.len(), key)?),
+            _ => return None,
+        };
+        let object = self.objects.get_mut(index)?.as_mut()?;
+        match object {
+            Object::Vector(items) => {
+                *items.get_mut(map_position??)? = value;
+            }
+            Object::Map(pairs) => {
+                if let Some(pos) = map_position? {
+                    pairs.get_mut(pos)?.1 = value;
+                } else {
+                    pairs.push((key, value));
+                }
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+
     pub(crate) fn matches_struct(
         &self,
         program: &Program,
@@ -419,4 +470,32 @@ fn handle_index(value: Scalar) -> Option<usize> {
     (value.tag == Scalar::HANDLE_TAG)
         .then(|| usize::try_from(value.payload).ok())
         .flatten()
+}
+
+fn sequence_index(len: usize, key: Scalar) -> Option<Option<usize>> {
+    if key.tag != Scalar::NUMBER_TAG {
+        return None;
+    }
+    let length = i64::try_from(len).ok()?;
+    let position = if key.payload < 0 {
+        key.payload.checked_add(length)?
+    } else {
+        key.payload
+    };
+    Some((position >= 0 && position < length).then_some(position as usize))
+}
+
+fn valid_map_key(key: Scalar, heap: &Heap) -> bool {
+    matches!(key.tag, Scalar::BOOL_TAG | Scalar::NUMBER_TAG)
+        || (key.tag == Scalar::HANDLE_TAG && heap.string(key).is_some())
+}
+
+fn map_key_equal(left: Scalar, right: Scalar, heap: &Heap) -> bool {
+    if left.tag != right.tag {
+        return false;
+    }
+    if left.tag == Scalar::HANDLE_TAG {
+        return heap.string(left) == heap.string(right);
+    }
+    left.payload == right.payload
 }
