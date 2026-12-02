@@ -120,6 +120,28 @@ print(outer(9223372036854775808))
         )
         self.assertEqual(result.stdout, b"9223372036854775809\n")
 
+    def test_enum_fields_and_variant_matching_resume_locally(self):
+        source = """
+enum Shape { Circle { r }, Square { s }, Empty }
+fn radius(shape) { shape.r }
+fn circle(shape) {
+    match shape {
+        Shape.Circle { r } => { return true }
+        _ => { return false }
+    }
+}
+let c = Shape.Circle { r: 5 }
+let e = Shape.Empty
+print(radius(c), circle(c), circle(e))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 2 function(s) compiled, 3 native call(s)\n"
+                   b"LLVM: 3 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"5 true false\n")
+
     def test_driver_dispatches_string_methods_without_vm_fallback(self):
         source = 'print("Mahlang".starts_with("Mah"), "Mahlang".len(), "compiler".contains("pil"))\n'
         result = self.compare(

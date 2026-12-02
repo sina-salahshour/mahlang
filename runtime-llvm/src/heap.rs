@@ -32,6 +32,11 @@ enum Object {
         type_index: usize,
         fields: Vec<Scalar>,
     },
+    Enum {
+        type_index: usize,
+        variant: usize,
+        fields: Vec<Scalar>,
+    },
 }
 
 pub(crate) struct Heap {
@@ -107,6 +112,37 @@ impl Heap {
         self.allocate(Object::Struct { type_index, fields }, roots)
     }
 
+    pub(crate) fn allocate_enum(
+        &mut self,
+        program: &Program,
+        type_index: usize,
+        variant: usize,
+        fields: Vec<Scalar>,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        let ty = program.declared_type(type_index)?;
+        let TypeBody::Enum(variants) = &ty.body else {
+            return None;
+        };
+        let (variant_name, field_names) = variants.get(variant)?;
+        if field_names.len() != fields.len() {
+            return None;
+        }
+        if program.strings.get(ty.name)? == "Option"
+            && program.strings.get(*variant_name)? == "none"
+        {
+            return Some(Scalar::NONE);
+        }
+        self.allocate(
+            Object::Enum {
+                type_index,
+                variant,
+                fields,
+            },
+            roots,
+        )
+    }
+
     fn allocate(
         &mut self,
         object: Object,
@@ -114,7 +150,7 @@ impl Heap {
     ) -> Option<Scalar> {
         if self.live >= self.threshold {
             let edges = match &object {
-                Object::Struct { fields, .. } => fields.as_slice(),
+                Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields.as_slice(),
                 Object::String(_) => &[],
             };
             self.collect(roots.into_iter().chain(edges.iter().copied()));
@@ -145,6 +181,7 @@ impl Heap {
         match self.object(value)? {
             Object::String(string) => Some(string),
             Object::Struct { .. } => None,
+            Object::Enum { .. } => None,
         }
     }
 
@@ -152,15 +189,29 @@ impl Heap {
         Some(match self.object(value)? {
             Object::String(string) => !string.text.is_empty(),
             Object::Struct { .. } => true,
+            Object::Enum { .. } => true,
         })
     }
 
     fn field_index(&self, program: &Program, value: Scalar, name: usize) -> Option<usize> {
-        let Object::Struct { type_index, .. } = self.object(value)? else {
-            return None;
-        };
-        let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
-            return None;
+        let names = match self.object(value)? {
+            Object::Struct { type_index, .. } => {
+                let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
+                    return None;
+                };
+                names
+            }
+            Object::Enum {
+                type_index,
+                variant,
+                ..
+            } => {
+                let TypeBody::Enum(variants) = &program.declared_type(*type_index)?.body else {
+                    return None;
+                };
+                &variants.get(*variant)?.1
+            }
+            Object::String(_) => return None,
         };
         let key = program.strings.get(name)?;
         names
@@ -170,8 +221,9 @@ impl Heap {
 
     pub(crate) fn get_field(&self, program: &Program, recv: Scalar, name: usize) -> Option<Scalar> {
         let index = self.field_index(program, recv, name)?;
-        let Object::Struct { fields, .. } = self.object(recv)? else {
-            return None;
+        let fields = match self.object(recv)? {
+            Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
+            Object::String(_) => return None,
         };
         fields.get(index).copied()
     }
@@ -184,11 +236,63 @@ impl Heap {
         value: Scalar,
     ) -> Option<()> {
         let index = self.field_index(program, recv, name)?;
-        let Some(Object::Struct { fields, .. }) = self.objects.get_mut(handle_index(recv)?)? else {
-            return None;
+        let fields = match self.objects.get_mut(handle_index(recv)?)?.as_mut()? {
+            Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
+            Object::String(_) => return None,
         };
         *fields.get_mut(index)? = value;
         Some(())
+    }
+
+    pub(crate) fn matches_struct(
+        &self,
+        program: &Program,
+        recv: Scalar,
+        type_index: usize,
+    ) -> Option<bool> {
+        let Some(Object::Struct {
+            type_index: actual, ..
+        }) = self.object(recv)
+        else {
+            return Some(false);
+        };
+        Some(program.declared_type(*actual)?.name == program.declared_type(type_index)?.name)
+    }
+
+    pub(crate) fn matches_enum(
+        &self,
+        program: &Program,
+        recv: Scalar,
+        type_index: usize,
+        variant: usize,
+    ) -> Option<bool> {
+        if recv.tag == Scalar::NONE.tag && recv.payload == Scalar::NONE.payload {
+            let ty = program.declared_type(type_index)?;
+            let TypeBody::Enum(variants) = &ty.body else {
+                return Some(false);
+            };
+            return Some(
+                program.strings.get(ty.name)? == "Option"
+                    && variants.get(variant).is_some_and(|(name, _)| {
+                        program
+                            .strings
+                            .get(*name)
+                            .is_some_and(|name| name == "none")
+                    }),
+            );
+        }
+        let Some(Object::Enum {
+            type_index: actual_type,
+            variant: actual_variant,
+            ..
+        }) = self.object(recv)
+        else {
+            return Some(false);
+        };
+        Some(
+            program.declared_type(*actual_type)?.name == program.declared_type(type_index)?.name
+                && *actual_variant == variant,
+        )
     }
 
     /// Stop the mutator, mark from active and suspended frames, then
@@ -209,7 +313,9 @@ impl Heap {
             mark(root, &mut marked, &mut pending);
         }
         while let Some(index) = pending.pop() {
-            if let Some(Object::Struct { fields, .. }) = &self.objects[index] {
+            if let Some(Object::Struct { fields, .. } | Object::Enum { fields, .. }) =
+                &self.objects[index]
+            {
                 for &edge in fields {
                     mark(edge, &mut marked, &mut pending);
                 }

@@ -90,11 +90,11 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::DetachMethodKw { .. } => ("detachmethodkw", Unsupported),
         RawInstr::Await { .. } => ("await", Unsupported),
         RawInstr::Struct { .. } => ("struct", Driver),
-        RawInstr::Enum { .. } => ("enum", Unsupported),
+        RawInstr::Enum { .. } => ("enum", Partial),
         RawInstr::GetField { .. } => ("getfield", Driver),
         RawInstr::SetField { .. } => ("setfield", Driver),
-        RawInstr::MatchStruct { .. } => ("matchstruct", Unsupported),
-        RawInstr::MatchEnum { .. } => ("matchenum", Unsupported),
+        RawInstr::MatchStruct { .. } => ("matchstruct", Partial),
+        RawInstr::MatchEnum { .. } => ("matchenum", Partial),
         RawInstr::MatchFail => ("matchfail", Unsupported),
         RawInstr::MatchRange { .. } => ("matchrange", Unsupported),
         RawInstr::Vector { .. } => ("vector", Unsupported),
@@ -149,11 +149,11 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("detachmethodkw", Coverage::Unsupported),
     ("await", Coverage::Unsupported),
     ("struct", Coverage::Driver),
-    ("enum", Coverage::Unsupported),
+    ("enum", Coverage::Partial),
     ("getfield", Coverage::Driver),
     ("setfield", Coverage::Driver),
-    ("matchstruct", Coverage::Unsupported),
-    ("matchenum", Coverage::Unsupported),
+    ("matchstruct", Coverage::Partial),
+    ("matchenum", Coverage::Partial),
     ("matchfail", Coverage::Unsupported),
     ("matchrange", Coverage::Unsupported),
     ("vector", Coverage::Unsupported),
@@ -431,6 +431,25 @@ fn run(
                 )?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(handle);
             }
+            RawInstr::Enum {
+                type_idx,
+                variant,
+                values,
+                dest,
+            } => {
+                let fields = values
+                    .iter()
+                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .collect::<Option<Vec<_>>>()?;
+                let value = heap.allocate_enum(
+                    program,
+                    *type_idx,
+                    *variant,
+                    fields,
+                    scalar_roots(&frame, Some(&retval)),
+                )?;
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
+            }
             RawInstr::GetField { obj, field, dest } => {
                 let value = heap.get_field(program, frame.get(slot(*obj)?)?.small()?, *field)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
@@ -442,6 +461,29 @@ fn run(
                     *field,
                     frame.get(slot(*src)?)?.small()?,
                 )?;
+            }
+            RawInstr::MatchStruct {
+                value,
+                type_idx,
+                dest,
+            } => {
+                let matched =
+                    heap.matches_struct(program, frame.get(slot(*value)?)?.small()?, *type_idx)?;
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
+            }
+            RawInstr::MatchEnum {
+                value,
+                type_idx,
+                variant,
+                dest,
+            } => {
+                let matched = heap.matches_enum(
+                    program,
+                    frame.get(slot(*value)?)?.small()?,
+                    *type_idx,
+                    *variant,
+                )?;
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
             RawInstr::Native { native, args, dest } => {
                 let [value] = args.as_slice() else {

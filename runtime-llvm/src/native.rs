@@ -85,6 +85,23 @@ enum Instruction {
         type_index: usize,
         dest: usize,
     },
+    Enum {
+        type_index: usize,
+        variant: usize,
+        values: Vec<usize>,
+        dest: usize,
+    },
+    MatchStruct {
+        recv: usize,
+        type_index: usize,
+        dest: usize,
+    },
+    MatchEnum {
+        recv: usize,
+        type_index: usize,
+        variant: usize,
+        dest: usize,
+    },
     GetField {
         recv: usize,
         name: usize,
@@ -362,6 +379,23 @@ fn decode_instruction(
                 dest: slot(*dest)?,
             }
         }
+        RawInstr::Enum {
+            type_idx,
+            variant,
+            values,
+            dest,
+        } => {
+            let values = values
+                .iter()
+                .map(|addr| slot(*addr))
+                .collect::<Option<Vec<_>>>()?;
+            Instruction::Enum {
+                type_index: *type_idx,
+                variant: *variant,
+                values,
+                dest: slot(*dest)?,
+            }
+        }
         RawInstr::GetField { obj, field, dest } => Instruction::GetField {
             recv: slot(*obj)?,
             name: *field,
@@ -371,6 +405,26 @@ fn decode_instruction(
             recv: slot(*obj)?,
             name: *field,
             src: slot(*src)?,
+        },
+        RawInstr::MatchStruct {
+            value,
+            type_idx,
+            dest,
+        } => Instruction::MatchStruct {
+            recv: slot(*value)?,
+            type_index: *type_idx,
+            dest: slot(*dest)?,
+        },
+        RawInstr::MatchEnum {
+            value,
+            type_idx,
+            variant,
+            dest,
+        } => Instruction::MatchEnum {
+            recv: slot(*value)?,
+            type_index: *type_idx,
+            variant: *variant,
+            dest: slot(*dest)?,
         },
         RawInstr::Retval { dest } => Instruction::ReturnValue { dest: slot(*dest)? },
         RawInstr::Ret { value } => Instruction::Return {
@@ -494,6 +548,46 @@ fn resume(
                 )?;
                 frame[dest] = ScalarValue::Small(handle);
             }
+            Instruction::Enum {
+                type_index,
+                variant,
+                values,
+                dest,
+            } => {
+                let fields = values
+                    .iter()
+                    .map(|index| frame[*index].small())
+                    .collect::<Option<Vec<_>>>()?;
+                let value = heap.allocate_enum(
+                    program,
+                    type_index,
+                    variant,
+                    fields,
+                    scalar_roots(&frame, retval.as_ref()),
+                )?;
+                frame[dest] = ScalarValue::Small(value);
+            }
+            Instruction::MatchStruct {
+                recv,
+                type_index,
+                dest,
+            } => {
+                let matched = frame[recv]
+                    .small()
+                    .and_then(|value| heap.matches_struct(program, value, type_index))?;
+                frame[dest] = ScalarValue::boolean(matched);
+            }
+            Instruction::MatchEnum {
+                recv,
+                type_index,
+                variant,
+                dest,
+            } => {
+                let matched = frame[recv]
+                    .small()
+                    .and_then(|value| heap.matches_enum(program, value, type_index, variant))?;
+                frame[dest] = ScalarValue::boolean(matched);
+            }
             Instruction::GetField { recv, name, dest } => {
                 frame[dest] =
                     ScalarValue::Small(heap.get_field(program, frame[recv].small()?, name)?);
@@ -558,6 +652,11 @@ fn emit_ir(
                 .unwrap();
             }
             Instruction::DecimalConstant { .. } => {
+                writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            }
+            Instruction::Enum { .. }
+            | Instruction::MatchStruct { .. }
+            | Instruction::MatchEnum { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::StringConstant { index, dest } => {
