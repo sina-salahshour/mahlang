@@ -2721,3 +2721,120 @@ impl<'p> Vm<'p> {
         }
     }
 }
+
+#[cfg(test)]
+mod inventory_tests {
+    use super::*;
+    use crate::vm::methods::OptDefault;
+
+    #[test]
+    fn llvm_inventory_matches_runtime_native_methods() {
+        let catalog = include_str!("../../../runtime-llvm/inventory_methods.tsv");
+        let mut actual = BTreeMap::new();
+        for ((receiver, name), entry) in build_initial_method_table(&BuiltinTypeNames::new()) {
+            let targets = entry
+                .inherent
+                .into_iter()
+                .map(|target| (Rc::from("inherent"), target))
+                .chain(entry.traits);
+            for (trait_name, (target, is_method)) in targets {
+                let key = format!("method.{receiver}.{trait_name}.{name}");
+                let Callable::Native(kind) = target else {
+                    panic!("{key}: initial method is not native");
+                };
+                assert!(is_method, "{key}: native method does not receive self");
+                let optional = kind
+                    .optional_params()
+                    .iter()
+                    .map(|(name, default)| {
+                        let default = match default {
+                            OptDefault::False => "false".to_owned(),
+                            OptDefault::None => "none".to_owned(),
+                            OptDefault::Str(value) => {
+                                let mut text = "utf8:".to_owned();
+                                for byte in value.bytes() {
+                                    use std::fmt::Write as _;
+                                    write!(text, "{byte:02x}").unwrap();
+                                }
+                                text
+                            }
+                        };
+                        format!("{name}={default}")
+                    })
+                    .collect::<Vec<_>>();
+                assert!(actual.insert(key, (kind.required_arity(), optional)).is_none());
+            }
+        }
+
+        for line in catalog.lines().filter(|line| line.starts_with("method.")) {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            let name = fields[0];
+            let shape = fields[3].split_ascii_whitespace().collect::<Vec<_>>();
+            if shape.contains(&"rust-reference=unregistered") {
+                assert_eq!(name, "method.RuntimeError.Printable.to_string");
+                assert!(actual.remove(name).is_none(), "{name}: reference discrepancy resolved");
+                continue;
+            }
+            let required = shape.iter().find_map(|field| field.strip_prefix("positional=")).unwrap();
+            let optional = shape.iter().filter_map(|field| field.strip_prefix("optional="));
+            let (arity, defaults) = actual.remove(name).unwrap_or_else(|| panic!("{name}: Rust method missing"));
+            assert_eq!(arity, required.parse::<usize>().unwrap(), "{name}: required arity");
+            assert!(defaults.iter().map(String::as_str).eq(optional), "{name}: optional defaults differ");
+        }
+        assert!(actual.is_empty(), "unclassified Rust native methods: {:?}", actual.keys());
+    }
+
+    #[test]
+    fn llvm_inventory_matches_runtime_builtin_types() {
+        let catalog = include_str!("../../../runtime-llvm/inventory_methods.tsv");
+        let mut primitive = BTreeMap::new();
+        let mut enums = BTreeMap::new();
+        let mut variants = BTreeMap::new();
+        for line in catalog.lines().filter(|line| line.starts_with("builtin.")) {
+            let mut fields = line.split('\t');
+            let id = fields.next().unwrap();
+            let since = fields.next().unwrap().parse::<u16>().unwrap();
+            let encoding = fields.next().unwrap();
+            let shape = fields.next().unwrap();
+            if let Some(name) = id.strip_prefix("builtin.primitive.") {
+                let code = usize::from_str_radix(encoding.strip_prefix("0x").unwrap(), 16).unwrap();
+                assert!(primitive.insert(code, name).is_none());
+            }
+            if let Some(name) = id.strip_prefix("builtin.enum.") {
+                let code = usize::from_str_radix(encoding.strip_prefix("0x").unwrap(), 16).unwrap();
+                assert!(enums.insert((since, code), name).is_none());
+            }
+            if let Some(name) = id.strip_prefix("builtin.variant.") {
+                let (type_name, variant) = name.split_once('.').unwrap();
+                let code = usize::from_str_radix(encoding.strip_prefix("0x").unwrap(), 16).unwrap();
+                let names = shape.split_ascii_whitespace().filter_map(|field| field.strip_prefix("field="))
+                    .collect::<Vec<_>>();
+                assert!(variants.insert((since, type_name, code), (variant, names)).is_none());
+            }
+        }
+        assert_eq!(primitive.into_values().collect::<Vec<_>>(), value::PRIMITIVE_TYPE_NAMES);
+        for minor in 0..=crate::decode::MINOR {
+            let linked = super::super::link::link(&Program {
+                strings: vec![], constants: vec![], types: vec![], natives: vec![], functions: vec![],
+                code: vec![], debug: None, minor, handlers: vec![], tests: vec![], meta: None,
+            }).unwrap();
+            let expected = enums.iter().filter(|((since, _), _)| *since <= minor).collect::<Vec<_>>();
+            assert_eq!(linked.types.len(), expected.len(), "MAHC 1.{minor}: implicit enum count");
+            for ((_, index), name) in expected {
+                let ty = &linked.types[*index];
+                assert_eq!(ty.name.as_ref(), *name, "MAHC 1.{minor}: implicit enum index {index}");
+                let actual = ty.variants().unwrap();
+                let expected = variants.iter()
+                    .filter(|((since, type_name, _), _)| *since <= minor && type_name == name)
+                    .collect::<Vec<_>>();
+                assert_eq!(actual.len(), expected.len(), "MAHC 1.{minor}: {name} variant count");
+                for ((_, _, ordinal), (variant, fields)) in expected {
+                    let (actual_name, actual_fields) = &actual[*ordinal];
+                    assert_eq!(actual_name.as_ref(), *variant, "MAHC 1.{minor}: {name} variant index {ordinal}");
+                    assert!(actual_fields.iter().map(|field| field.as_ref()).eq(fields.iter().copied()),
+                            "MAHC 1.{minor}: {name}.{variant} fields");
+                }
+            }
+        }
+    }
+}

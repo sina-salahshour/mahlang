@@ -17,12 +17,13 @@ from mah.bytecode.format import (
 )
 from mah.natives import NATIVES
 
+import inventory_methods
 import inventory_services
 import inventory_surfaces
 import inventory_wire
 
 CATALOG = Path(__file__).with_name("inventory.tsv")
-EXTENSIONS = (inventory_surfaces, inventory_wire, inventory_services)
+EXTENSIONS = (inventory_surfaces, inventory_wire, inventory_services, inventory_methods)
 FIELDS = "id since_minor encoding operands status llvm fixture dynamic_coverage reason".split()
 SMOKE_FILE = "runtime-llvm/tests/smoke.py"
 STATUSES = ("complete", "partial", "missing")

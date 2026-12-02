@@ -1,0 +1,270 @@
+id	since_minor	encoding	operands	status	llvm	fixture	dynamic_coverage	reason
+builtin.annotation.Bool	0		type-arguments=0 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Bytes	17		type-arguments=0 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Map	3		type-arguments=2 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Never	0		type-arguments=0 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.None	0		type-arguments=0 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Number	0		type-arguments=0 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Option	0		type-arguments=1 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Promise	0		type-arguments=1 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.String	0		type-arguments=0 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Type	14		type-arguments=1 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Unknown	0		type-arguments=0 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.annotation.Vector	3		type-arguments=1 source-only	partial	mah/compiler/resolve.py::Resolver			Resolved by the shared compiler; checked runtime cases still need parity evidence
+builtin.enum.Option	0	0x00	implicit-type-index=0	partial	runtime-llvm/src/heap.rs	test_string_index_of_returns_option_without_fallback	None and some results with a Number field in JIT	All runtime uses of this type or variant need parity coverage
+builtin.enum.Promise	0	0x01	implicit-type-index=1	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.enum.RuntimeError	4	0x02	implicit-type-index=2	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.function.cos	0		Number returns=Number native=math.cos	missing				No direct LLVM implementation
+builtin.function.input	10		optional=prompt=utf8: returns=String throws=EndOfInput native=io.read_line await	missing				No direct LLVM implementation
+builtin.function.print	0		variadic optional=sep=utf8:20 optional=end=utf8:0a native=io.print|io.write returns=None	missing				No direct LLVM implementation
+builtin.function.sin	0		Number returns=Number native=math.sin	missing				No direct LLVM implementation
+builtin.function.sleep_async	0		milliseconds:Number native=time.sleep_async returns=Promise	missing				No direct LLVM implementation
+builtin.prelude-trait.Error	4		type-arguments=0	missing				No direct LLVM implementation
+builtin.prelude-trait.Error.message	4		default-body self:Unknown returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterable	2		type-arguments=1	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterable.filter	2		default-body self:Unknown f:Unknown returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterable.iter	2		required self:Unknown returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterable.map	2		default-body self:Unknown f:Unknown returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterable.reduce	3		default-body self:Unknown f:Unknown=none initial:Unknown=__NoInitial{} returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterable.skip	2		default-body self:Unknown n:Unknown returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterable.take	2		default-body self:Unknown n:Unknown returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterator	2		type-arguments=1	missing				No direct LLVM implementation
+builtin.prelude-trait.Iterator.next	2		required self:Unknown returns=Unknown	missing				No direct LLVM implementation
+builtin.prelude-trait.ToNumber	6		type-arguments=0	missing				No direct LLVM implementation
+builtin.prelude-trait.ToNumber.to_number	6		required self:Unknown returns=Number throws=NumberParseError	missing				No direct LLVM implementation
+builtin.prelude-type.EndOfInput	10		type-arguments=0	missing				No direct LLVM implementation
+builtin.prelude-type.Filtered	3		type-arguments=1 field=source:Unknown field=f:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.FilteredIterator	3		type-arguments=1 field=it:Unknown field=f:Unknown field=index:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.FromRange	2		type-arguments=0 field=start:Number	missing				No direct LLVM implementation
+builtin.prelude-type.FromRangeIterator	2		type-arguments=0 field=current:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.MapEntry	3		type-arguments=2 field=key:Unknown field=value:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.Mapped	3		type-arguments=2 field=source:Unknown field=f:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.MappedIterator	3		type-arguments=2 field=it:Unknown field=f:Unknown field=index:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.NumberParseError	6		type-arguments=0 field=text:String	missing				No direct LLVM implementation
+builtin.prelude-type.Range	2		type-arguments=0 field=start:Number field=end:Number field=inclusive:Bool	missing				No direct LLVM implementation
+builtin.prelude-type.RangeIterator	2		type-arguments=0 field=current:Unknown field=end:Unknown field=inclusive:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.Skipped	3		type-arguments=1 field=source:Unknown field=n:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.SkippedIterator	3		type-arguments=1 field=it:Unknown field=remaining:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.StringIterator	2		type-arguments=0 field=text:Unknown field=index:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.Taken	3		type-arguments=1 field=source:Unknown field=n:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.TakenIterator	3		type-arguments=1 field=it:Unknown field=remaining:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.ThreadError	21		type-arguments=0 field=kind:String field=message:String	missing				No direct LLVM implementation
+builtin.prelude-type.ToRange	2		type-arguments=0 field=end:Number field=inclusive:Bool	missing				No direct LLVM implementation
+builtin.prelude-type.VectorIterator	3		type-arguments=1 field=vec:Unknown field=index:Unknown	missing				No direct LLVM implementation
+builtin.prelude-type.__Iter	3		type-arguments=0	missing				No direct LLVM implementation
+builtin.prelude-type.__NoInitial	3		type-arguments=0	missing				No direct LLVM implementation
+builtin.primitive.Bool	14	0x02	loadtype kind=1 code=2	missing				No direct LLVM implementation
+builtin.primitive.Bytes	17	0x08	loadtype kind=1 code=8	missing				No direct LLVM implementation
+builtin.primitive.Function	14	0x03	loadtype kind=1 code=3	missing				No direct LLVM implementation
+builtin.primitive.Map	14	0x05	loadtype kind=1 code=5	missing				No direct LLVM implementation
+builtin.primitive.None	14	0x06	loadtype kind=1 code=6	missing				No direct LLVM implementation
+builtin.primitive.Number	14	0x00	loadtype kind=1 code=0	missing				No direct LLVM implementation
+builtin.primitive.String	14	0x01	loadtype kind=1 code=1	missing				No direct LLVM implementation
+builtin.primitive.Type	14	0x07	loadtype kind=1 code=7	missing				No direct LLVM implementation
+builtin.primitive.Vector	14	0x04	loadtype kind=1 code=4	missing				No direct LLVM implementation
+builtin.trait.Index	3		type-arguments=2 native-receivers=Vector|Map|String|Bytes	partial	runtime-llvm/src/main.rs::run	test_string_index_supports_unicode_and_decimal_indices	Qualified String indexing in JIT	User-defined targets and Bytes are outstanding
+builtin.trait.Index.index	3		self key	partial	runtime-llvm/src/main.rs::run	test_string_index_supports_unicode_and_decimal_indices	Qualified String indexing in JIT	User-defined targets and Bytes are outstanding
+builtin.trait.IndexAssign	3		type-arguments=2 native-receivers=Vector|Map|Bytes	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Qualified Vector and Map assignment in JIT	User-defined targets and Bytes are outstanding
+builtin.trait.IndexAssign.index_assign	3		self key value	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Qualified Vector and Map assignment in JIT	User-defined targets and Bytes are outstanding
+builtin.trait.Printable	0		type-arguments=0 native-receivers=Number|String|Bool|Function|Option|Promise|Vector|Map|RuntimeError|Type|Bytes	missing				No direct LLVM implementation
+builtin.trait.Printable.to_string	0		self	missing				No direct LLVM implementation
+builtin.value.Absent	1		internal-default-argument-sentinel distinct-from-none consumed-by-jmpset	partial	runtime-llvm/src/value.rs	test_optional_parameters_use_native_set_jumps	Omitted argument distinguished from supplied argument in JIT	Full value, identity, and failure behavior remain unverified
+builtin.value.Bool	0		true false equality=value map-key	partial	runtime-llvm/src/value.rs	test_native_calls_with_current_debug_and_release_bytecode	True and false as JIT function arguments	Full value, identity, and failure behavior remain unverified
+builtin.value.Bytes	17		whole-number=0..255 ordered mutable aliases equality=content always-truthy	missing				No direct LLVM implementation
+builtin.value.Enum	0		declared-type variant named-fields mutable aliases equality=identity thrown-at-since=4	partial	runtime-llvm/src/value.rs	test_enum_fields_and_variant_matching_resume_locally	Field and unit variants in JIT	Full value, identity, and failure behavior remain unverified
+builtin.value.Function	0		closure defining-frame function-index item-identity-since=16 equality=identity	partial	runtime-llvm/src/value.rs	test_bytecode_versions_run_without_fallback	Uncaptured scalar closures in JIT and AOT	Full value, identity, and failure behavior remain unverified
+builtin.value.Map	3		insertion-order mutable aliases key=String|Number|Bool equality=identity always-truthy	partial	runtime-llvm/src/value.rs	test_vector_and_map_values_are_managed_and_traceable	Managed Map construction and tracing in JIT	Full value, identity, and failure behavior remain unverified
+builtin.value.Number	0		Decimal precision=28 equality=numeric map-key false=zero	partial	runtime-llvm/src/value.rs	test_decimal_values_use_local_continuation_without_vm_fallback	A Decimal outside the compact integer encoding in JIT	Full value, identity, and failure behavior remain unverified
+builtin.value.Option	0		none-singleton some(value) equality=identity none-is-false	partial	runtime-llvm/src/value.rs	test_string_index_of_returns_option_without_fallback	None and some results with a Number field in JIT	Full value, identity, and failure behavior remain unverified
+builtin.value.Promise	0		Pending Settled(value) Failed(error)-since=4 scheduler-backed equality=identity	missing				No direct LLVM implementation
+builtin.value.RefToken	22		opaque-thread-reference identity equality=token nonserializable	missing				No direct LLVM implementation
+builtin.value.RuntimeError	4		enum-index=2 message thrown-at equality=identity	missing				No direct LLVM implementation
+builtin.value.String	0		Unicode-code-points immutable equality=content map-key false=empty	partial	runtime-llvm/src/value.rs	test_managed_strings_cross_the_native_call_boundary	Managed strings entering and leaving a JIT function	Full value, identity, and failure behavior remain unverified
+builtin.value.Struct	0		declared-type named-fields mutable aliases equality=identity thrown-at-since=4	partial	runtime-llvm/src/value.rs	test_struct_aliases_survive_calls	Field reads and writes across aliases in JIT	Full value, identity, and failure behavior remain unverified
+builtin.value.Type	14		kind index immutable equality=kind-and-index	missing				No direct LLVM implementation
+builtin.value.Vector	3		ordered mutable aliases equality=identity always-truthy	partial	runtime-llvm/src/value.rs	test_vector_and_map_values_are_managed_and_traceable	Managed Vector construction and tracing in JIT	Full value, identity, and failure behavior remain unverified
+builtin.variant.Option.none	0	0x00	type-index=0 variant-index=0	partial	runtime-llvm/src/heap.rs	test_string_index_of_returns_option_without_fallback	None and some results with a Number field in JIT	All runtime uses of this type or variant need parity coverage
+builtin.variant.Option.some	0	0x01	type-index=0 variant-index=1 field=value	partial	runtime-llvm/src/heap.rs	test_string_index_of_returns_option_without_fallback	None and some results with a Number field in JIT	All runtime uses of this type or variant need parity coverage
+builtin.variant.Promise.Failed	4	0x02	type-index=1 variant-index=2 field=error	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.Promise.Pending	0	0x00	type-index=1 variant-index=0	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.Promise.Settled	0	0x01	type-index=1 variant-index=1 field=value	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.ArgumentError	4	0x04	type-index=2 variant-index=4 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.DivisionByZero	4	0x00	type-index=2 variant-index=0 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.IndexOutOfRange	4	0x05	type-index=2 variant-index=5 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.InputError	4	0x07	type-index=2 variant-index=7 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.Internal	4	0x08	type-index=2 variant-index=8 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.MatchFailed	4	0x06	type-index=2 variant-index=6 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.NoSuchField	4	0x02	type-index=2 variant-index=2 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.NoSuchMethod	4	0x03	type-index=2 variant-index=3 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+builtin.variant.RuntimeError.TypeMismatch	4	0x01	type-index=2 variant-index=1 field=message	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; direct construction and behavior are unverified
+decorator.WrapField.set	16		self:Unknown value:Unknown info:FieldInfo returns=Unknown	missing				No direct LLVM implementation
+decorator.WrapFn.wrap	16		self:Unknown f:Unknown info:FnInfo returns=Unknown	missing				No direct LLVM implementation
+decorator.WrapParam.transform	16		self:Unknown value:Unknown info:ParamInfo returns=Unknown	missing				No direct LLVM implementation
+decorator.WrapStruct.construct	16		self:Unknown value:Unknown info:TypeInfo returns=Unknown	missing				No direct LLVM implementation
+decorator.field	15		decorate kind=3 struct-type-index field-index source-order	missing				No direct LLVM implementation
+decorator.field_hook_order	16		WrapField construction-or-assignment transform-or-throw	missing				No direct LLVM implementation
+decorator.function	15		decorate kind=0 function-index source-order	missing				No direct LLVM implementation
+decorator.function_hook_order	16		WrapFn innermost-first setup replacement-must-be-function	missing				No direct LLVM implementation
+decorator.function_identity	16		adopt original-function-index original-defining-frame	missing				No direct LLVM implementation
+decorator.item_traits	16		function identity item-trait lookup and reflection	missing				No direct LLVM implementation
+decorator.parameter	15		decorate kind=1 function-index parameter-index source-order	missing				No direct LLVM implementation
+decorator.parameter_hook_entry	16		paramhooks function-index parameter-index	missing				No direct LLVM implementation
+decorator.parameter_hook_order	16		WrapParam after-binding/default before-body transform-or-throw	missing				No direct LLVM implementation
+decorator.retain_metadata	16		wrapper retains source signature parameter-hooks decorators	missing				No direct LLVM implementation
+decorator.startup	15		evaluate once declaration/source-order prior-to-module-statements	missing				No direct LLVM implementation
+decorator.struct_hook_order	16		WrapStruct after-fields literal-or-reflect-construction replace-or-throw	missing				No direct LLVM implementation
+decorator.type	15		decorate kind=2 declared-type-index source-order	missing				No direct LLVM implementation
+decorator.variant	15		decorate kind=4 enum-type-index variant-index source-order	missing				No direct LLVM implementation
+dispatch.ambiguous_trait	0		unqualified multiple-trait-targets NoSuchMethod	missing				No direct LLVM implementation
+dispatch.callable_field	0		struct-or-enum-field absent-or-static-target no-implicit-receiver	missing				No direct LLVM implementation
+dispatch.closure	0		receiver first-positional fresh-frame return-register	missing				No direct LLVM implementation
+dispatch.detach	0		method closure new-task Promise native immediate-settlement	missing				No direct LLVM implementation
+dispatch.detach_keyword	1		method keyword binding Promise	missing				No direct LLVM implementation
+dispatch.function_item	16		fn#identity first Function fallback trait-qualified-or-unqualified	missing				No direct LLVM implementation
+dispatch.inherent	0		unqualified inherent-before-traits	partial	runtime-llvm/src/main.rs::run	test_driver_dispatches_string_methods_without_vm_fallback	Built-in inherent methods in JIT	Only a guarded subset of the native target table executes directly
+dispatch.keyword	1		receiver positional named default binding	missing				No direct LLVM implementation
+dispatch.missing_method	0		unqualified absent-target NoSuchMethod	missing				No direct LLVM implementation
+dispatch.missing_trait	0		qualified absent-target NoSuchMethod	missing				No direct LLVM implementation
+dispatch.native	0		receiver positional required optional return-register	partial	runtime-llvm/src/main.rs::run	test_driver_dispatches_string_methods_without_vm_fallback	Built-in positional calls and return register in JIT	Only a guarded subset of the native target table executes directly
+dispatch.noncallable_field	0		struct-or-enum-field non-function NoSuchMethod	missing				No direct LLVM implementation
+dispatch.prelude.Bytes.Iterable.iter	17		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.EndOfInput.Error.message	10		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Filtered.Iterable.iter	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.FilteredIterator.Iterator.next	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.FromRange.Iterable.iter	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.FromRange.Printable.to_string	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.FromRangeIterator.Iterator.next	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Map.Iterable.iter	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Map.inherent.entries	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Mapped.Iterable.iter	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.MappedIterator.Iterator.next	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.NumberParseError.Error.message	6		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Option.inherent.is_none	0		receiver self:Unknown returns=Bool	missing				No direct LLVM implementation
+dispatch.prelude.Option.inherent.is_some	0		receiver self:Unknown returns=Bool	missing				No direct LLVM implementation
+dispatch.prelude.Option.inherent.unwrap	4		receiver self:Unknown returns=T	missing				No direct LLVM implementation
+dispatch.prelude.Option.inherent.unwrap_or	0		receiver self:Unknown default:T returns=T	missing				No direct LLVM implementation
+dispatch.prelude.Range.Iterable.iter	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Range.Printable.to_string	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.RangeIterator.Iterator.next	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.RuntimeError.Error.message	4		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Skipped.Iterable.iter	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.SkippedIterator.Iterator.next	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.String.Iterable.iter	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.String.ToNumber.to_number	6		receiver self:Unknown returns=Number throws=NumberParseError	missing				No direct LLVM implementation
+dispatch.prelude.StringIterator.Iterator.next	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Taken.Iterable.iter	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.TakenIterator.Iterator.next	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.ThreadError.Error.message	21		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.ToRange.Printable.to_string	2		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.Vector.Iterable.iter	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.VectorIterator.Iterator.next	3		receiver self:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.__Iter.inherent.call	3		static f:Unknown value:Unknown index:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.__Iter.inherent.call_reduce	3		static f:Unknown acc:Unknown value:Unknown index:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.__Iter.inherent.collect	3		static iterable:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.prelude.__Iter.inherent.require_number	3		static v:Unknown returns=Unknown	missing				No direct LLVM implementation
+dispatch.printable	0		optional Printable override structural-fallback recursive-format	missing				No direct LLVM implementation
+dispatch.qualified_trait	0		trait-specific no-inherent-fallback	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Built-in Index and IndexAssign targets in JIT	Only a guarded subset of the native target table executes directly
+dispatch.register_inherent	0		defmethod type name closure is_method	missing				No direct LLVM implementation
+dispatch.register_item	16		defmethod canonical-fn#N-key identity closure	missing				No direct LLVM implementation
+dispatch.register_replace	0		last-definition-of-type-trait-name-wins	missing				No direct LLVM implementation
+dispatch.register_trait	0		defmethod type trait name closure is_method	missing				No direct LLVM implementation
+dispatch.rest_receiver	16		receiver first-item-of-rest-vector	missing				No direct LLVM implementation
+dispatch.single_trait	0		unqualified single-trait-target	missing				No direct LLVM implementation
+dispatch.spread	14		receiver positional=Vector keyword=Map left-to-right binding	missing				No direct LLVM implementation
+dispatch.static_instance_error	0		non-method-target receiver-call NoSuchMethod	missing				No direct LLVM implementation
+dispatch.static_path	0		type-path or trait-path explicit-receiver or static-callee	missing				No direct LLVM implementation
+dispatch.trait_default	0		trait body as registered fallback static-receiver-resolution	missing				No direct LLVM implementation
+method.Bool.Printable.to_string	0		receiver=Bool dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Bytes.Index.index	17		receiver=Bytes dispatch=Index positional=1 required=key returns=Unknown key:Number|Range|FromRange|ToRange item=whole-Number[0..255]|none slice=Bytes	missing				No direct LLVM implementation
+method.Bytes.IndexAssign.index_assign	17		receiver=Bytes dispatch=IndexAssign positional=2 required=key required=value returns=Unknown key:in-range-whole-Number value:whole-Number[0..255] result=none	missing				No direct LLVM implementation
+method.Bytes.Printable.to_string	17		receiver=Bytes dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Bytes.inherent.copy	17		receiver=Bytes dispatch=inherent positional=0 returns=Bytes	missing				No direct LLVM implementation
+method.Bytes.inherent.extend	17		receiver=Bytes dispatch=inherent positional=1 required=other returns=Unknown other:Bytes result=none	missing				No direct LLVM implementation
+method.Bytes.inherent.index_of	17		receiver=Bytes dispatch=inherent positional=1 required=needle returns=Option needle:Bytes result=Option<Number>	missing				No direct LLVM implementation
+method.Bytes.inherent.len	17		receiver=Bytes dispatch=inherent positional=0 returns=Number	missing				No direct LLVM implementation
+method.Bytes.inherent.pop	17		receiver=Bytes dispatch=inherent positional=0 returns=Unknown result=Number|none	missing				No direct LLVM implementation
+method.Bytes.inherent.push	17		receiver=Bytes dispatch=inherent positional=1 required=value returns=Unknown value:whole-Number[0..255] result=none	missing				No direct LLVM implementation
+method.Bytes.inherent.to_base64	17		receiver=Bytes dispatch=inherent positional=0 returns=String standard-base64-padded	missing				No direct LLVM implementation
+method.Bytes.inherent.to_hex	17		receiver=Bytes dispatch=inherent positional=0 returns=String lowercase-hex	missing				No direct LLVM implementation
+method.Bytes.inherent.to_text	17		receiver=Bytes dispatch=inherent positional=0 returns=Option strict-UTF-8 result=Option<String>	missing				No direct LLVM implementation
+method.Bytes.inherent.to_text_lossy	17		receiver=Bytes dispatch=inherent positional=0 returns=String lossy-UTF-8 replacement=U+FFFD	missing				No direct LLVM implementation
+method.Bytes.inherent.to_vector	17		receiver=Bytes dispatch=inherent positional=0 returns=Vector result=Vector<Number>	missing				No direct LLVM implementation
+method.Function.Printable.to_string	0		receiver=Function dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Function.inherent.arity	2		receiver=Function dispatch=inherent positional=0 returns=Number declared-parameter-count including-defaults-and-rest	missing				No direct LLVM implementation
+method.Map.Index.index	3		receiver=Map dispatch=Index positional=1 required=key returns=Unknown key:String|Number|Bool result=Any|none	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Qualified Map index in JIT	General method dispatch and direct failure parity are outstanding
+method.Map.IndexAssign.index_assign	3		receiver=Map dispatch=IndexAssign positional=2 required=key required=value returns=Unknown key:String|Number|Bool value:Any result=none	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Qualified Map index_assign in JIT	General method dispatch and direct failure parity are outstanding
+method.Map.Printable.to_string	3		receiver=Map dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Map.inherent.copy	3		receiver=Map dispatch=inherent positional=0 optional=deep=false returns=Map deep:truthiness shallow-or-recursive-alias-preserving	partial	runtime-llvm/src/main.rs::run	test_collection_copy_is_shallow_and_preserves_identity	Shallow copy preserving element aliases in JIT	Deep copying, named binding, and direct failure parity are outstanding
+method.Map.inherent.has	3		receiver=Map dispatch=inherent positional=1 required=key returns=Bool key:String|Number|Bool	partial	runtime-llvm/src/main.rs::run	test_map_helpers_deduplicate_and_preserve_order_without_fallback	Positional has with ordered entries in JIT	General method dispatch and direct failure parity are outstanding
+method.Map.inherent.keys	3		receiver=Map dispatch=inherent positional=0 returns=Vector result=Vector<String|Number|Bool> insertion-order	partial	runtime-llvm/src/main.rs::run	test_map_helpers_deduplicate_and_preserve_order_without_fallback	Positional keys with ordered entries in JIT	General method dispatch and direct failure parity are outstanding
+method.Map.inherent.len	3		receiver=Map dispatch=inherent positional=0 returns=Number	partial	runtime-llvm/src/main.rs::run	test_map_helpers_deduplicate_and_preserve_order_without_fallback	Positional len with ordered entries in JIT	General method dispatch and direct failure parity are outstanding
+method.Map.inherent.remove	3		receiver=Map dispatch=inherent positional=1 required=key returns=Unknown key:String|Number|Bool result=Any|none	partial	runtime-llvm/src/main.rs::run	test_map_helpers_deduplicate_and_preserve_order_without_fallback	Positional remove with ordered entries in JIT	General method dispatch and direct failure parity are outstanding
+method.Map.inherent.values	3		receiver=Map dispatch=inherent positional=0 returns=Vector result=Vector<Any> insertion-order	partial	runtime-llvm/src/main.rs::run	test_map_helpers_deduplicate_and_preserve_order_without_fallback	Positional values with ordered entries in JIT	General method dispatch and direct failure parity are outstanding
+method.Number.Printable.to_string	0		receiver=Number dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Option.Printable.to_string	0		receiver=Option dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Promise.Printable.to_string	0		receiver=Promise dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.RuntimeError.Printable.to_string	4		receiver=RuntimeError dispatch=Printable positional=0 returns=String structural-format result=String rust-reference=unregistered	missing				Python registers this trait target; Rust only has generic structural formatting
+method.String.Index.index	3		receiver=String dispatch=Index positional=1 required=key returns=Unknown key:Number|Range|FromRange|ToRange item=String|none slice=String	partial	runtime-llvm/src/main.rs::run	test_string_index_supports_unicode_and_decimal_indices	Qualified code-point index with negative and out-of-range arguments in JIT	General method dispatch and direct failure parity are outstanding
+method.String.Printable.to_string	0		receiver=String dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.String.inherent.char_at	2		receiver=String dispatch=inherent positional=1 required=i returns=String i:nonnegative-in-range-whole-Number	partial	runtime-llvm/src/main.rs::run	test_string_char_at_reads_unicode_with_decimal_indices	Code-point access using whole Decimal arguments in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.contains	6		receiver=String dispatch=inherent positional=1 required=part returns=Bool needle:String	partial	runtime-llvm/src/main.rs::run	test_driver_dispatches_string_methods_without_vm_fallback	Positional substring test in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.ends_with	6		receiver=String dispatch=inherent positional=1 required=suffix returns=Bool needle:String	partial	runtime-llvm/src/main.rs::run	test_string_methods_stay_native_across_helpers	Positional suffix test in a JIT function	General method dispatch and direct failure parity are outstanding
+method.String.inherent.index_of	6		receiver=String dispatch=inherent positional=1 required=part returns=Option needle:String	partial	runtime-llvm/src/main.rs::run	test_string_index_of_returns_option_without_fallback	Found and missing substring with code-point offset in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.len	2		receiver=String dispatch=inherent positional=0 returns=Number code-point-count	partial	runtime-llvm/src/main.rs::run	test_driver_dispatches_string_methods_without_vm_fallback	Positional length of a managed string in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.lines	6		receiver=String dispatch=inherent positional=0 returns=Vector result=Vector<String> CRLF LF	partial	runtime-llvm/src/main.rs::run	test_string_lines_allocates_managed_vector_without_fallback	Line splitting with a trailing newline in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.pad_end	6		receiver=String dispatch=inherent positional=1 required=width optional=fill=utf8:20 returns=String width:nonnegative-whole-Number fill:nonempty-String	partial	runtime-llvm/src/main.rs::run	test_string_padding_methods_run_without_fallback	Unicode padding with an explicit fill in JIT	Full default/keyword behavior and direct failures are outstanding
+method.String.inherent.pad_start	6		receiver=String dispatch=inherent positional=1 required=width optional=fill=utf8:20 returns=String width:nonnegative-whole-Number fill:nonempty-String	partial	runtime-llvm/src/main.rs::run	test_string_padding_methods_run_without_fallback	Unicode padding with an explicit fill in JIT	Full default/keyword behavior and direct failures are outstanding
+method.String.inherent.parse_number	6		receiver=String dispatch=inherent positional=0 returns=Unknown result=Number|none	partial	runtime-llvm/src/main.rs::run	test_string_parse_number_runs_without_fallback	Decimal text and invalid-number result in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.repeat	6		receiver=String dispatch=inherent positional=1 required=count returns=String count:nonnegative-whole-Number	partial	runtime-llvm/src/main.rs::run	test_string_repeat_case_and_trim_methods_run_without_fallback	Successful whole-number repetition in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.replace	6		receiver=String dispatch=inherent positional=2 required=from required=to returns=String from:String to:String	partial	runtime-llvm/src/main.rs::run	test_string_replace_methods_run_without_fallback	Single successful replacement in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.replace_all	6		receiver=String dispatch=inherent positional=2 required=from required=to returns=String from:String to:String	partial	runtime-llvm/src/main.rs::run	test_string_replace_methods_run_without_fallback	Successful global replacement in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.split	6		receiver=String dispatch=inherent positional=0 optional=sep=none optional=limit=none returns=Vector sep:nonempty-String|none limit:nonnegative-whole-Number|none result=Vector<String>	partial	runtime-llvm/src/main.rs::run	test_string_split_allocates_managed_vector_without_fallback	Explicit separator and managed result in JIT	Full default/keyword behavior and direct failures are outstanding
+method.String.inherent.starts_with	6		receiver=String dispatch=inherent positional=1 required=prefix returns=Bool needle:String	partial	runtime-llvm/src/main.rs::run	test_driver_dispatches_string_methods_without_vm_fallback	Positional prefix test in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.to_bytes	17		receiver=String dispatch=inherent positional=0 returns=Bytes UTF-8	missing				No direct LLVM implementation
+method.String.inherent.to_lower	6		receiver=String dispatch=inherent positional=0 returns=String	partial	runtime-llvm/src/main.rs::run	test_string_repeat_case_and_trim_methods_run_without_fallback	Unicode lowercase in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.to_upper	6		receiver=String dispatch=inherent positional=0 returns=String	partial	runtime-llvm/src/main.rs::run	test_string_repeat_case_and_trim_methods_run_without_fallback	Unicode uppercase in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.trim	6		receiver=String dispatch=inherent positional=0 returns=String	partial	runtime-llvm/src/main.rs::run	test_string_repeat_case_and_trim_methods_run_without_fallback	Trim both ends in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.trim_end	6		receiver=String dispatch=inherent positional=0 returns=String	partial	runtime-llvm/src/main.rs::run	test_string_repeat_case_and_trim_methods_run_without_fallback	Trim the end in JIT	General method dispatch and direct failure parity are outstanding
+method.String.inherent.trim_start	6		receiver=String dispatch=inherent positional=0 returns=String	partial	runtime-llvm/src/main.rs::run	test_string_repeat_case_and_trim_methods_run_without_fallback	Trim the start in JIT	General method dispatch and direct failure parity are outstanding
+method.Type.Printable.to_string	14		receiver=Type dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Vector.Index.index	3		receiver=Vector dispatch=Index positional=1 required=key returns=Unknown key:Number|Range|FromRange|ToRange item=Any|none slice=Vector	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Qualified Vector index in JIT	General method dispatch and direct failure parity are outstanding
+method.Vector.IndexAssign.index_assign	3		receiver=Vector dispatch=IndexAssign positional=2 required=key required=value returns=Unknown key:in-range-whole-Number value:Any result=none	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Qualified Vector index_assign in JIT	General method dispatch and direct failure parity are outstanding
+method.Vector.Printable.to_string	3		receiver=Vector dispatch=Printable positional=0 returns=String structural-format result=String	missing				No direct LLVM implementation
+method.Vector.inherent.copy	3		receiver=Vector dispatch=inherent positional=0 optional=deep=false returns=Vector deep:truthiness shallow-or-recursive-alias-preserving	partial	runtime-llvm/src/main.rs::run	test_collection_copy_is_shallow_and_preserves_identity	Shallow copy preserving element aliases in JIT	Deep copying, named binding, and direct failure parity are outstanding
+method.Vector.inherent.join	6		receiver=Vector dispatch=inherent positional=0 optional=sep=utf8: returns=String sep:String per-item-Printable	partial	runtime-llvm/src/main.rs::run	test_vector_join_formats_local_values_without_fallback	Explicit separator and scalar formatting in JIT	Full default/keyword behavior and direct failures are outstanding
+method.Vector.inherent.len	3		receiver=Vector dispatch=inherent positional=0 returns=Number	partial	runtime-llvm/src/main.rs::run	test_vector_mutators_and_collection_lengths_run_without_fallback	Positional len and Vector updates in JIT	General method dispatch and direct failure parity are outstanding
+method.Vector.inherent.pop	3		receiver=Vector dispatch=inherent positional=0 returns=Unknown result=Any|none	partial	runtime-llvm/src/main.rs::run	test_vector_mutators_and_collection_lengths_run_without_fallback	Positional pop and Vector updates in JIT	General method dispatch and direct failure parity are outstanding
+method.Vector.inherent.pop_start	3		receiver=Vector dispatch=inherent positional=0 returns=Unknown result=Any|none	partial	runtime-llvm/src/main.rs::run	test_vector_mutators_and_collection_lengths_run_without_fallback	Positional pop_start and Vector updates in JIT	General method dispatch and direct failure parity are outstanding
+method.Vector.inherent.push	3		receiver=Vector dispatch=inherent positional=1 required=value returns=Unknown value:Any result=none	partial	runtime-llvm/src/main.rs::run	test_vector_mutators_and_collection_lengths_run_without_fallback	Positional push and Vector updates in JIT	General method dispatch and direct failure parity are outstanding
+method.Vector.inherent.push_start	3		receiver=Vector dispatch=inherent positional=1 required=value returns=Unknown value:Any result=none	partial	runtime-llvm/src/main.rs::run	test_vector_mutators_and_collection_lengths_run_without_fallback	Positional push_start and Vector updates in JIT	General method dispatch and direct failure parity are outstanding
+operator.add	0		Number+Number String+Any Any+String Bytes+Bytes-since=17 TypeMismatch	partial	runtime-llvm/src/value.rs	test_string_concatenation_resumes_with_managed_allocation	String concatenation via local continuation in JIT	All operand values and direct failures need parity evidence
+operator.and	0		Any Any eager Boolean-truthiness	partial	runtime-llvm/src/value.rs	test_logical_operators_resume_with_managed_truthiness	Managed operands and truthiness in JIT	All operand values and direct failures need parity evidence
+operator.div	0		Number/Number Decimal DivisionByZero TypeMismatch	partial	runtime-llvm/src/value.rs	test_decimal_arithmetic_resumes_locally	Successful positive Decimal div in JIT	All operand values and direct failures need parity evidence
+operator.eq	0		scalar-value aggregate-identity Type-kind-and-index-since=14 Bytes-content-since=17 mixed-false	partial	runtime-llvm/src/value.rs	test_equality_preserves_scalar_values_and_managed_identity	Scalar values and aggregate aliases in JIT	All operand values and direct failures need parity evidence
+operator.ge	2		Number Number or String String TypeMismatch	partial	runtime-llvm/src/value.rs			All operand values and direct failures need parity evidence
+operator.gt	0		Number Number or String String TypeMismatch	partial	runtime-llvm/src/value.rs			All operand values and direct failures need parity evidence
+operator.idiv	0		Number//Number truncate-toward-zero DivisionByZero TypeMismatch	partial	runtime-llvm/src/value.rs	test_decimal_arithmetic_resumes_locally	Successful positive Decimal idiv in JIT	All operand values and direct failures need parity evidence
+operator.index	3		receiver key Index.index trait-dispatch	partial	runtime-llvm/src/main.rs::run	test_string_index_supports_unicode_and_decimal_indices	Qualified String indexing in JIT	All operand values and direct failures need parity evidence
+operator.index_assign	3		receiver key value IndexAssign.index_assign trait-dispatch	partial	runtime-llvm/src/main.rs::run	test_vector_and_map_indexing_and_assignment	Qualified Vector and Map assignment in JIT	All operand values and direct failures need parity evidence
+operator.le	2		Number Number or String String TypeMismatch	partial	runtime-llvm/src/value.rs			All operand values and direct failures need parity evidence
+operator.lt	0		Number Number or String String TypeMismatch	partial	runtime-llvm/src/value.rs	test_ordered_comparisons_resume_for_managed_strings	Number and String ordering in JIT	All operand values and direct failures need parity evidence
+operator.mod	0		Number%Number dividend-sign DivisionByZero TypeMismatch	partial	runtime-llvm/src/value.rs	test_decimal_arithmetic_resumes_locally	Successful positive Decimal mod in JIT	All operand values and direct failures need parity evidence
+operator.mul	0		Number*Number String*whole-Number whole-Number*String nonpositive-repeat-is-empty TypeMismatch	partial	runtime-llvm/src/value.rs	test_string_multiplication_runs_in_both_operand_orders	String repetition in both operand orders in JIT	All operand values and direct failures need parity evidence
+operator.neg	0		Number Decimal TypeMismatch	partial	runtime-llvm/src/value.rs	test_numeric_negation_stays_native_and_resumes_for_decimal_constants	Numeric negation on compact and Decimal values in JIT	All operand values and direct failures need parity evidence
+operator.neq	0		inverse-of-equality	partial	runtime-llvm/src/value.rs			All operand values and direct failures need parity evidence
+operator.not	2		Any Boolean-truthiness	partial	runtime-llvm/src/value.rs	test_native_calls_with_current_debug_and_release_bytecode	Bool and none truthiness in JIT	All operand values and direct failures need parity evidence
+operator.or	0		Any Any eager Boolean-truthiness	partial	runtime-llvm/src/value.rs	test_logical_operators_resume_with_managed_truthiness	Managed operands and truthiness in JIT	All operand values and direct failures need parity evidence
+operator.pow	0		Number**Number Decimal DivisionByZero TypeMismatch	partial	runtime-llvm/src/value.rs	test_decimal_arithmetic_resumes_locally	Successful positive Decimal pow in JIT	All operand values and direct failures need parity evidence
+operator.range	2		closed half-open lower-only upper-only inclusive-upper Range prelude	partial	mah/compiler/codegen.py			Lowered by the shared compiler; complete lowered execution is unverified
+operator.sub	0		Number-Number TypeMismatch	partial	runtime-llvm/src/value.rs			All operand values and direct failures need parity evidence
+reflection.call	14		f:Unknown args:Vector<Unknown>=[] kwargs:Map<String,Unknown>=[:] returns=Unknown	missing				No direct LLVM implementation
+reflection.construct	14		t:Type<Unknown> fields:Map<String,Unknown> returns=Unknown throws=ReflectError	missing				No direct LLVM implementation
+reflection.construct_variant	14		t:Type<Unknown> variant:String fields:Map<String,Unknown> returns=Unknown throws=ReflectError	missing				No direct LLVM implementation
+reflection.fields	14		value:Unknown returns=Unknown	missing				No direct LLVM implementation
+reflection.find	16		decorators:Vector<Unknown> target:Unknown returns=Option<Unknown>	missing				No direct LLVM implementation
+reflection.implements	14		t:Type<Unknown> trait_name:String returns=Bool	missing				No direct LLVM implementation
+reflection.methods	14		t:Type<Unknown> returns=Vector<Method>	missing				No direct LLVM implementation
+reflection.schema	14		t:Type<Unknown> returns=Option<Schema>	missing				No direct LLVM implementation
+reflection.signature	14		f:Unknown returns=Signature	missing				No direct LLVM implementation
+reflection.type_of	14		value:Unknown returns=Type<Unknown>	missing				No direct LLVM implementation
+reflection.variant	14		value:Unknown returns=Unknown	missing				No direct LLVM implementation
