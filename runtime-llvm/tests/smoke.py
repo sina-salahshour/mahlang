@@ -260,17 +260,21 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
 
     def test_collections_preserve_decimal_values_and_numeric_map_keys(self):
         program = Program(
-            strings=["io.print", "Index", "index", "IndexAssign", "index_assign", "1.5", "1.50", "2.75"],
-            constants=[
-                Const(TAG_DEC, 5), Const(TAG_DEC, 6), Const(TAG_DEC, 7), Const(TAG_INT, 0),
+            strings=[
+                "io.print", "Index", "index", "IndexAssign", "index_assign",
+                "1.5", "1.50", "2.75", "0.0",
             ],
-            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 13, 0)],
+            constants=[
+                Const(TAG_DEC, 5), Const(TAG_DEC, 6), Const(TAG_DEC, 7), Const(TAG_DEC, 8),
+            ],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 14, 0)],
             code=[
                 Instr("loadk", (0, (0, 0))),
                 Instr("loadk", (1, (0, 1))),
                 Instr("loadk", (2, (0, 2))),
                 Instr("loadk", (3, (0, 3))),
-                Instr("vector", (((0, 2),), (0, 4))),
+                Instr("vector", (((0, 0),), (0, 4))),
+                Instr("callmethod", ((0, 4), 4, ((0, 3), (0, 2)), 3)),
                 Instr("callmethod", ((0, 4), 2, ((0, 3),), 1)),
                 Instr("retval", ((0, 5),)),
                 Instr("native", (0, ((0, 5),), None)),

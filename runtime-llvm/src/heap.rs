@@ -276,7 +276,7 @@ impl Heap {
     pub(crate) fn index(&self, recv: Scalar, key: &ScalarValue) -> Option<ScalarValue> {
         match self.object(recv)? {
             Object::Vector(items) => Some(
-                sequence_index(items.len(), key.small()?)?
+                sequence_index(items.len(), key)?
                     .and_then(|index| items.get(index).cloned())
                     .unwrap_or(ScalarValue::Small(Scalar::NONE)),
             ),
@@ -309,7 +309,7 @@ impl Heap {
                     .position(|(candidate, _)| map_key_equal(candidate, &key, self)),
             ),
             Object::Map(_) => return None,
-            Object::Vector(items) => Some(sequence_index(items.len(), key.small()?)?),
+            Object::Vector(items) => Some(sequence_index(items.len(), &key)?),
             _ => return None,
         };
         let object = self.objects.get_mut(index)?.as_mut()?;
@@ -484,16 +484,18 @@ fn handle_index(value: Scalar) -> Option<usize> {
         .flatten()
 }
 
-fn sequence_index(len: usize, key: Scalar) -> Option<Option<usize>> {
-    if key.tag != Scalar::NUMBER_TAG {
-        return None;
+fn sequence_index(len: usize, key: &ScalarValue) -> Option<Option<usize>> {
+    let number = key.number()?;
+    if !number.is_integer() {
+        return Some(None);
     }
-    let length = i64::try_from(len).ok()?;
-    let position = if key.payload < 0 {
-        key.payload.checked_add(length)?
-    } else {
-        key.payload
+    let Some(mut position) = number.to_i64() else {
+        return Some(None);
     };
+    let length = i64::try_from(len).ok()?;
+    if position < 0 {
+        position = position.checked_add(length)?;
+    }
     Some((position >= 0 && position < length).then_some(position as usize))
 }
 
