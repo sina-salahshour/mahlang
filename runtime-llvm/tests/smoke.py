@@ -81,6 +81,21 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_driver_runs_bounded_top_level_loops_without_vm_fallback(self):
+        source = """
+let i = 0
+while i < 4 {
+    print(i)
+    i = i + 1
+}
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"0\n1\n2\n3\n")
+
     def test_driver_dispatches_scalar_binary_operations_without_vm_fallback(self):
         source = "print(7 / 2, 7 // 2, 7 % 2, 2 ** 3, 5 == 5, 1 < 2)\n"
         result = self.compare(

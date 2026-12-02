@@ -383,11 +383,11 @@ fn run(
                 };
                 retval = operation.evaluate(recv, arg)?;
             }
-            RawInstr::Jmp { target } if *target > pc => {
+            RawInstr::Jmp { target } => {
                 pc = *target;
                 continue;
             }
-            RawInstr::Jmpf { cond, target } if *target > pc => {
+            RawInstr::Jmpf { cond, target } => {
                 if !frame.get(slot(*cond)?)?.truthy(&heap)? {
                     pc = *target;
                     continue;

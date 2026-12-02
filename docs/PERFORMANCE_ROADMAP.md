@@ -347,8 +347,8 @@ integer numbers. String concatenation resumes locally and allocates through
 the managed heap. This still does not cover every decimal operation or
 bytecode instruction. Top-level string methods now use the same managed
 runtime helpers as function continuations. The top-level driver also handles
-scalar binary arithmetic, comparisons, negation, and equality without calling
-the external VM. Decimal function arguments enter a
+scalar binary arithmetic, comparisons, negation, equality, and bounded
+backward branches without calling the external VM. Decimal function arguments enter a
 local continuation without invoking the external VM, but this path does not
 execute LLVM machine code and remains a migration gap for P13.2. Nested local
 calls now preserve these decimal arguments through multiple continuation
