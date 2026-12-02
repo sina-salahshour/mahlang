@@ -1,7 +1,9 @@
 """Report and check the checked-in LLVM coverage inventory."""
 
 import argparse
+import ast
 import csv
+from functools import cache
 import json
 from pathlib import Path
 import sys
@@ -15,48 +17,34 @@ from mah.bytecode.format import (
 )
 from mah.natives import NATIVES
 
+import inventory_surfaces
+
 CATALOG = Path(__file__).with_name("inventory.tsv")
+EXTENSIONS = (inventory_surfaces,)
+FIELDS = "id since_minor encoding operands status llvm fixture dynamic_coverage reason".split()
+SMOKE_FILE = "runtime-llvm/tests/smoke.py"
+STATUSES = ("complete", "partial", "missing")
+BASE_REFERENCES = {
+    "version": ["mah/bytecode/decode.py", "runtime/src/decode.rs"],
+    "opcode": ["mah/code_interpreter.py", "runtime/src/vm/exec.rs"],
+    "native": ["mah/natives.py::NATIVES", "runtime/src/vm/link.rs::native_by_name"],
+    "section": ["mah/bytecode/decode.py::_read_sections", "runtime/src/decode.rs::read_sections"],
+}
+NATIVE_TEST_MODULES = {
+    "bytes": "test_bytes",
+    "hooks": "test_hooks",
+    "io": "test_input",
+    "promise": "test_async",
+    "reflect": "test_reflection",
+    "socket": "test_socket",
+    "string": "test_string_methods",
+    "thread": "test_threads",
+    "time": "test_async",
+    "value": "test_reflection",
+}
 
 
-def load_catalog():
-    with CATALOG.open(encoding="utf-8", newline="") as file:
-        entries = list(csv.DictReader(file, delimiter="\t"))
-    rows = []
-    for entry in entries:
-        category, _ = entry["id"].split(".", 1)
-        since = int(entry["since_minor"])
-        reference = {
-            "version": ["mah/bytecode/decode.py", "runtime/src/decode.rs"],
-            "opcode": ["mah/code_interpreter.py", "runtime/src/vm/exec.rs"],
-            "native": ["mah/natives.py::NATIVES", "runtime/src/vm/link.rs::native_by_name"],
-            "section": ["mah/bytecode/decode.py::_read_sections", "runtime/src/decode.rs::read_sections"],
-        }[category]
-        if category == "native":
-            name = entry["id"].removeprefix("native.")
-            if name in NATIVES:
-                implementation = NATIVES[name][1]
-                reference.append(f"{implementation.__module__}.{implementation.__qualname__}")
-        rows.append({
-            "id": entry["id"],
-            "supported_versions": {"major": MAJOR, "first_minor": since,
-                                   "last_minor": since if category == "version" else MINOR},
-            "encoding": int(entry["encoding"], 16) if entry["encoding"] else None,
-            "operand_shape": entry["operands"].split(),
-            "reference": reference,
-            "llvm": entry["llvm"] or None,
-            "parity_fixture": (
-                f"runtime-llvm/tests/smoke.py::BackendSmokeTests.{entry['fixture']}"
-                if entry["fixture"] else None
-            ),
-            "dynamic_coverage": entry["dynamic_coverage"] or None,
-            "status": entry["status"],
-            "reason": entry["reason"] or None,
-            "owner": "runtime-llvm",
-        })
-    return rows
-
-
-def check_catalog(rows):
+def base_expected_rows():
     runtime_arities = {name: arity for name, (arity, _) in NATIVES.items()}
     if runtime_arities != NATIVE_ARITIES:
         mismatches = {
@@ -95,27 +83,131 @@ def check_catalog(rows):
                 raise ValueError(f"{symbol} is absent from the required section lists")
             section = (since, encoding, ("required",))
         expected[f"section.{name}"] = section
-    for row in rows:
-        identity = row["id"]
-        declared = expected.pop(identity, None)
-        if declared is None:
-            raise ValueError(f"{identity}: duplicate or absent from the format tables")
-        shape = (row["supported_versions"]["first_minor"], row["encoding"],
-                 tuple(row["operand_shape"]))
-        if shape != declared:
-            raise ValueError(f"{identity}: declared format is {declared}, catalog has {shape}")
-        if row["status"] not in {"missing", "partial", "complete"}:
-            raise ValueError(f"{identity}: invalid status {row['status']!r}")
-        if row["status"] == "partial" and not row["reason"]:
-            raise ValueError(f"{identity}: partial coverage requires a reason")
-        if row["status"] == "complete" and not (
-            row["llvm"] and row["parity_fixture"] and row["dynamic_coverage"]
-        ):
-            raise ValueError(f"{identity}: complete coverage requires implementation and parity evidence")
-        if bool(row["parity_fixture"]) != bool(row["dynamic_coverage"]):
-            raise ValueError(f"{identity}: a named fixture and its coverage must be recorded together")
-    if expected:
-        raise ValueError(f"unclassified format entries: {', '.join(sorted(expected))}")
+    return expected
+
+
+def base_references(identity):
+    category, name = identity.split(".", 1)
+    references = BASE_REFERENCES[category].copy()
+    if category == "native":
+        implementation = NATIVES[name][1]
+        references.append(f"{implementation.__module__}.{implementation.__qualname__}")
+    return references
+
+
+def base_reference_fixtures(identity):
+    category, name = identity.split(".", 1)
+    if category == "native":
+        return (f'tests.{NATIVE_TEST_MODULES.get(name.split(".")[0], "test_stdlib")}',)
+    if identity == "section.tests":
+        return ("tests.test_mah_test.BytecodeTests",)
+    return ("tests.test_bytecode",)
+
+
+@cache
+def source_ast(path):
+    return ast.parse((ROOT / path).read_text(encoding="utf-8"), filename=path)
+
+
+@cache
+def check_fixture(selector):
+    """Resolve a unittest module, class, or test method without importing the tests."""
+    if "::" in selector:
+        path, target = selector.split("::", 1)
+        names = target.split(".")
+    else:
+        parts = selector.split(".")
+        if len(parts) < 2 or parts[0] != "tests":
+            raise ValueError(f"invalid reference fixture {selector!r}")
+        path = "/".join(parts[:2]) + ".py"
+        names = parts[2:]
+    try:
+        node = source_ast(path)
+        for name in names:
+            node = next(element for element in node.body
+                        if isinstance(element, (ast.ClassDef, ast.FunctionDef)) and element.name == name)
+    except (OSError, StopIteration) as error:
+        raise ValueError(f"unknown fixture {selector!r}") from error
+    if isinstance(node, ast.FunctionDef) and not node.name.startswith("test_"):
+        raise ValueError(f"fixture is not a unittest method: {selector!r}")
+
+
+def catalog_sources():
+    yield CATALOG, base_expected_rows(), base_references, base_reference_fixtures
+    for module in EXTENSIONS:
+        yield (Path(module.__file__).with_suffix(".tsv"), module.expected_rows(),
+               module.references, module.reference_fixtures)
+
+
+def load_catalog():
+    rows = []
+    identifiers = set()
+    for path, declarations, references, reference_fixtures in catalog_sources():
+        declared = declarations.copy()
+        with path.open(encoding="utf-8", newline="") as file:
+            table = csv.DictReader(file, delimiter="\t")
+            if table.fieldnames != FIELDS:
+                raise ValueError(f"{path.name}: unexpected inventory column names")
+            for entry in table:
+                identity = entry["id"]
+                if None in entry or any(value is None for value in entry.values()):
+                    raise ValueError(f"{path.name}:{table.line_num}: invalid column count")
+                if identity in identifiers:
+                    raise ValueError(f"duplicate inventory ID: {identity}")
+                identifiers.add(identity)
+                expectation = declared.pop(identity, None)
+                if expectation is None:
+                    raise ValueError(f"{identity}: absent from the declarations for {path.name}")
+                row = parse_entry(entry, references(identity), reference_fixtures(identity))
+                actual = (row["supported_versions"]["first_minor"], row["encoding"], row["operand_shape"])
+                since, encoding, operands = expectation
+                expected = (since, encoding, list(operands))
+                if actual != expected:
+                    raise ValueError(f"{identity}: declared shape is {expected}, catalog has {actual}")
+                rows.append(row)
+        if declared:
+            raise ValueError(f"unclassified entries in {path.name}: {', '.join(sorted(declared))}")
+    return rows
+
+
+def parse_entry(entry, references, reference_fixtures):
+    identity = entry["id"]
+    category, _ = identity.split(".", 1)
+    since = int(entry["since_minor"])
+    llvm_fixture = f"{SMOKE_FILE}::BackendSmokeTests.{entry['fixture']}" if entry["fixture"] else None
+    status = entry["status"]
+    if not 0 <= since <= MINOR:
+        raise ValueError(f"{identity}: invalid starting minor {since}")
+    if status not in STATUSES:
+        raise ValueError(f"{identity}: invalid status {status!r}")
+    if status != "complete" and not entry["reason"]:
+        raise ValueError(f"{identity}: incomplete coverage requires a reason")
+    if status == "complete" and not (entry["llvm"] and llvm_fixture and entry["dynamic_coverage"]):
+        raise ValueError(f"{identity}: complete coverage requires a direct implementation and parity evidence")
+    if bool(llvm_fixture) != bool(entry["dynamic_coverage"]):
+        raise ValueError(f"{identity}: a named LLVM fixture and its evidence must be recorded together")
+    if not references or not reference_fixtures:
+        raise ValueError(f"{identity}: missing reference implementation or parity fixture")
+    for fixture in reference_fixtures:
+        check_fixture(fixture)
+    if llvm_fixture:
+        check_fixture(llvm_fixture)
+    return {
+        "id": identity,
+        "supported_versions": {"major": MAJOR, "first_minor": since,
+                               "last_minor": since if category == "version" else MINOR},
+        "encoding": int(entry["encoding"], 16) if entry["encoding"] else None,
+        "operand_shape": entry["operands"].split(),
+        "reference": references,
+        "llvm": entry["llvm"] or None,
+        "parity_fixture": llvm_fixture or reference_fixtures[0],
+        "reference_fixtures": list(reference_fixtures),
+        "llvm_fixture": llvm_fixture,
+        "dynamic_coverage": entry["dynamic_coverage"] or None,
+        "status": status,
+        "reason": entry["reason"] or None,
+        "owner": "runtime-llvm",
+    }
 
 
 def main():
@@ -124,19 +216,21 @@ def main():
     args = parser.parse_args()
     try:
         rows = load_catalog()
-        check_catalog(rows)
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         parser.exit(1, f"LLVM inventory: {error}\n")
     if args.json:
-        print(json.dumps({"schema_version": 1, "rows": rows}, indent=2))
+        print(json.dumps({"schema_version": 2, "rows": rows}, indent=2))
     else:
         print("LLVM runtime inventory")
-        for category in ("version", "opcode", "native", "section"):
-            statuses = [row["status"] for row in rows if row["id"].startswith(f"{category}.")]
-            print(f"{category}: {len(statuses)} rows (" + ", ".join(
-                f"{statuses.count(status)} {status}" for status in ("complete", "partial", "missing")
-            ) + ")")
-        print("Scope: MAHC headers, opcode encodings, sections, and native declarations.")
+        categories = {}
+        for row in rows:
+            category = row["id"].partition(".")[0]
+            categories.setdefault(category, []).append(row["status"])
+        for category, statuses in categories.items():
+            summary = ", ".join(f"{statuses.count(status)} {status}" for status in STATUSES)
+            print(f"{category}: {len(statuses)} rows ({summary})")
+        summary = sum(row["llvm_fixture"] is not None for row in rows)
+        print(f"{len(rows)} rows; {summary} with recorded LLVM fixture evidence.")
 
 
 if __name__ == "__main__":

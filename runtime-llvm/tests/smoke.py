@@ -1188,6 +1188,49 @@ print(starts("Mah", 1))
                 self.assertEqual((result.returncode, result.stdout), (2, b""))
                 self.assertIn(error, result.stderr)
 
+    def test_cli_inspects_and_profiles_without_fallback(self):
+        bytecode = encode(Program(
+            strings=["io.print"], constants=[Const(TAG_INT, 42)], types=[],
+            natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 1, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("native", (0, ((0, 0),), None)),
+                Instr("halt"),
+            ],
+        ))
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "case.mahc"
+            path.write_bytes(bytecode)
+            env = {**os.environ, "MAH_VM_FALLBACK": str(Path(work) / "missing")}
+            runners = [("JIT", LLVM_VM)]
+            if AOT_RUNNER.is_file():
+                runners.append(("AOT", AOT_RUNNER))
+            for mode, runner in runners:
+                with self.subTest(mode=mode):
+                    def invoke(*args):
+                        return subprocess.run(
+                            [runner, *args], env=env, capture_output=True, timeout=30,
+                        )
+
+                    version = invoke("--version")
+                    self.assertEqual((version.returncode, version.stderr), (0, b""))
+                    self.assertRegex(version.stdout, rb"^mah-llvm \S+ \(LLVM [^,]+, [^)]+\)\n$")
+
+                    coverage = invoke("coverage", path)
+                    self.assertEqual((coverage.returncode, coverage.stderr), (0, b""))
+                    self.assertIn(b"\tloadk\t1\n", coverage.stdout)
+                    self.assertIn(b"native\tdriver\tio.print\t1\n", coverage.stdout)
+
+                    for flag in ("--stats", "--profile"):
+                        report = invoke("run", flag, path)
+                        self.assertEqual((report.returncode, report.stdout), (0, b"42\n"))
+                        self.assertIn(f"LLVM {mode}: 0 function(s) compiled".encode(), report.stderr)
+                        self.assertEqual(b"LLVM profile: compile_ns=" in report.stderr, flag == "--profile")
+
+                    usage = invoke("unknown-command")
+                    self.assertEqual((usage.returncode, usage.stdout), (2, b""))
+                    self.assertTrue(usage.stderr.startswith(b"usage: mah-llvm "))
+
     def test_profile_reports_unsupported_native_declaration(self):
         source = 'import process from "std:process"\nprint(process.args())\n'
         with tempfile.TemporaryDirectory() as work:
