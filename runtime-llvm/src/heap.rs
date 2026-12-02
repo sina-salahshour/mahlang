@@ -243,6 +243,31 @@ impl Heap {
         }
     }
 
+    pub(crate) fn vector_join(
+        &mut self,
+        recv: Scalar,
+        separator: Option<&ScalarValue>,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<ScalarValue> {
+        let separator = match separator {
+            Some(value) => self.string(value.small()?)?.to_owned(),
+            None => String::new(),
+        };
+        let Object::Vector(items) = self.object(recv)? else {
+            return None;
+        };
+        let items = items.clone();
+        let mut output = String::new();
+        for (index, item) in items.iter().enumerate() {
+            if index != 0 {
+                output.push_str(&separator);
+            }
+            item.write(self, &mut output)?;
+        }
+        let value = self.allocate_string(&output, roots)?;
+        Some(ScalarValue::Small(value))
+    }
+
     pub(crate) fn string_method(
         &mut self,
         program: &Program,

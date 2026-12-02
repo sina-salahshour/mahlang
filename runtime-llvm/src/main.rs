@@ -435,6 +435,21 @@ fn run(
                             heap.map_values(recv_value, scalar_roots(&frame, Some(&retval)))?,
                         );
                     }
+                    (None, "join", []) => {
+                        retval = heap.vector_join(
+                            recv_value,
+                            None,
+                            scalar_roots(&frame, Some(&retval)),
+                        )?;
+                    }
+                    (None, "join", [separator]) => {
+                        let separator = frame.get(slot(*separator)?)?.clone();
+                        retval = heap.vector_join(
+                            recv_value,
+                            Some(&separator),
+                            scalar_roots(&frame, Some(&retval)),
+                        )?;
+                    }
                     (None, method, args) => {
                         if let Some(operation) = StringMethod::decode(method) {
                             let recv = heap.string_object(recv_value)?;
