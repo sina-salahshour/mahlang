@@ -354,7 +354,7 @@ managed container identity and compares supported scalar values by value.
 The direct String method subset is `len`, `char_at`, `starts_with`,
 `ends_with`, `contains`, `repeat`, case conversion, and trimming.
 Single and global string replacement, `parse_number`, `pad_start`, and
-`pad_end` are also supported.
+`pad_end` are also supported. `index_of` returns the declared `Option` enum.
 These operations are still partial: closure captures, invalid-key and
 out-of-range assignment diagnostics, collection methods beyond `len`,
 `push`, `push_start`, `pop`, `pop_start`, `has`, `remove`, `keys`, and

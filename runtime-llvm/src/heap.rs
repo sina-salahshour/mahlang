@@ -245,12 +245,46 @@ impl Heap {
 
     pub(crate) fn string_method(
         &mut self,
+        program: &Program,
         recv: Scalar,
         name: &str,
         args: &[ScalarValue],
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<ScalarValue> {
         let text = self.string(recv)?.to_owned();
+        if let ("index_of", [part]) = (name, args) {
+            let part = self.string(part.small()?)?;
+            let option_type = (0..program.types.len() + 16).find(|index| {
+                program
+                    .declared_type(*index)
+                    .and_then(|ty| program.strings.get(ty.name))
+                    .is_some_and(|name| name == "Option")
+            })?;
+            let TypeBody::Enum(variants) = &program.declared_type(option_type)?.body else {
+                return None;
+            };
+            if let Some(position) = text.find(part) {
+                let variant = variants.iter().position(|(name, _)| {
+                    program
+                        .strings
+                        .get(*name)
+                        .is_some_and(|name| name == "some")
+                })?;
+                let position = i64::try_from(position).ok()?;
+                let value = self.allocate_enum(
+                    program,
+                    option_type,
+                    variant,
+                    vec![Scalar {
+                        payload: position,
+                        tag: Scalar::NUMBER_TAG,
+                    }],
+                    roots,
+                )?;
+                return Some(ScalarValue::Small(value));
+            }
+            return Some(ScalarValue::Small(Scalar::NONE));
+        }
         let output = match (name, args) {
             ("repeat", [count]) => {
                 let count = count.number()?;

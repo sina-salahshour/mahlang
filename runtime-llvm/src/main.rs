@@ -451,6 +451,7 @@ fn run(
                                 .map(|addr| frame.get(slot(*addr)?).cloned())
                                 .collect::<Option<Vec<_>>>()?;
                             retval = heap.string_method(
+                                program,
                                 recv_value,
                                 method,
                                 &args,

@@ -627,6 +627,26 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, "ababé\néabab\n".encode())
 
+    def test_string_index_of_returns_option_without_fallback(self):
+        program = Program(
+            strings=["io.print", "Option", "none", "some", "index_of", "a🌿b", "b", "value", "xyz"],
+            constants=[Const(TAG_STR, 5), Const(TAG_STR, 6), Const(TAG_STR, 8)],
+            types=[TypeDecl(1, 1, None, [(2, []), (3, [7])])],
+            natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 7, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("callmethod", ((0, 0), 4, ((0, 1),), None)),
+                Instr("retval", ((0, 2),)),
+                Instr("matchenum", ((0, 2), 3, 1, (0, 3))),
+                Instr("native", (0, ((0, 3),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"true\n")
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }
