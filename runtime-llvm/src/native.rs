@@ -104,7 +104,7 @@ enum Instruction {
 }
 
 #[derive(Clone, Copy)]
-enum Binary {
+pub(crate) enum Binary {
     Add,
     Sub,
     Mul,
@@ -123,7 +123,7 @@ enum Binary {
 }
 
 impl Binary {
-    fn decode(op: &BinOp) -> Option<Self> {
+    pub(crate) fn decode(op: &BinOp) -> Option<Self> {
         Some(match op {
             BinOp::Add => Self::Add,
             BinOp::Sub => Self::Sub,
@@ -143,7 +143,7 @@ impl Binary {
         })
     }
 
-    fn evaluate(
+    pub(crate) fn evaluate(
         self,
         a: &ScalarValue,
         b: &ScalarValue,

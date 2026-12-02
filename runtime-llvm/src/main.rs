@@ -28,7 +28,7 @@ use mah_vm::{bundle, decode};
 
 use abi::StringMethod;
 use heap::Heap;
-use native::Backend;
+use native::{Backend, Binary};
 use value::{Scalar, ScalarValue, scalar_roots};
 
 #[derive(Clone, Copy)]
@@ -356,6 +356,16 @@ fn run(
             RawInstr::Not { a, dest } => {
                 let value = !frame.get(slot(*a)?)?.truthy(&heap)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(value);
+            }
+            RawInstr::Neg { a, dest } => {
+                let value = frame.get(slot(*a)?)?.number()?.neg().ok()?;
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::from_number(value);
+            }
+            RawInstr::BinOp { op, a, b, dest } => {
+                let (left, right) = (frame.get(slot(*a)?)?.clone(), frame.get(slot(*b)?)?.clone());
+                let roots = scalar_roots(&frame, Some(&retval)).collect::<Vec<_>>();
+                let value = Binary::decode(op)?.evaluate(&left, &right, &mut heap, &roots)?;
+                *frame.get_mut(slot(*dest)?)? = value;
             }
             RawInstr::CallMethod {
                 recv,

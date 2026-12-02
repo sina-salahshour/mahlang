@@ -81,6 +81,15 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_driver_dispatches_scalar_binary_operations_without_vm_fallback(self):
+        source = "print(7 / 2, 7 // 2, 7 % 2, 2 ** 3, 5 == 5, 1 < 2)\n"
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"3.5 3 1 8 true true\n")
+
     def test_nested_local_call_preserves_decimal_arguments(self):
         source = """
 fn outer(x) {
