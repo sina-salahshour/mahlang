@@ -252,6 +252,72 @@ impl Heap {
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<ScalarValue> {
         let text = self.string(recv)?.to_owned();
+        if let ("split", [separator, limit]) = (name, args) {
+            let max = if separator.small()?.tag == Scalar::NONE.tag
+                && separator.small()?.payload == Scalar::NONE.payload
+            {
+                None
+            } else {
+                let limit_value = limit.small()?;
+                if limit_value.tag == Scalar::NONE.tag
+                    && limit_value.payload == Scalar::NONE.payload
+                {
+                    None
+                } else {
+                    let limit = limit.number()?;
+                    if !limit.is_integer() {
+                        return None;
+                    }
+                    Some(usize::try_from(limit.to_i64()?).ok()?)
+                }
+            };
+            let parts = if separator.small()?.tag == Scalar::NONE.tag
+                && separator.small()?.payload == Scalar::NONE.payload
+            {
+                let chars: Vec<char> = text.chars().collect();
+                let mut parts = Vec::new();
+                let mut index = 0;
+                loop {
+                    while index < chars.len() && chars[index].is_whitespace() {
+                        index += 1;
+                    }
+                    if index == chars.len() {
+                        break;
+                    }
+                    if max == Some(parts.len()) {
+                        parts.push(chars[index..].iter().collect::<String>());
+                        break;
+                    }
+                    let start = index;
+                    while index < chars.len() && !chars[index].is_whitespace() {
+                        index += 1;
+                    }
+                    parts.push(chars[start..index].iter().collect());
+                }
+                parts
+            } else {
+                let separator = self.string(separator.small()?)?;
+                if separator.is_empty() {
+                    return None;
+                }
+                match max {
+                    None => text.split(separator).map(str::to_owned).collect(),
+                    Some(max) => text
+                        .splitn(max.checked_add(1)?, separator)
+                        .map(str::to_owned)
+                        .collect(),
+                }
+            };
+            let mut roots: Vec<Scalar> = roots.into_iter().collect();
+            let mut values = Vec::with_capacity(parts.len());
+            for part in parts {
+                let value = self.allocate_string(&part, roots.iter().copied())?;
+                roots.push(value);
+                values.push(ScalarValue::Small(value));
+            }
+            let vector = self.allocate_vector(values, roots.iter().copied())?;
+            return Some(ScalarValue::Small(vector));
+        }
         if let ("index_of", [part]) = (name, args) {
             let part = self.string(part.small()?)?;
             let option_type = (0..program.types.len() + 16).find(|index| {

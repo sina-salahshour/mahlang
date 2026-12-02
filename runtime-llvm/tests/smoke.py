@@ -647,6 +647,27 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, b"true\n")
 
+    def test_string_split_allocates_managed_vector_without_fallback(self):
+        program = Program(
+            strings=["io.print", "split", "len", "a,b,c", ",", "1"],
+            constants=[Const(TAG_STR, 3), Const(TAG_STR, 4), Const(TAG_DEC, 5)],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 9, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("callmethod", ((0, 0), 1, ((0, 1), (0, 2)), None)),
+                Instr("retval", ((0, 3),)),
+                Instr("callmethod", ((0, 3), 2, (), None)),
+                Instr("retval", ((0, 4),)),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"2\n")
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }
