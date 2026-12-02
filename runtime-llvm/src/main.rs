@@ -104,7 +104,7 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::DeferPeek { .. } => ("deferpeek", Unsupported),
         RawInstr::DeferPop { .. } => ("deferpop", Unsupported),
         RawInstr::DeferScopePop => ("deferscopepop", Unsupported),
-        RawInstr::MatchType { .. } => ("matchtype", Unsupported),
+        RawInstr::MatchType { .. } => ("matchtype", Partial),
         RawInstr::DeferDepth { .. } => ("deferdepth", Unsupported),
         RawInstr::DeferAbove { .. } => ("deferabove", Unsupported),
         RawInstr::Throw { .. } => ("throw", Unsupported),
@@ -163,7 +163,7 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("deferpeek", Coverage::Unsupported),
     ("deferpop", Coverage::Unsupported),
     ("deferscopepop", Coverage::Unsupported),
-    ("matchtype", Coverage::Unsupported),
+    ("matchtype", Coverage::Partial),
     ("deferdepth", Coverage::Unsupported),
     ("deferabove", Coverage::Unsupported),
     ("throw", Coverage::Unsupported),
@@ -502,6 +502,15 @@ fn run(
                     None => None,
                 };
                 let matched = matches_range(value, lo, hi, *inclusive, &heap);
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
+            }
+            RawInstr::MatchType {
+                value,
+                type_idx,
+                dest,
+            } => {
+                let matched =
+                    heap.matches_type(program, frame.get(slot(*value)?)?.small()?, *type_idx)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
             RawInstr::Native { native, args, dest } => {

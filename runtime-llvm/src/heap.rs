@@ -295,6 +295,30 @@ impl Heap {
         )
     }
 
+    pub(crate) fn matches_type(
+        &self,
+        program: &Program,
+        recv: Scalar,
+        type_index: usize,
+    ) -> Option<bool> {
+        let expected = program.declared_type(type_index)?;
+        match &expected.body {
+            TypeBody::Struct(_) => self.matches_struct(program, recv, type_index),
+            TypeBody::Enum(_) => {
+                if recv.tag == Scalar::NONE.tag && recv.payload == Scalar::NONE.payload {
+                    return Some(program.strings.get(expected.name)? == "Option");
+                }
+                let Some(Object::Enum {
+                    type_index: actual, ..
+                }) = self.object(recv)
+                else {
+                    return Some(false);
+                };
+                Some(program.declared_type(*actual)?.name == expected.name)
+            }
+        }
+    }
+
     /// Stop the mutator, mark from active and suspended frames, then
     /// return every unmarked slot to the free list. Handles never move.
     fn collect(&mut self, roots: impl IntoIterator<Item = Scalar>) {

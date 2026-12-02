@@ -109,6 +109,11 @@ enum Instruction {
         inclusive: bool,
         dest: usize,
     },
+    MatchType {
+        recv: usize,
+        type_index: usize,
+        dest: usize,
+    },
     GetField {
         recv: usize,
         name: usize,
@@ -491,6 +496,15 @@ fn decode_instruction(
             inclusive: *inclusive,
             dest: slot(*dest)?,
         },
+        RawInstr::MatchType {
+            value,
+            type_idx,
+            dest,
+        } => Instruction::MatchType {
+            recv: slot(*value)?,
+            type_index: *type_idx,
+            dest: slot(*dest)?,
+        },
         RawInstr::Retval { dest } => Instruction::ReturnValue { dest: slot(*dest)? },
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
@@ -665,6 +679,16 @@ fn resume(
                 frame[dest] =
                     ScalarValue::boolean(matches_range(&frame[value], lo, hi, inclusive, heap));
             }
+            Instruction::MatchType {
+                recv,
+                type_index,
+                dest,
+            } => {
+                let matched = frame[recv]
+                    .small()
+                    .and_then(|value| heap.matches_type(program, value, type_index))?;
+                frame[dest] = ScalarValue::boolean(matched);
+            }
             Instruction::GetField { recv, name, dest } => {
                 frame[dest] =
                     ScalarValue::Small(heap.get_field(program, frame[recv].small()?, name)?);
@@ -734,7 +758,8 @@ fn emit_ir(
             Instruction::Enum { .. }
             | Instruction::MatchStruct { .. }
             | Instruction::MatchEnum { .. }
-            | Instruction::MatchRange { .. } => {
+            | Instruction::MatchRange { .. }
+            | Instruction::MatchType { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::StringConstant { index, dest } => {

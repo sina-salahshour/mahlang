@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 
 from mah.bytecode.encode import encode
 from mah.bytecode.format import TAG_INT, TAG_STR
-from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program
+from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program, TypeDecl
 from mah.compiler.driver import compile_to_bytes
 
 
@@ -339,6 +339,30 @@ print(work(true, 1))
                 Instr("matchrange", ((0, 0), (0, 1), (0, 2), True, (0, 3))),
                 Instr("native", (0, ((0, 3),), None)),
                 Instr("loadk", (3, (0, 0))),
+                Instr("native", (0, ((0, 0),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(
+            encode(program),
+            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"true\n")
+
+    def test_match_type_uses_managed_enum_type_identity(self):
+        program = Program(
+            strings=["io.write", "Shape", "Circle", "\n"],
+            constants=[Const(TAG_STR, 3)],
+            types=[TypeDecl(1, 1, None, [(2, [])])],
+            natives=[NativeRef(0, 1)],
+            functions=[FunctionDecl(0, 2, 0)],
+            code=[
+                Instr("enum", (3, 0, (), (0, 0))),
+                Instr("matchtype", ((0, 0), 3, (0, 1))),
+                Instr("native", (0, ((0, 1),), None)),
+                Instr("loadk", (0, (0, 0))),
                 Instr("native", (0, ((0, 0),), None)),
                 Instr("halt"),
             ],
