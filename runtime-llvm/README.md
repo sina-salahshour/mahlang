@@ -67,7 +67,8 @@ to the existing VM. Use `--stats` before the file name to see native
 call counts or fallback. Use `--profile` for compile timing or the
 site where execution delegated.
 
-The native ABI carries managed strings and structs as runtime-owned handles.
+The native ABI carries managed strings, Decimals, and aggregates as
+runtime-owned handles.
 Allocation helpers and enabled loop polls expose frame roots and the
 current bytecode PC. A nonmoving mark-and-sweep collector traces the active
 and suspended frames and follows struct fields. Use `--profile` to see

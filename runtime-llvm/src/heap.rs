@@ -30,6 +30,7 @@ impl ManagedString {
 }
 
 enum Object {
+    Decimal(Decimal),
     Closure(Closure),
     Frame {
         parent: Option<Scalar>,
@@ -77,6 +78,21 @@ impl Default for Heap {
 }
 
 impl Heap {
+    pub(crate) fn allocate_decimal(
+        &mut self,
+        value: Decimal,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        self.allocate(Object::Decimal(value), roots)
+    }
+
+    pub(crate) fn decimal(&self, handle: Scalar) -> Option<&Decimal> {
+        let Object::Decimal(value) = self.object(handle)? else {
+            return None;
+        };
+        Some(value)
+    }
+
     pub(crate) fn allocate_frame(
         &mut self,
         parent: Option<Scalar>,
@@ -118,6 +134,7 @@ impl Heap {
             Scalar::BOOL_TAG => "Bool",
             Scalar::NUMBER_TAG => "Number",
             Scalar::HANDLE_TAG => match self.object(value)? {
+                Object::Decimal(_) => "Number",
                 Object::Closure(_) => "Function",
                 Object::String(_) => "String",
                 Object::Struct { type_index, .. } | Object::Enum { type_index, .. } => program
@@ -333,7 +350,7 @@ impl Heap {
                     .flat_map(|(key, value)| [key.small(), value.small()])
                     .flatten()
                     .collect(),
-                Object::String(_) => Vec::new(),
+                Object::String(_) | Object::Decimal(_) => Vec::new(),
                 Object::Closure(closure) => closure.parent.into_iter().collect(),
                 Object::Frame { parent, slots } => parent
                     .iter()
@@ -375,6 +392,7 @@ impl Heap {
     pub(crate) fn truthy(&self, value: Scalar) -> Option<bool> {
         Some(match self.object(value)? {
             Object::String(string) => !string.text.is_empty(),
+            Object::Decimal(value) => !value.is_zero(),
             Object::Struct { .. } => true,
             Object::Enum { .. } => true,
             Object::Vector(_) | Object::Map(_) => true,

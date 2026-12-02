@@ -7,9 +7,10 @@ use mah_vm::decode::Program;
 use crate::heap::{Heap, ManagedString};
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 3;
+pub(crate) const VERSION: u64 = 4;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
+pub(crate) const LOAD_DECIMAL: usize = 6;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
 
 #[derive(Clone, Copy)]
@@ -117,6 +118,16 @@ pub(crate) unsafe extern "C" fn helper(
         LOAD_STRING => (|| {
             let value = ctx.program.strings.get(argument)?;
             *slots.get_mut(aux)? = ctx.heap.allocate_string(value, slots.iter().copied())?;
+            Some(())
+        })(),
+        LOAD_DECIMAL => (|| {
+            let constant = ctx.program.constants.get(argument)?;
+            let ScalarValue::Decimal(value) =
+                ScalarValue::from_const(constant, &ctx.program.strings)?
+            else {
+                return None;
+            };
+            *slots.get_mut(aux)? = ctx.heap.allocate_decimal(value, slots.iter().copied())?;
             Some(())
         })(),
         _ => (|| {

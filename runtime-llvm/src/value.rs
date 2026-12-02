@@ -71,6 +71,11 @@ pub(crate) enum ScalarValue {
 }
 
 impl ScalarValue {
+    pub(crate) fn from_native(value: Scalar, heap: &crate::heap::Heap) -> Self {
+        heap.decimal(value)
+            .map_or(Self::Small(value), |num| Self::Decimal(num.clone()))
+    }
+
     pub(crate) fn from_const(value: &Const, strings: &[String]) -> Option<Self> {
         if let Some(value) = Scalar::from_const(value, strings) {
             return Some(Self::Small(value));

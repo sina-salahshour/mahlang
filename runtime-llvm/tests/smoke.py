@@ -54,7 +54,7 @@ class BackendSmokeTests(unittest.TestCase):
             self.assertEqual(llvm.stderr, (stats or b"") + baseline.stderr)
             return llvm
 
-    def compare_direct_runners(self, bytecode, expected):
+    def compare_direct_runners(self, bytecode, expected, *, native=None):
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
             path = work / "case.mahc"
@@ -63,7 +63,7 @@ class BackendSmokeTests(unittest.TestCase):
             commands = {
                 "Python": [sys.executable, "-m", "mah", "runc", "--vm", "python", path],
                 "Rust": [RUST_VM, "run", path],
-                "JIT": [LLVM_VM, "run", path],
+                "JIT": [LLVM_VM, "run", *(["--stats"] if native else []), path],
             }
             if AOT_RUNNER.is_file():
                 obj = work / "program.o"
@@ -73,11 +73,15 @@ class BackendSmokeTests(unittest.TestCase):
                 subprocess.run([LLVM_VM, "emit-object", path, obj], check=True, capture_output=True, timeout=30)
                 subprocess.run(["cc", "-shared", "-nostdlib", "-Wl,--no-undefined", "-o", image, obj],
                                check=True, capture_output=True, timeout=30)
-                commands["AOT"] = [launcher, "run", path]
+                commands["AOT"] = [launcher, "run", *(["--stats"] if native else []), path]
             for backend, command in commands.items():
                 with self.subTest(backend=backend):
                     result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, timeout=30)
-                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, b""))
+                    stderr = b""
+                    if native and backend in {"JIT", "AOT"}:
+                        functions, calls = native
+                        stderr = f"LLVM {backend}: {functions} function(s) compiled, {calls} native call(s)\n".encode()
+                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, stderr))
 
     def test_native_calls_with_current_debug_and_release_bytecode(self):
         source = """
@@ -141,7 +145,8 @@ print(outer(9223372036854775808))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            stats=(b"LLVM JIT: 2 function(s) compiled, 2 native call(s)\n"
+                   b"LLVM: 2 guard exit(s) resumed locally\n"),
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"9223372036854775809\n")
@@ -177,14 +182,15 @@ print(radius(c), circle(c), circle(e))
         )
         self.assertEqual(result.stdout, b"true 7 true\n")
 
-    def test_decimal_arguments_enter_local_continuation_without_vm_fallback(self):
+    def test_decimal_arguments_enter_native_code_before_the_arithmetic_guard(self):
         source = """
 fn add(a, b) { a + b }
 print(add(9223372036854775808, 1))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            stats=(b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n"
+                   b"LLVM: 1 guard exit(s) resumed locally\n"),
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"9223372036854775809\n")
@@ -763,7 +769,7 @@ print(value(), value(9))
         )
         self.assertEqual(result.stdout, b"4 9\n")
 
-    def test_numeric_negation_stays_native_and_resumes_for_decimal_constants(self):
+    def test_numeric_negation_and_decimal_constants_stay_native(self):
         source = """
 fn negate(value) { -value }
 fn negate_minimum() { -(-9223372036854775807 - 1) }
@@ -771,8 +777,7 @@ print(negate(17), negate(-9), negate_minimum())
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 2 function(s) compiled, 3 native call(s)\n"
-                   b"LLVM: 1 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 2 function(s) compiled, 3 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"-17 9 9223372036854775808\n")
@@ -1289,14 +1294,17 @@ print(starts("Mah", 1))
         )
         self.assertEqual(result.returncode, 1)
 
-    def test_decimal_values_use_local_continuation_without_vm_fallback(self):
-        for value in ("1.25", "9223372036854775808", "1" + "0" * 100):
-            with self.subTest(value=value):
-                self.compare(
-                    compile_to_bytes(text=f'fn identity(x) {{ x }}\nprint("once")\nprint(identity({value}))'),
-                    stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
-                    no_fallback=True,
-                )
+    def test_decimal_values_cross_native_entries_and_returns_without_guard_exits(self):
+        huge = "1" + "0" * 100
+        source = f"""
+fn identity(x) {{ x }}
+fn literal() {{ 0.125 }}
+print(identity(1.25), identity(9223372036854775808), identity({huge}), literal())
+"""
+        expected = f"1.25 9223372036854775808 {huge} 0.125\n".encode()
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(compile_to_bytes(text=source, target=target), expected, native=(2, 4))
 
     def test_fallback_preserves_output_and_error_location(self):
         result = self.compare(

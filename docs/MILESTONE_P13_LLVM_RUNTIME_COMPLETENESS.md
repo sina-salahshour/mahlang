@@ -55,8 +55,9 @@ strings, structs and enums, vectors and maps, supported collection
 indexing/mutation, selected equality and matching, and direct string and
 collection methods. Recent direct method coverage includes string
 replacement, number parsing, padding, search, splitting, line extraction,
-and vector joining. Decimal local-call arguments and nested calls can still
-run through the local continuation rather than compiled machine code. See
+and vector joining. Decimal arguments and constants cross the native ABI
+as runtime-owned handles. Decimal arithmetic can still enter the local
+continuation at a guard. See
 `docs/PERFORMANCE_ROADMAP.md` P13 for the maintained implementation notes.
 
 ## P13.1 — Runtime contract and coverage inventory
@@ -160,14 +161,21 @@ registration, method defaults, keywords, and spreads with fallback
 unavailable. Native method variants, custom `Printable` formatting,
 and dispatch errors remain partial.
 
+Native ABI version 4 carries fractional and large Decimal arguments,
+constants, and returns through JIT and AOT entries. The standalone
+four-runner fixture verifies these paths without guard exits. Nested
+callees also enter native code when passed a Decimal. Decimal
+arithmetic and nested call instructions still need direct lowering or
+ABI helpers that can continue in the calling machine code.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all
   supported MAHC versions, including uncommon forms and older artifacts.
 - [ ] Move every currently local-only continuation operation into LLVM
   machine code or a documented direct runtime ABI call. In particular,
-  remove the current gap where Decimal arguments and nested local calls
-  bypass compiled code.
+  lower Decimal arithmetic and keep nested call instructions in the
+  caller's compiled code.
 - [ ] Implement complete call semantics: recursion, fresh activation frames,
   returns, argument evaluation order, optional and named arguments,
   variadics, dynamic dispatch, trait dispatch, method overrides, and

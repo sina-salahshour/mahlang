@@ -39,6 +39,8 @@ enum Instruction<S> {
         dest: S,
     },
     DecimalConstant {
+        #[cfg_attr(not(feature = "jit"), allow(dead_code))]
+        index: usize,
         value: Decimal,
         dest: S,
     },
@@ -419,7 +421,11 @@ fn decode_instruction<S>(
                 },
                 value => match ScalarValue::from_const(value, &program.strings)? {
                     ScalarValue::Small(value) => Instruction::Constant { value, dest },
-                    ScalarValue::Decimal(value) => Instruction::DecimalConstant { value, dest },
+                    ScalarValue::Decimal(value) => Instruction::DecimalConstant {
+                        index: *k,
+                        value,
+                        dest,
+                    },
                 },
             }
         }
@@ -635,7 +641,7 @@ fn resume(
         match decode_instruction(program, pc, Some)? {
             Instruction::Copy { src, dest } => write!(dest, read!(src)),
             Instruction::Constant { value, dest } => write!(dest, ScalarValue::Small(value)),
-            Instruction::DecimalConstant { value, dest } => {
+            Instruction::DecimalConstant { value, dest, .. } => {
                 write!(dest, ScalarValue::Decimal(value))
             }
             Instruction::StringConstant { index, dest } => {
@@ -910,9 +916,6 @@ fn emit_ir(
                 )
                 .unwrap();
             }
-            Instruction::DecimalConstant { .. } => {
-                writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
-            }
             Instruction::Enum { .. }
             | Instruction::MatchStruct { .. }
             | Instruction::MatchEnum { .. }
@@ -922,8 +925,13 @@ fn emit_ir(
             | Instruction::Map { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
-            Instruction::StringConstant { index, dest } => {
-                let operation = abi::LOAD_STRING;
+            Instruction::StringConstant { index, dest }
+            | Instruction::DecimalConstant { index, dest, .. } => {
+                let operation = if matches!(instr, Instruction::StringConstant { .. }) {
+                    abi::LOAD_STRING
+                } else {
+                    abi::LOAD_DECIMAL
+                };
                 writeln!(ir, "  %loaded{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {index}, i64 {dest}, i64 0)").unwrap();
                 writeln!(ir, "  %ok{pc} = icmp ne i8 %loaded{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
@@ -1170,34 +1178,33 @@ impl Backend {
     ) -> Option<ScalarValue> {
         let index = closure.function;
         let func = program.functions.get(index)?;
-        let slots = Self::validated_frame_slots(func, index, depth)?;
-        let mut frame = args.bind(program, func, heap)?;
-        if frame.iter().all(|value| value.small().is_some()) {
-            return self.call_with_visitor(
-                program,
-                closure,
-                frame
-                    .into_iter()
-                    .map(|value| value.small())
-                    .collect::<Option<Vec<_>>>()?,
-                heap,
-                None,
-                depth,
-            );
-        }
-        let entry = usize::try_from(func.entry).ok()?;
-        frame.resize(slots, ScalarValue::Small(Scalar::NONE));
-        frame.push(ScalarValue::Small(Scalar::UNSET));
-        resume(
-            self,
-            program,
-            entry,
-            frame,
-            closure.parent,
-            heap,
-            depth,
-            false,
-        )
+        Self::validated_frame_slots(func, index, depth)?;
+        let frame = args.bind(program, func, heap)?;
+        let slots = if frame.iter().all(|value| value.small().is_some()) {
+            frame
+                .iter()
+                .map(ScalarValue::small)
+                .collect::<Option<Vec<_>>>()?
+        } else {
+            let mut roots = frame
+                .iter()
+                .filter_map(ScalarValue::small)
+                .collect::<Vec<_>>();
+            let mut slots = Vec::with_capacity(frame.len());
+            for value in frame {
+                let slot = match value {
+                    ScalarValue::Small(value) => value,
+                    ScalarValue::Decimal(value) => {
+                        let value = heap.allocate_decimal(value, roots.iter().copied())?;
+                        roots.push(value);
+                        value
+                    }
+                };
+                slots.push(slot);
+            }
+            slots
+        };
+        self.call_with_visitor(program, closure, slots, heap, None, depth)
     }
 
     fn call_with_visitor<'a>(
@@ -1264,14 +1271,17 @@ impl Backend {
                 self,
                 program,
                 result & !GUARD_EXIT,
-                frame.into_iter().map(ScalarValue::Small).collect(),
+                frame
+                    .into_iter()
+                    .map(|value| ScalarValue::from_native(value, context.heap))
+                    .collect(),
                 closure.parent,
                 context.heap,
                 depth,
                 visitor_active,
             );
         }
-        Some(ScalarValue::Small(*frame.get(result)?))
+        Some(ScalarValue::from_native(*frame.get(result)?, context.heap))
     }
 
     fn validated_frame_slots(func: &FunctionDecl, index: usize, depth: usize) -> Option<usize> {

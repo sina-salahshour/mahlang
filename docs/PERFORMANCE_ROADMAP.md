@@ -342,9 +342,11 @@ comparisons, logical not, jumps, and optional-parameter checks. Division,
 integer division, remainder, exponentiation, managed string operations,
 aggregate creation and matching use local continuation code. The top-level
 driver handles scalar binary operations, string methods, bounded loops,
-Unicode string indexing, structs, enums, vectors, and maps. Decimal function arguments, including
-nested local calls, currently run the function from its entry in that local
-continuation; that path bypasses LLVM machine code and is a migration gap.
+Unicode string indexing, structs, enums, vectors, and maps. The versioned
+native ABI carries exact Decimal arguments, constants, and results in
+managed handles. A fractional argument enters compiled code even in a
+nested call. Arithmetic can still enter the local continuation at the
+first guard that requires a general Decimal operation.
 Smoke tests compare behavior with the reference VM while setting
 `MAH_VM_FALLBACK` to an unavailable executable. This does not establish full
 instruction, value, or error-path parity.
