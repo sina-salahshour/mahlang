@@ -16,10 +16,11 @@ use crate::abi::{self, Context, EntryPoint, RootVisitor, StringMethod};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
 use crate::call::Arguments;
+use crate::frame::{Closure, Frame};
 use crate::heap::Heap;
 #[cfg(feature = "jit")]
 use crate::orc::OrcJit;
-use crate::value::{Scalar, ScalarValue, scalar_roots};
+use crate::value::{Scalar, ScalarValue};
 
 const SLOT_LIMIT: usize = 256;
 #[cfg(feature = "jit")]
@@ -27,119 +28,119 @@ const INSTRUCTION_LIMIT: usize = 256;
 const FUNCTION_LIMIT: usize = 64;
 
 #[derive(Clone)]
-enum Instruction {
+enum Instruction<S> {
     Copy {
-        src: usize,
-        dest: usize,
+        src: S,
+        dest: S,
     },
     Constant {
         value: Scalar,
-        dest: usize,
+        dest: S,
     },
     DecimalConstant {
         value: Decimal,
-        dest: usize,
+        dest: S,
     },
     StringConstant {
         index: usize,
-        dest: usize,
+        dest: S,
     },
     Not {
-        src: usize,
-        dest: usize,
+        src: S,
+        dest: S,
     },
     Neg {
-        src: usize,
-        dest: usize,
+        src: S,
+        dest: S,
     },
     Binary {
         op: Binary,
-        a: usize,
-        b: usize,
-        dest: usize,
+        a: S,
+        b: S,
+        dest: S,
     },
     Jump {
         target: usize,
     },
     JumpFalse {
-        cond: usize,
+        cond: S,
         target: usize,
     },
     JumpIfSet {
-        param: usize,
+        param: S,
         target: usize,
     },
     Closure {
         function: usize,
-        dest: usize,
+        dest: S,
     },
     Call,
     Spread {
-        target: usize,
-        source: usize,
+        target: S,
+        source: S,
         keyword: bool,
     },
     StringMethod {
         op: StringMethod,
-        recv: usize,
-        arg: Option<usize>,
+        recv: S,
+        arg: Option<S>,
     },
     Struct {
         type_index: usize,
-        dest: usize,
+        dest: S,
     },
     Enum {
         type_index: usize,
         variant: usize,
-        values: Vec<usize>,
-        dest: usize,
+        values: Vec<S>,
+        dest: S,
     },
     MatchStruct {
-        recv: usize,
+        recv: S,
         type_index: usize,
-        dest: usize,
+        dest: S,
     },
     MatchEnum {
-        recv: usize,
+        recv: S,
         type_index: usize,
         variant: usize,
-        dest: usize,
+        dest: S,
     },
     MatchRange {
-        value: usize,
-        lo: Option<usize>,
-        hi: Option<usize>,
+        value: S,
+        lo: Option<S>,
+        hi: Option<S>,
         inclusive: bool,
-        dest: usize,
+        dest: S,
     },
     MatchType {
-        recv: usize,
+        recv: S,
         type_index: usize,
-        dest: usize,
+        dest: S,
     },
     Vector {
-        items: Vec<usize>,
-        dest: usize,
+        items: Vec<S>,
+        dest: S,
     },
     Map {
-        pairs: Vec<usize>,
-        dest: usize,
+        pairs: Vec<S>,
+        dest: S,
     },
     GetField {
-        recv: usize,
+        recv: S,
         name: usize,
-        dest: usize,
+        dest: S,
     },
     SetField {
-        recv: usize,
+        recv: S,
         name: usize,
-        src: usize,
+        src: S,
     },
     ReturnValue {
-        dest: usize,
+        dest: S,
     },
     Return {
-        slot: usize,
+        slot: S,
     },
 }
 
@@ -212,7 +213,6 @@ impl Binary {
                             a.payload == b.payload
                         }
                     }
-                    (ScalarValue::LocalFunction(a), ScalarValue::LocalFunction(b)) => a == b,
                     _ => false,
                 },
                 _ => false,
@@ -347,7 +347,11 @@ const GUARD_EXIT: usize = 1 << (usize::BITS - 1);
 
 /// Walk original instruction PCs, validating frame addresses and each edge.
 #[cfg(feature = "jit")]
-fn region(program: &Program, entry: usize, slots: usize) -> Option<BTreeMap<usize, Instruction>> {
+fn region(
+    program: &Program,
+    entry: usize,
+    slots: usize,
+) -> Option<BTreeMap<usize, (Instruction<usize>, bool)>> {
     if slots > SLOT_LIMIT {
         return None;
     }
@@ -369,7 +373,15 @@ fn region(program: &Program, entry: usize, slots: usize) -> Option<BTreeMap<usiz
         {
             return None;
         }
-        let decoded = decode_instruction(program, pc, slot)?;
+        let mut captured = false;
+        let decoded = decode_instruction(program, pc, |address| {
+            if address.0 == 0 {
+                slot(address)
+            } else {
+                captured = true;
+                Some(0)
+            }
+        })?;
         match decoded {
             Instruction::Return { .. } => {}
             Instruction::Jump { target } => pending.push(target),
@@ -379,16 +391,16 @@ fn region(program: &Program, entry: usize, slots: usize) -> Option<BTreeMap<usiz
             }
             _ => pending.push(pc + 1),
         }
-        instructions.insert(pc, decoded);
+        instructions.insert(pc, (decoded, captured));
     }
     Some(instructions)
 }
 
-fn decode_instruction(
+fn decode_instruction<S>(
     program: &Program,
     pc: usize,
-    slot: impl Fn(Addr) -> Option<usize>,
-) -> Option<Instruction> {
+    mut slot: impl FnMut(Addr) -> Option<S>,
+) -> Option<Instruction<S>> {
     Some(match program.code.get(pc)? {
         RawInstr::Move { src, dest } => Instruction::Copy {
             src: slot(*src)?,
@@ -404,7 +416,6 @@ fn decode_instruction(
                 value => match ScalarValue::from_const(value, &program.strings)? {
                     ScalarValue::Small(value) => Instruction::Constant { value, dest },
                     ScalarValue::Decimal(value) => Instruction::DecimalConstant { value, dest },
-                    ScalarValue::LocalFunction(_) => return None,
                 },
             }
         }
@@ -585,57 +596,66 @@ fn resume(
     backend: &mut Backend,
     program: &Program,
     mut pc: usize,
-    mut frame: Vec<ScalarValue>,
+    mut slots: Vec<ScalarValue>,
+    parent: Option<Scalar>,
     heap: &mut Heap,
     depth: usize,
     visitor_active: bool,
 ) -> Option<ScalarValue> {
-    let mut retval = frame.pop().filter(|value| {
+    let mut retval = slots.pop().filter(|value| {
         value
             .small()
             .is_some_and(|value| value.tag != abi::UNSET_TAG)
     });
-    let slots = frame.len();
-    let slot = |addr: Addr| {
-        let index = usize::try_from(addr.1).ok()?;
-        (addr.0 == 0 && index < slots).then_some(index)
-    };
+    let mut frame = Frame::new(slots, parent);
+    macro_rules! read {
+        ($slot:expr) => {
+            frame.read(heap, $slot)?
+        };
+    }
+    macro_rules! write {
+        ($slot:expr, $value:expr) => {{
+            let value = $value;
+            frame.write(heap, $slot, value)?;
+        }};
+    }
     loop {
-        match decode_instruction(program, pc, slot)? {
-            Instruction::Copy { src, dest } => frame[dest] = frame[src].clone(),
-            Instruction::Constant { value, dest } => frame[dest] = ScalarValue::Small(value),
+        match decode_instruction(program, pc, Some)? {
+            Instruction::Copy { src, dest } => write!(dest, read!(src)),
+            Instruction::Constant { value, dest } => write!(dest, ScalarValue::Small(value)),
             Instruction::DecimalConstant { value, dest } => {
-                frame[dest] = ScalarValue::Decimal(value)
+                write!(dest, ScalarValue::Decimal(value))
             }
             Instruction::StringConstant { index, dest } => {
-                let value = heap.allocate_string(
-                    program.strings.get(index)?,
-                    scalar_roots(&frame, retval.as_ref()),
-                )?;
-                frame[dest] = ScalarValue::Small(value);
+                let value = heap
+                    .allocate_string(program.strings.get(index)?, frame.roots(retval.as_ref()))?;
+                write!(dest, ScalarValue::Small(value));
             }
             Instruction::Not { src, dest } => {
-                frame[dest] = ScalarValue::boolean(!frame[src].truthy(heap)?)
+                write!(dest, ScalarValue::boolean(!read!(src).truthy(heap)?));
             }
             Instruction::Neg { src, dest } => {
-                frame[dest] = ScalarValue::from_number(frame[src].number()?.neg().ok()?);
+                write!(
+                    dest,
+                    ScalarValue::from_number(read!(src).number()?.neg().ok()?)
+                );
             }
             Instruction::Binary { op, a, b, dest } => {
-                let (left, right) = (frame[a].clone(), frame[b].clone());
-                let roots = scalar_roots(&frame, retval.as_ref()).collect::<Vec<_>>();
-                frame[dest] = op.evaluate(&left, &right, heap, &roots)?
+                let (left, right) = (read!(a), read!(b));
+                let roots = frame.roots(retval.as_ref()).collect::<Vec<_>>();
+                write!(dest, op.evaluate(&left, &right, heap, &roots)?);
             }
             Instruction::Jump { target } => {
                 pc = target;
                 continue;
             }
-            Instruction::JumpFalse { cond, target } if !frame[cond].truthy(heap)? => {
+            Instruction::JumpFalse { cond, target } if !read!(cond).truthy(heap)? => {
                 pc = target;
                 continue;
             }
             Instruction::JumpFalse { .. } => {}
             Instruction::JumpIfSet { param, target }
-                if frame[param]
+                if read!(param)
                     .small()
                     .is_none_or(|value| value.tag != abi::UNSET_TAG) =>
             {
@@ -644,40 +664,36 @@ fn resume(
             }
             Instruction::JumpIfSet { .. } => {}
             Instruction::Closure { function, dest } => {
-                frame[dest] = ScalarValue::LocalFunction(function);
+                write!(dest, frame.closure(heap, function, retval.as_ref())?);
             }
             Instruction::Call => {
-                // A visiting runtime must register suspended frame roots
-                // before enabling nested calls.
+                // A moving visitor needs to update roots in suspended
+                // frames before it can participate in nested calls.
                 if visitor_active {
                     return None;
                 }
                 let (callee, args) = Arguments::read(program, &program.code[pc], heap, |addr| {
-                    frame.get(slot(addr)?).cloned()
+                    frame.read(heap, addr)
                 })?;
-                let ScalarValue::LocalFunction(function) = callee else {
-                    return None;
-                };
-                retval = Some(
-                    heap.with_roots(scalar_roots(&frame, retval.as_ref()), |heap| {
-                        backend.call_values_at_depth(program, function, args, heap, depth + 1)
-                    })?,
-                );
+                let closure = heap.closure(callee.small()?)?;
+                retval = Some(frame.with_suspended(heap, retval.as_ref(), |heap| {
+                    backend.call_values_at_depth(program, closure, args, heap, depth + 1)
+                })?);
             }
             Instruction::Spread {
                 target,
                 source,
                 keyword,
             } => {
-                heap.spread(frame[target].small()?, frame[source].small()?, keyword)?;
+                heap.spread(read!(target).small()?, read!(source).small()?, keyword)?;
             }
             Instruction::StringMethod { op, recv, arg } => {
                 if backend.overridden_string_methods & op.mask() != 0 {
                     return None;
                 }
-                let recv = heap.string_object(frame[recv].small()?)?;
+                let recv = heap.string_object(read!(recv).small()?)?;
                 let arg = match arg {
-                    Some(index) => Some(heap.string(frame[index].small()?)?),
+                    Some(index) => Some(heap.string(read!(index).small()?)?),
                     None => None,
                 };
                 retval = Some(op.evaluate(recv, arg)?);
@@ -688,15 +704,15 @@ fn resume(
                 };
                 let fields = values
                     .iter()
-                    .map(|addr| frame[slot(*addr)?].small())
+                    .map(|&addr| frame.read(heap, addr)?.small())
                     .collect::<Option<Vec<_>>>()?;
                 let handle = heap.allocate_struct(
                     program,
                     type_index,
                     fields,
-                    scalar_roots(&frame, retval.as_ref()),
+                    frame.roots(retval.as_ref()),
                 )?;
-                frame[dest] = ScalarValue::Small(handle);
+                write!(dest, ScalarValue::Small(handle));
             }
             Instruction::Enum {
                 type_index,
@@ -705,27 +721,25 @@ fn resume(
                 dest,
             } => {
                 let fields = values
-                    .iter()
-                    .map(|index| frame[*index].small())
+                    .into_iter()
+                    .map(|addr| frame.read(heap, addr)?.small())
                     .collect::<Option<Vec<_>>>()?;
                 let value = heap.allocate_enum(
                     program,
                     type_index,
                     variant,
                     fields,
-                    scalar_roots(&frame, retval.as_ref()),
+                    frame.roots(retval.as_ref()),
                 )?;
-                frame[dest] = ScalarValue::Small(value);
+                write!(dest, ScalarValue::Small(value));
             }
             Instruction::MatchStruct {
                 recv,
                 type_index,
                 dest,
             } => {
-                let matched = frame[recv]
-                    .small()
-                    .and_then(|value| heap.matches_struct(program, value, type_index))?;
-                frame[dest] = ScalarValue::boolean(matched);
+                let matched = heap.matches_struct(program, read!(recv).small()?, type_index)?;
+                write!(dest, ScalarValue::boolean(matched));
             }
             Instruction::MatchEnum {
                 recv,
@@ -733,10 +747,9 @@ fn resume(
                 variant,
                 dest,
             } => {
-                let matched = frame[recv]
-                    .small()
-                    .and_then(|value| heap.matches_enum(program, value, type_index, variant))?;
-                frame[dest] = ScalarValue::boolean(matched);
+                let matched =
+                    heap.matches_enum(program, read!(recv).small()?, type_index, variant)?;
+                write!(dest, ScalarValue::boolean(matched));
             }
             Instruction::MatchRange {
                 value,
@@ -745,47 +758,64 @@ fn resume(
                 inclusive,
                 dest,
             } => {
-                let lo = lo.map(|index| &frame[index]);
-                let hi = hi.map(|index| &frame[index]);
-                frame[dest] =
-                    ScalarValue::boolean(matches_range(&frame[value], lo, hi, inclusive, heap));
+                let lo = match lo {
+                    Some(addr) => Some(read!(addr)),
+                    None => None,
+                };
+                let hi = match hi {
+                    Some(addr) => Some(read!(addr)),
+                    None => None,
+                };
+                write!(
+                    dest,
+                    ScalarValue::boolean(matches_range(
+                        &read!(value),
+                        lo.as_ref(),
+                        hi.as_ref(),
+                        inclusive,
+                        heap
+                    ))
+                );
             }
             Instruction::MatchType {
                 recv,
                 type_index,
                 dest,
             } => {
-                let matched = frame[recv]
-                    .small()
-                    .and_then(|value| heap.matches_type(program, value, type_index))?;
-                frame[dest] = ScalarValue::boolean(matched);
+                let matched = heap.matches_type(program, read!(recv).small()?, type_index)?;
+                write!(dest, ScalarValue::boolean(matched));
             }
             Instruction::Vector { items, dest } => {
-                let items = items.iter().map(|index| frame[*index].clone()).collect();
-                let value = heap.allocate_vector(items, scalar_roots(&frame, retval.as_ref()))?;
-                frame[dest] = ScalarValue::Small(value);
+                let items = items
+                    .into_iter()
+                    .map(|addr| frame.read(heap, addr))
+                    .collect::<Option<_>>()?;
+                let value = heap.allocate_vector(items, frame.roots(retval.as_ref()))?;
+                write!(dest, ScalarValue::Small(value));
             }
             Instruction::Map { pairs, dest } => {
-                let values = pairs
-                    .iter()
-                    .map(|index| frame[*index].clone())
-                    .collect::<Vec<_>>();
-                let pairs = values
+                let pairs = pairs
                     .chunks_exact(2)
-                    .map(|pair| (pair[0].clone(), pair[1].clone()))
-                    .collect();
-                let value = heap.allocate_map(pairs, scalar_roots(&frame, retval.as_ref()))?;
-                frame[dest] = ScalarValue::Small(value);
+                    .map(|pair| Some((frame.read(heap, pair[0])?, frame.read(heap, pair[1])?)))
+                    .collect::<Option<_>>()?;
+                let value = heap.allocate_map(pairs, frame.roots(retval.as_ref()))?;
+                write!(dest, ScalarValue::Small(value));
             }
             Instruction::GetField { recv, name, dest } => {
-                frame[dest] =
-                    ScalarValue::Small(heap.get_field(program, frame[recv].small()?, name)?);
+                write!(
+                    dest,
+                    ScalarValue::Small(heap.get_field(program, read!(recv).small()?, name)?)
+                );
             }
             Instruction::SetField { recv, name, src } => {
-                heap.set_field(program, frame[recv].small()?, name, frame[src].small()?)?;
+                heap.set_field(program, read!(recv).small()?, name, read!(src).small()?)?;
             }
-            Instruction::ReturnValue { dest } => frame[dest] = retval.as_ref()?.clone(),
-            Instruction::Return { slot } => return Some(frame[slot].clone()),
+            Instruction::ReturnValue { dest } => write!(dest, retval.as_ref()?.clone()),
+            Instruction::Return { slot } => {
+                let value = read!(slot);
+                frame.finish(heap)?;
+                return Some(value);
+            }
         }
         pc += 1;
     }
@@ -802,7 +832,7 @@ fn emit_ir(
     symbol: &str,
     entry: usize,
     slots: usize,
-    region: BTreeMap<usize, Instruction>,
+    region: BTreeMap<usize, (Instruction<usize>, bool)>,
 ) -> String {
     let mut ir =
         format!("define i64 @{symbol}(ptr %frame, ptr %ctx, ptr %helper, ptr %poll) {{\nentry:\n");
@@ -820,9 +850,13 @@ fn emit_ir(
     )
     .unwrap();
 
-    for (pc, instr) in region {
+    for (pc, (instr, captured)) in region {
         let next = pc + 1;
         writeln!(ir, "pc{pc}:").unwrap();
+        if captured {
+            writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            continue;
+        }
         match instr {
             Instruction::Copy { src, dest } => {
                 writeln!(ir, "  %v{pc} = load {{i64, i64}}, ptr %s{src}").unwrap();
@@ -1081,28 +1115,29 @@ impl Backend {
     pub(crate) fn call_values(
         &mut self,
         program: &Program,
-        index: usize,
+        closure: Closure,
         args: Arguments,
         heap: &mut Heap,
     ) -> Option<ScalarValue> {
-        self.call_values_at_depth(program, index, args, heap, 0)
+        self.call_values_at_depth(program, closure, args, heap, 0)
     }
 
     fn call_values_at_depth(
         &mut self,
         program: &Program,
-        index: usize,
+        closure: Closure,
         args: Arguments,
         heap: &mut Heap,
         depth: usize,
     ) -> Option<ScalarValue> {
+        let index = closure.function;
         let func = program.functions.get(index)?;
         let slots = Self::validated_frame_slots(func, index, depth)?;
         let mut frame = args.bind(program, func, heap)?;
         if frame.iter().all(|value| value.small().is_some()) {
             return self.call_with_visitor(
                 program,
-                index,
+                closure,
                 frame
                     .into_iter()
                     .map(|value| value.small())
@@ -1115,18 +1150,28 @@ impl Backend {
         let entry = usize::try_from(func.entry).ok()?;
         frame.resize(slots, ScalarValue::Small(Scalar::NONE));
         frame.push(ScalarValue::Small(Scalar::UNSET));
-        resume(self, program, entry, frame, heap, depth, false)
+        resume(
+            self,
+            program,
+            entry,
+            frame,
+            closure.parent,
+            heap,
+            depth,
+            false,
+        )
     }
 
     fn call_with_visitor<'a>(
         &mut self,
         program: &'a Program,
-        index: usize,
+        closure: Closure,
         mut frame: Vec<Scalar>,
         heap: &'a mut Heap,
         visitor: Option<&'a mut RootVisitor<'a>>,
         depth: usize,
     ) -> Option<ScalarValue> {
+        let index = closure.function;
         let func = program.functions.get(index)?;
         let slots = Self::validated_frame_slots(func, index, depth)?;
         if frame.len() != usize::try_from(func.param_count).ok()? {
@@ -1182,6 +1227,7 @@ impl Backend {
                 program,
                 result & !GUARD_EXIT,
                 frame.into_iter().map(ScalarValue::Small).collect(),
+                closure.parent,
                 context.heap,
                 depth,
                 visitor_active,
@@ -1258,7 +1304,10 @@ mod tests {
         let returned = backend
             .call_with_visitor(
                 &program,
-                1,
+                Closure {
+                    function: 1,
+                    parent: None,
+                },
                 vec![old, Scalar::boolean(true)],
                 &mut heap,
                 Some(&mut visit),

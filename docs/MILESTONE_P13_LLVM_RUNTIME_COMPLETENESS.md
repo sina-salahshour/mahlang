@@ -148,6 +148,13 @@ with JIT and AOT fallback unavailable. The spread fixture isolates the
 call bytecode from prelude method registrations. Direct call diagnostics
 and method dispatch remain open.
 
+Closures carry a traced handle to their defining frame. Fresh activation
+frames share live captured slots while the caller is suspended and
+retain those slots when closures escape. JIT and AOT parity covers
+multiple lexical depths, mutation through sibling closures, recursive
+named calls, function identity, and collection of unreachable closure
+cycles. Captured instructions still use the local continuation.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all

@@ -355,6 +355,13 @@ keyword rest parameters, and spread calls. AOT emits the same function
 entries for rest parameters. The no-fallback fixtures cover valid calls
 in both build profiles. Argument errors still require direct parity.
 
+Closures hold heap-managed lexical frames with static links. Captured
+slots are shared across nested activation frames and remain live after
+the defining function returns. A native guard enters the local
+continuation at the first captured instruction. JIT and AOT fixtures cover
+escaping closures, shared mutation, recursive calls, and tracing of live
+captures while unreachable frame cycles are reclaimed.
+
 Vector and Map creation now allocates managed containers and traces their
 elements during collection. The LLVM continuation supports vector reads and
 assignment by signed integer Number indexes (including whole-valued Decimals
@@ -369,7 +376,7 @@ The direct String method subset is `len`, `char_at`, `split`, `lines`, `starts_w
 `ends_with`, `contains`, `repeat`, case conversion, and trimming.
 Single and global string replacement, `parse_number`, `pad_start`, and
 `pad_end` are also supported. `index_of` returns the declared `Option` enum.
-These operations are still partial: closure captures, invalid-key and
+These operations are still partial. Invalid-key and
 out-of-range assignment diagnostics, collection methods beyond `len`,
 `push`, `push_start`, `pop`, `pop_start`, `has`, `remove`, `keys`, and
 `values`, and shallow `copy`; deep copy and several other runtime types remain

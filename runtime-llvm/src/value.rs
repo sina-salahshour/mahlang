@@ -68,7 +68,6 @@ impl Scalar {
 pub(crate) enum ScalarValue {
     Small(Scalar),
     Decimal(Decimal),
-    LocalFunction(usize),
 }
 
 impl ScalarValue {
@@ -95,7 +94,7 @@ impl ScalarValue {
     pub(crate) fn small(&self) -> Option<Scalar> {
         match self {
             Self::Small(value) => Some(*value),
-            Self::Decimal(_) | Self::LocalFunction(_) => None,
+            Self::Decimal(_) => None,
         }
     }
 
@@ -114,7 +113,6 @@ impl ScalarValue {
             Self::Small(value) if value.tag == Scalar::HANDLE_TAG => heap.truthy(*value)?,
             Self::Small(value) => value.payload != 0,
             Self::Decimal(value) => !value.is_zero(),
-            Self::LocalFunction(_) => true,
         })
     }
 
@@ -125,7 +123,6 @@ impl ScalarValue {
                 Some(())
             }
             Self::Small(value) => value.write(output),
-            Self::LocalFunction(_) => None,
             Self::Decimal(value) => {
                 output.push_str(&value.format());
                 Some(())

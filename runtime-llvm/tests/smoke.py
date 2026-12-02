@@ -1125,7 +1125,7 @@ print(outer(3, "Mah"), outer(3, ""))
         )
         self.assertEqual(result.stdout, b"15 14\n")
 
-    def test_captured_nested_call_preserves_fallback(self):
+    def test_captured_nested_call_runs_without_fallback(self):
         source = """
 fn outer(x) {
     fn add(y) { x + y }
@@ -1133,10 +1133,70 @@ fn outer(x) {
 }
 print(outer(5))
 """
-        result = self.compare(
-            compile_to_bytes(text=source), stats=b"LLVM JIT: using interpreter fallback\n"
-        )
-        self.assertEqual(result.stdout, b"7\n")
+        self.compare_direct_runners(compile_to_bytes(text=source), b"7\n")
+
+    def test_escaping_closures_share_captures_and_preserve_identity(self):
+        source = """
+fn counter(seed) {
+    let total = seed
+    fn increment(step = 1) { total = total + step; total }
+    increment()
+    increment
+}
+fn outer(initial) {
+    fn middle(delta) {
+        fn leaf() { initial = initial + delta; initial }
+        leaf
+    }
+    middle
+}
+fn sum(n, acc = 0) {
+    if n == 0 { return acc }
+    sum(n - 1, acc: acc + n)
+}
+let first = counter(10)
+let other = counter(100)
+let alias = first
+let middle = outer(2)
+let add_three = middle(3)
+let add_four = middle(4)
+print(first(step: 2), alias(), other(), first == alias, first == other)
+print(add_three(), add_four(), add_three(), sum(8))
+"""
+        expected = b"13 14 102 true false\n5 9 12 36\n"
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(compile_to_bytes(text=source, target=target), expected)
+
+    def test_collector_traces_escaping_closures_and_reclaims_frame_cycles(self):
+        source = """
+struct Record { text }
+fn retain(record) {
+    fn saved() { record.text }
+    saved
+}
+fn churn(n) {
+    let i = 0
+    while i < n {
+        let thrown_away = retain(Record { text: "gone" })
+        i = i + 1
+    }
+    i
+}
+let saved = retain(Record { text: "still here" })
+print(churn(160), saved())
+"""
+        bytecode = compile_to_bytes(text=source)
+        self.compare_direct_runners(bytecode, b"160 still here\n")
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "case.mahc"
+            path.write_bytes(bytecode)
+            result = subprocess.run(
+                [LLVM_VM, "run", "--profile", path],
+                env={**os.environ, "MAH_VM_FALLBACK": str(Path(work) / "missing")},
+                check=True, capture_output=True, timeout=30,
+            )
+            self.assertRegex(result.stderr, rb"LLVM GC: [1-9][0-9]* collection\(s\), [1-9][0-9]* object\(s\) reclaimed")
 
     def test_function_keywords_defaults_and_rest_match_all_runners(self):
         source = """

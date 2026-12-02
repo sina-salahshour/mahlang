@@ -16,6 +16,7 @@ mod orc;
 compile_error!("choose exactly one LLVM runtime mode");
 mod abi;
 mod call;
+mod frame;
 mod heap;
 mod value;
 
@@ -29,9 +30,10 @@ use mah_vm::{bundle, decode};
 
 use abi::StringMethod;
 use call::Arguments;
+use frame::Frame;
 use heap::Heap;
 use native::{Backend, Binary, matches_range};
-use value::{Scalar, ScalarValue, scalar_roots};
+use value::{Scalar, ScalarValue};
 
 #[derive(Clone, Copy)]
 enum Coverage {
@@ -312,7 +314,7 @@ fn run(
     if count > MAIN_SLOT_LIMIT {
         return None;
     }
-    let mut frame = vec![ScalarValue::Small(Scalar::NONE); count];
+    let mut frame = Frame::new(vec![ScalarValue::Small(Scalar::NONE); count], None);
     let mut pc = usize::try_from(main.entry).ok()?;
     let mut retval = ScalarValue::Small(Scalar::NONE);
     let mut heap = Heap::default();
@@ -345,10 +347,9 @@ fn run(
             RawInstr::Loadk { k, dest } => {
                 let constant = program.constants.get(*k)?;
                 *frame.get_mut(slot(*dest)?)? = match constant {
-                    Const::Str(s) => ScalarValue::Small(heap.allocate_string(
-                        program.strings.get(*s)?,
-                        scalar_roots(&frame, Some(&retval)),
-                    )?),
+                    Const::Str(s) => ScalarValue::Small(
+                        heap.allocate_string(program.strings.get(*s)?, frame.roots(Some(&retval)))?,
+                    ),
                     _ => ScalarValue::from_const(constant, &program.strings)?,
                 };
             }
@@ -365,7 +366,7 @@ fn run(
             }
             RawInstr::BinOp { op, a, b, dest } => {
                 let (left, right) = (frame.get(slot(*a)?)?.clone(), frame.get(slot(*b)?)?.clone());
-                let roots = scalar_roots(&frame, Some(&retval)).collect::<Vec<_>>();
+                let roots = frame.roots(Some(&retval)).collect::<Vec<_>>();
                 let value = Binary::decode(op)?.evaluate(&left, &right, &mut heap, &roots)?;
                 *frame.get_mut(slot(*dest)?)? = value;
             }
@@ -407,7 +408,7 @@ fn run(
                     }
                     (None, "copy", []) => {
                         retval = ScalarValue::Small(
-                            heap.collection_copy(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                            heap.collection_copy(recv_value, frame.roots(Some(&retval)))?,
                         );
                     }
                     (None, "copy", [deep]) => {
@@ -416,7 +417,7 @@ fn run(
                             return None;
                         }
                         retval = ScalarValue::Small(
-                            heap.collection_copy(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                            heap.collection_copy(recv_value, frame.roots(Some(&retval)))?,
                         );
                     }
                     (None, "has", [key]) => {
@@ -429,27 +430,23 @@ fn run(
                     }
                     (None, "keys", []) => {
                         retval = ScalarValue::Small(
-                            heap.map_keys(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                            heap.map_keys(recv_value, frame.roots(Some(&retval)))?,
                         );
                     }
                     (None, "values", []) => {
                         retval = ScalarValue::Small(
-                            heap.map_values(recv_value, scalar_roots(&frame, Some(&retval)))?,
+                            heap.map_values(recv_value, frame.roots(Some(&retval)))?,
                         );
                     }
                     (None, "join", []) => {
-                        retval = heap.vector_join(
-                            recv_value,
-                            None,
-                            scalar_roots(&frame, Some(&retval)),
-                        )?;
+                        retval = heap.vector_join(recv_value, None, frame.roots(Some(&retval)))?;
                     }
                     (None, "join", [separator]) => {
                         let separator = frame.get(slot(*separator)?)?.clone();
                         retval = heap.vector_join(
                             recv_value,
                             Some(&separator),
-                            scalar_roots(&frame, Some(&retval)),
+                            frame.roots(Some(&retval)),
                         )?;
                     }
                     (None, method, args) => {
@@ -472,14 +469,13 @@ fn run(
                                 recv_value,
                                 method,
                                 &args,
-                                scalar_roots(&frame, Some(&retval)),
+                                frame.roots(Some(&retval)),
                             )?;
                         }
                     }
                     (Some("Index"), "index", [key]) => {
                         let key = frame.get(slot(*key)?)?.clone();
-                        retval =
-                            heap.index(recv_value, &key, scalar_roots(&frame, Some(&retval)))?;
+                        retval = heap.index(recv_value, &key, frame.roots(Some(&retval)))?;
                     }
                     (Some("IndexAssign"), "index_assign", [key, value]) => {
                         let key = frame.get(slot(*key)?)?.clone();
@@ -501,7 +497,8 @@ fn run(
                 }
             }
             RawInstr::Closure { func, dest } => {
-                *frame.get_mut(slot(*dest)?)? = ScalarValue::LocalFunction(*func)
+                let value = frame.closure(&mut heap, *func, Some(&retval))?;
+                *frame.get_mut(slot(*dest)?)? = value;
             }
             RawInstr::Spread {
                 target,
@@ -520,16 +517,17 @@ fn run(
                 let (callee, args) = Arguments::read(program, instruction, &heap, |addr| {
                     frame.get(slot(addr)?).cloned()
                 })?;
-                let ScalarValue::LocalFunction(func) = callee else {
-                    return None;
+                let closure = heap.closure(callee.small()?)?;
+                *fallback_site = FallbackSite::JitOrAotCall {
+                    pc,
+                    function: closure.function,
                 };
-                *fallback_site = FallbackSite::JitOrAotCall { pc, function: func };
                 if backend.is_none() {
                     backend = Some(Backend::new(program, bytecode)?);
                 }
                 let backend = backend.as_mut()?;
-                retval = heap.with_roots(scalar_roots(&frame, Some(&retval)), |heap| {
-                    backend.call_values(program, func, args, heap)
+                retval = frame.with_suspended(&mut heap, Some(&retval), |heap| {
+                    backend.call_values(program, closure, args, heap)
                 })?;
             }
             RawInstr::Retval { dest } => *frame.get_mut(slot(*dest)?)? = retval.clone(),
@@ -542,12 +540,8 @@ fn run(
                     .iter()
                     .map(|addr| frame.get(slot(*addr)?)?.small())
                     .collect::<Option<Vec<_>>>()?;
-                let handle = heap.allocate_struct(
-                    program,
-                    *type_idx,
-                    fields,
-                    scalar_roots(&frame, Some(&retval)),
-                )?;
+                let handle =
+                    heap.allocate_struct(program, *type_idx, fields, frame.roots(Some(&retval)))?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(handle);
             }
             RawInstr::Enum {
@@ -565,7 +559,7 @@ fn run(
                     *type_idx,
                     *variant,
                     fields,
-                    scalar_roots(&frame, Some(&retval)),
+                    frame.roots(Some(&retval)),
                 )?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
@@ -637,7 +631,7 @@ fn run(
                     .iter()
                     .map(|addr| frame.get(slot(*addr)?).cloned())
                     .collect::<Option<Vec<_>>>()?;
-                let value = heap.allocate_vector(items, scalar_roots(&frame, Some(&retval)))?;
+                let value = heap.allocate_vector(items, frame.roots(Some(&retval)))?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
             RawInstr::Map { pairs, dest } => {
@@ -652,7 +646,7 @@ fn run(
                     .chunks_exact(2)
                     .map(|pair| (pair[0].clone(), pair[1].clone()))
                     .collect();
-                let value = heap.allocate_map(pairs, scalar_roots(&frame, Some(&retval)))?;
+                let value = heap.allocate_map(pairs, frame.roots(Some(&retval)))?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
             RawInstr::Native { native, args, dest } => {

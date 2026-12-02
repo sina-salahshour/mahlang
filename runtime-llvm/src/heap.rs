@@ -5,6 +5,7 @@ use std::cell::OnceCell;
 use mah_vm::decimal::Decimal;
 use mah_vm::decode::{Program, TypeBody};
 
+use crate::frame::Closure;
 use crate::value::{Scalar, ScalarValue};
 
 const MIN_THRESHOLD: usize = 64;
@@ -28,6 +29,11 @@ impl ManagedString {
 }
 
 enum Object {
+    Closure(Closure),
+    Frame {
+        parent: Option<Scalar>,
+        slots: Vec<ScalarValue>,
+    },
     String(ManagedString),
     Struct {
         type_index: usize,
@@ -68,6 +74,70 @@ impl Default for Heap {
 }
 
 impl Heap {
+    pub(crate) fn allocate_frame(
+        &mut self,
+        parent: Option<Scalar>,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        self.allocate(
+            Object::Frame {
+                parent,
+                slots: Vec::new(),
+            },
+            roots,
+        )
+    }
+
+    pub(crate) fn allocate_closure(
+        &mut self,
+        closure: Closure,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        self.allocate(Object::Closure(closure), roots)
+    }
+
+    pub(crate) fn closure(&self, handle: Scalar) -> Option<Closure> {
+        let Object::Closure(closure) = self.object(handle)? else {
+            return None;
+        };
+        Some(*closure)
+    }
+
+    pub(crate) fn frame_slots_mut(&mut self, handle: Scalar) -> Option<&mut Vec<ScalarValue>> {
+        let Object::Frame { slots, .. } = self.objects.get_mut(handle_index(handle)?)?.as_mut()?
+        else {
+            return None;
+        };
+        Some(slots)
+    }
+
+    fn lexical_frame(&self, mut handle: Scalar, depth: u64) -> Option<Scalar> {
+        for _ in 1..depth {
+            let Object::Frame { parent, .. } = self.object(handle)? else {
+                return None;
+            };
+            handle = (*parent)?;
+        }
+        Some(handle)
+    }
+
+    pub(crate) fn lexical_slots(&self, parent: Scalar, depth: u64) -> Option<&[ScalarValue]> {
+        let Object::Frame { slots, .. } = self.object(self.lexical_frame(parent, depth)?)? else {
+            return None;
+        };
+        Some(slots)
+    }
+
+    pub(crate) fn lexical_slot_mut(
+        &mut self,
+        parent: Scalar,
+        depth: u64,
+        index: usize,
+    ) -> Option<&mut ScalarValue> {
+        self.frame_slots_mut(self.lexical_frame(parent, depth)?)?
+            .get_mut(index)
+    }
+
     pub(crate) fn spread(&mut self, target: Scalar, source: Scalar, keyword: bool) -> Option<()> {
         if keyword {
             let Object::Map(pairs) = self.object(source)? else {
@@ -235,6 +305,12 @@ impl Heap {
                     .flatten()
                     .collect(),
                 Object::String(_) => Vec::new(),
+                Object::Closure(closure) => closure.parent.into_iter().collect(),
+                Object::Frame { parent, slots } => parent
+                    .iter()
+                    .copied()
+                    .chain(slots.iter().filter_map(ScalarValue::small))
+                    .collect(),
             };
             self.collect(roots.into_iter().chain(edges));
         }
@@ -263,9 +339,7 @@ impl Heap {
     pub(crate) fn string_object(&self, value: Scalar) -> Option<&ManagedString> {
         match self.object(value)? {
             Object::String(string) => Some(string),
-            Object::Struct { .. } => None,
-            Object::Enum { .. } => None,
-            Object::Vector(_) | Object::Map(_) => None,
+            _ => None,
         }
     }
 
@@ -275,6 +349,8 @@ impl Heap {
             Object::Struct { .. } => true,
             Object::Enum { .. } => true,
             Object::Vector(_) | Object::Map(_) => true,
+            Object::Closure(_) => true,
+            Object::Frame { .. } => return None,
         })
     }
 
@@ -623,8 +699,7 @@ impl Heap {
                 };
                 &variants.get(*variant)?.1
             }
-            Object::String(_) => return None,
-            Object::Vector(_) | Object::Map(_) => return None,
+            _ => return None,
         };
         let key = program.strings.get(name)?;
         names
@@ -636,8 +711,7 @@ impl Heap {
         let index = self.field_index(program, recv, name)?;
         let fields = match self.object(recv)? {
             Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
-            Object::String(_) => return None,
-            Object::Vector(_) | Object::Map(_) => return None,
+            _ => return None,
         };
         fields.get(index).copied()
     }
@@ -652,8 +726,7 @@ impl Heap {
         let index = self.field_index(program, recv, name)?;
         let fields = match self.objects.get_mut(handle_index(recv)?)?.as_mut()? {
             Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
-            Object::String(_) => return None,
-            Object::Vector(_) | Object::Map(_) => return None,
+            _ => return None,
         };
         *fields.get_mut(index)? = value;
         Some(())
@@ -845,6 +918,20 @@ impl Heap {
                         if let Some(value) = value.small() {
                             mark(value, &mut marked, &mut pending);
                         }
+                    }
+                }
+                Some(Object::Closure(closure)) => {
+                    if let Some(parent) = closure.parent {
+                        mark(parent, &mut marked, &mut pending);
+                    }
+                }
+                Some(Object::Frame { parent, slots }) => {
+                    for edge in parent
+                        .iter()
+                        .copied()
+                        .chain(slots.iter().filter_map(ScalarValue::small))
+                    {
+                        mark(edge, &mut marked, &mut pending);
                     }
                 }
                 _ => {}
