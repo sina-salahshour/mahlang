@@ -81,17 +81,19 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
-    def test_numeric_negation_stays_native(self):
+    def test_numeric_negation_stays_native_and_resumes_for_decimal_constants(self):
         source = """
 fn negate(value) { -value }
-print(negate(17), negate(-9))
+fn negate_minimum() { -(-9223372036854775807 - 1) }
+print(negate(17), negate(-9), negate_minimum())
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n",
+            stats=(b"LLVM JIT: 2 function(s) compiled, 3 native call(s)\n"
+                   b"LLVM: 1 guard exit(s) resumed locally\n"),
             no_fallback=True,
         )
-        self.assertEqual(result.stdout, b"-17 9\n")
+        self.assertEqual(result.stdout, b"-17 9 9223372036854775808\n")
 
     @unittest.skipUnless(AOT_RUNNER.is_file(), "build the AOT launcher with make llvm")
     def test_bundled_loop_resumes_locally(self):

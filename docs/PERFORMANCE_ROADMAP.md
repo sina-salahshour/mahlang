@@ -330,11 +330,12 @@ instructions to receive an initial status. This is a structural inventory
 only. Native semantic coverage, runtime services, and fallback removal
 remain incomplete.
 
-P13.2 has started with native lowering for numeric negation. The function
-tier continues through the decimal continuation when negating the minimum
-signed integer overflows. A differential fixture checks both paths with the
-Rust fallback set to an unavailable executable. Driver constants now retain
-whole Numbers outside the signed 64-bit range as decimal runtime values.
+P13.2 has started with native lowering for numeric negation. Decimal
+constants outside the signed 64-bit range now trigger a local continuation,
+which preserves the arbitrary precision value semantics. Differential smoke
+coverage checks signed negation and a folded minimum-integer expression with
+the Rust fallback set to an unavailable executable. This does not yet cover
+every decimal operation or bytecode instruction.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and

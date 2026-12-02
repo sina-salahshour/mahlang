@@ -7,6 +7,7 @@ use std::ffi::CString;
 #[cfg(feature = "jit")]
 use std::fmt::Write as _;
 
+use mah_vm::decimal::Decimal;
 #[cfg(feature = "jit")]
 use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
@@ -25,7 +26,7 @@ const SLOT_LIMIT: usize = 256;
 const INSTRUCTION_LIMIT: usize = 256;
 const FUNCTION_LIMIT: usize = 64;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Instruction {
     Copy {
         src: usize,
@@ -33,6 +34,10 @@ enum Instruction {
     },
     Constant {
         value: Scalar,
+        dest: usize,
+    },
+    DecimalConstant {
+        value: Decimal,
         dest: usize,
     },
     StringConstant {
@@ -192,9 +197,10 @@ fn decode_instruction(
                     index: *index,
                     dest,
                 },
-                value => Instruction::Constant {
-                    value: Scalar::from_const(value, &program.strings)?,
-                    dest,
+                value => match ScalarValue::from_const(value, &program.strings)? {
+                    ScalarValue::Small(value) => Instruction::Constant { value, dest },
+                    ScalarValue::Decimal(value) => Instruction::DecimalConstant { value, dest },
+                    ScalarValue::LocalFunction(_) => return None,
                 },
             }
         }
@@ -303,6 +309,9 @@ fn resume(
         match decode_instruction(program, pc, slot)? {
             Instruction::Copy { src, dest } => frame[dest] = frame[src].clone(),
             Instruction::Constant { value, dest } => frame[dest] = ScalarValue::Small(value),
+            Instruction::DecimalConstant { value, dest } => {
+                frame[dest] = ScalarValue::Decimal(value)
+            }
             Instruction::StringConstant { index, dest } => {
                 let value = heap.allocate_string(
                     program.strings.get(index)?,
@@ -442,6 +451,9 @@ fn emit_ir(
                     value.payload, value.tag,
                 )
                 .unwrap();
+            }
+            Instruction::DecimalConstant { .. } => {
+                writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::StringConstant { index, dest } => {
                 let operation = abi::LOAD_STRING;
