@@ -324,37 +324,30 @@ independent reference backends and keep their behavior unchanged.
 | P13.4 Remove interpreter fallback | Delete the `MAH_VM_FALLBACK` execution path, `mah-vm` subprocess invocation, embedded Rust VM payload, fallback-only bundle startup and `test` delegation. Replace fallback profiling with coverage diagnostics that make unsupported behavior a test failure. AOT build and launch depend only on the documented LLVM toolchain and platform runtime libraries. | Build and run with `mah-vm` absent from PATH and with `MAH_VM_FALLBACK` set to a program that fails if executed. Run, build, self-contained launch, tests and error cases all succeed without invoking it. Inspect the executable and link dependencies to confirm it contains no VM fallback. |
 | P13.5 Release conformance gate | Run the full compatibility corpus against all reference VMs, include old supported artifacts, randomized bytecode-valid programs and standard-library integration coverage, then publish the inventory with release artifacts. | Every inventory row is complete, the full differential and native suites pass, and CI asserts zero fallback attempts. Any coverage gap blocks the LLVM runtime release. |
 
-P13.1 is in progress: `mah-llvm coverage FILE` classifies each instruction
+P13.1 is in progress. `mah-llvm coverage FILE` classifies each instruction
 present in an artifact, and its exhaustive match requires new decoded
-instructions to receive an initial status. This is a structural inventory
-only. Native semantic coverage, runtime services, and fallback removal
-remain incomplete.
+instructions to receive an initial status. This remains a structural
+inventory: the all-native catalog, builtins, services, error paths, and
+scheduler and thread surfaces are not yet inventoried.
 
-P13.2 has started with native lowering for numeric negation. Decimal
-constants outside the signed 64-bit range now trigger a local continuation,
-which preserves the arbitrary precision value semantics. Differential smoke
-coverage checks signed negation and a folded minimum-integer expression with
-the Rust fallback set to an unavailable executable. Optional-parameter
-`jmpset` now has native and continuation behavior, and calls initialize
-omitted optional slots with the bytecode runtime's absent value. Division,
-integer division, remainder and exponentiation now enter the same local
-decimal continuation, with differential coverage for their basic numeric
-results. Equality handles integer numbers in LLVM and resumes for managed
-strings and other local values. Logical `&` and `|` operations resume locally
-for managed truthiness and return the reference runtime's boolean results.
-Ordered comparisons now resume locally for managed strings and use LLVM for
-integer numbers. String concatenation resumes locally and allocates through
-the managed heap. This still does not cover every decimal operation or
-bytecode instruction. Top-level string methods now use the same managed
-runtime helpers as function continuations. The top-level driver also handles
-scalar binary arithmetic, comparisons, negation, equality, and bounded
-backward branches without calling the external VM. Decimal function arguments enter a
-local continuation without invoking the external VM, but this path does not
-execute LLVM machine code and remains a migration gap for P13.2. Nested local
-calls now preserve these decimal arguments through multiple continuation
-frames. Enum values, field access, and variant matching use the managed heap and local continuation. Numeric and string range patterns run in both the driver and function
-continuation. Type tests also inspect managed enum and struct identities; the
-coverage inventory marks these opcodes partial.
+P13.2 is in progress. LLVM lowers signed negation, integer arithmetic and
+comparisons, logical not, jumps, and optional-parameter checks. Division,
+integer division, remainder, exponentiation, managed string operations,
+aggregate creation and matching use local continuation code. The top-level
+driver handles scalar binary operations, string methods, bounded loops,
+structs, enums, vectors, and maps. Decimal function arguments, including
+nested local calls, currently run the function from its entry in that local
+continuation; that path bypasses LLVM machine code and is a migration gap.
+Smoke tests compare behavior with the reference VM while setting
+`MAH_VM_FALLBACK` to an unavailable executable. This does not establish full
+instruction, value, or error-path parity.
+
+Vector and Map creation now allocates managed containers and traces their
+elements during collection. Indexing, mutation, identity and method behavior
+remain incomplete. Enum and struct field operations, variant matching, type
+checks, numeric and string range checks, string concatenation and comparison
+have focused parity fixtures. Every instruction status remains partial unless
+all of its operand and value shapes have complete native semantics.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and
