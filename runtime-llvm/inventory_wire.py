@@ -2,11 +2,14 @@
 
 import ast
 import inspect
+from pathlib import Path
 import re
 import textwrap
 
 from mah.bytecode import decode, format as wire, leb128
 
+ROOT = Path(__file__).resolve().parents[1]
+RUST_DECODER = "runtime/src/decode.rs"
 
 # Shared operand kinds apply to every occurrence in OPCODES. The names before
 # the first dot are the literal operand names used by the format tables.
@@ -241,6 +244,47 @@ def _row(since, shape, encoding=None):
     return since, encoding, tuple(shape.split())
 
 
+def _rust_diagnostics():
+    """Classify Rust validation exits by function and message template."""
+    source = (ROOT / RUST_DECODER).read_text(encoding="utf-8").split("#[cfg(test)]\nmod tests", 1)[0]
+    declarations = re.finditer(
+        r"^( *)(?:(?:pub +)?fn +(\w+)\b|impl(?:<[^>\n]+>)? +([^\n{]+)\{)",
+        source, re.MULTILINE,
+    )
+    gates = {"parse_params": 1, "rest_flags": 16, "validate_decorate": 15,
+             "validate_kwnames": 1, "parse_handlers": 4}
+    owner = ""
+    functions = []
+    for declaration in declarations:
+        indent, function, implementation = declaration.groups()
+        if not indent:
+            owner = function or implementation.split()[-1].split("<")[0]
+        if function is None:
+            continue
+        path = f"{owner}.{function}" if indent else function
+        close = re.compile(rf"^{indent}\}}", re.MULTILINE).search(source, declaration.end())
+        functions.append((declaration.start(), close.start() if close else len(source), path, function))
+    messages = {}
+    for error in re.finditer(r"\berr\(\s*", source):
+        containing = next((item for item in reversed(functions)
+                           if item[0] <= error.start() < item[1]), None)
+        if containing is None:
+            raise ValueError(f"{RUST_DECODER}: unclassified error outside a function")
+        _, _, path, function = containing
+        argument = source[error.end():]
+        literal = re.match(r'(?:format!\(\s*)?"((?:\\.|[^"\\])*)"', argument)
+        delegate = re.match(r"(\w+)\(", argument)
+        if literal:
+            message = re.sub(r"\s+", "_", literal[1])
+        elif delegate:
+            message = f"delegates:{delegate[1]}"
+        else:
+            raise ValueError(f"{RUST_DECODER}::{path}: unclassified error expression")
+        messages.setdefault((path, gates.get(function, 0)), set()).add(message)
+    for (path, minor), templates in messages.items():
+        yield f"decoding.rust.{path}", (minor, None, tuple(sorted(templates)))
+
+
 def expected_rows():
     wire_kinds = {kind for _, operands in wire.OPCODES.values() for kind in operands}
     if set(OPERANDS) != wire_kinds:
@@ -271,6 +315,10 @@ def expected_rows():
         rows[f"decoding.{name}"] = since, None, _diagnostic_shapes(function)
     for name, (since, shape) in ADDITIONAL_CHECKS.items():
         rows[f"decoding.{name}"] = _row(since, shape)
+    for identity, declaration in _rust_diagnostics():
+        if identity in rows:
+            raise ValueError(f"duplicate decoder function: {identity}")
+        rows[identity] = declaration
     return rows
 
 
@@ -290,6 +338,8 @@ def references(identity):
         function = DECODERS[name][1]
         path = function.__module__.replace(".", "/") + ".py"
         return [f"{path}::{function.__qualname__}", "runtime/src/decode.rs"]
+    if name.startswith("rust."):
+        return [f"{RUST_DECODER}::{name.removeprefix('rust.')}", "mah/bytecode/decode.py"]
     if name == "addresses.runtime":
         return ["mah/code_interpreter.py", "runtime/src/vm/exec.rs", "runtime/src/vm/value.rs"]
     if name.endswith(".link"):
@@ -322,4 +372,8 @@ def decoder_fixtures(identity):
     test = "runtime-llvm/tests/wire.py::WireDecoderTests."
     if category in {"operand", "payload"} or (category == "variant" and "." not in name):
         return (test + "test_every_opcode_decodes_at_its_supported_version",)
+    if name == "rust.parse_code":
+        return (test + "test_every_version_gated_opcode_is_rejected_below_its_minimum",)
+    if name in {"rust.validate_instr", "rust.validate_decorate", "rust.validate_kwnames"}:
+        return (test + "test_operand_validation_errors_match_before_execution",)
     return ()
