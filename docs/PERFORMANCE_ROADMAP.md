@@ -294,6 +294,10 @@ to measure arithmetic-job throughput with the same heap sizes.
 
 ### P13 LLVM runtime completeness
 
+See [the P13 milestone checklist](MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md)
+for the detailed remaining work and weighted overall progress sheet (currently
+estimated at 10%; no P13 phase exit gate is complete).
+
 **Goal:** make the standalone LLVM backend execute every valid, currently
 supported Mah program without delegating execution or tests to the Rust VM.
 Keep the Python and Rust VMs as independent conformance references. LLVM
