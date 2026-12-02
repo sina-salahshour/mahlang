@@ -459,11 +459,11 @@ fn resume(
                 };
                 let args = args
                     .iter()
-                    .map(|addr| frame[slot(*addr)?].small())
+                    .map(|addr| frame.get(slot(*addr)?).cloned())
                     .collect::<Option<Vec<_>>>()?;
                 retval = Some(
                     heap.with_roots(scalar_roots(&frame, retval.as_ref()), |heap| {
-                        backend.call_with_visitor(program, function, args, heap, None, depth + 1)
+                        backend.call_values_at_depth(program, function, args, heap, depth + 1)
                     })?,
                 );
             }
@@ -787,25 +787,26 @@ impl Backend {
         Some(unsafe { std::mem::transmute::<usize, EntryPoint>(address) })
     }
 
-    pub(crate) fn call(
+    pub(crate) fn call_values(
         &mut self,
         program: &Program,
         index: usize,
-        frame: Vec<Scalar>,
+        frame: Vec<ScalarValue>,
         heap: &mut Heap,
     ) -> Option<ScalarValue> {
-        self.call_with_visitor(program, index, frame, heap, None, 0)
+        self.call_values_at_depth(program, index, frame, heap, 0)
     }
 
-    pub(crate) fn call_values(
+    fn call_values_at_depth(
         &mut self,
         program: &Program,
         index: usize,
         mut frame: Vec<ScalarValue>,
         heap: &mut Heap,
+        depth: usize,
     ) -> Option<ScalarValue> {
         if frame.iter().all(|value| value.small().is_some()) {
-            return self.call(
+            return self.call_with_visitor(
                 program,
                 index,
                 frame
@@ -813,6 +814,8 @@ impl Backend {
                     .map(|value| value.small())
                     .collect::<Option<Vec<_>>>()?,
                 heap,
+                None,
+                depth,
             );
         }
         let func = program.functions.get(index)?;
@@ -829,7 +832,8 @@ impl Backend {
                     .count()
             })
             .unwrap_or(param_count);
-        if index == 0
+        if depth >= 64
+            || index == 0
             || func.rest != 0
             || frame.len() < required
             || frame.len() > param_count
@@ -849,7 +853,7 @@ impl Backend {
             payload: 0,
             tag: abi::UNSET_TAG,
         }));
-        resume(self, program, entry, frame, heap, 0, false)
+        resume(self, program, entry, frame, heap, depth, false)
     }
 
     fn call_with_visitor<'a>(

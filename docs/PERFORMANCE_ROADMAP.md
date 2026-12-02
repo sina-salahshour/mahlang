@@ -348,7 +348,9 @@ the managed heap. This still does not cover every decimal operation or
 bytecode instruction. Top-level string methods now use the same managed
 runtime helpers as function continuations. Decimal function arguments enter a
 local continuation without invoking the external VM, but this path does not
-execute LLVM machine code and remains a migration gap for P13.2.
+execute LLVM machine code and remains a migration gap for P13.2. Nested local
+calls now preserve these decimal arguments through multiple continuation
+frames.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and
