@@ -108,6 +108,10 @@ enum Binary {
     Add,
     Sub,
     Mul,
+    Div,
+    Idiv,
+    Mod,
+    Pow,
     Lt,
     Le,
     Gt,
@@ -120,6 +124,10 @@ impl Binary {
             BinOp::Add => Self::Add,
             BinOp::Sub => Self::Sub,
             BinOp::Mul => Self::Mul,
+            BinOp::Div => Self::Div,
+            BinOp::Idiv => Self::Idiv,
+            BinOp::Mod => Self::Mod,
+            BinOp::Pow => Self::Pow,
             BinOp::Lt => Self::Lt,
             BinOp::Le => Self::Le,
             BinOp::Gt => Self::Gt,
@@ -134,6 +142,10 @@ impl Binary {
             Self::Add => a.add(&b),
             Self::Sub => a.sub(&b),
             Self::Mul => a.mul(&b),
+            Self::Div => a.div(&b),
+            Self::Idiv => a.idiv(&b),
+            Self::Mod => a.rem(&b),
+            Self::Pow => a.pow(&b),
             Self::Lt => return Some(ScalarValue::boolean(a < b)),
             Self::Le => return Some(ScalarValue::boolean(a <= b)),
             Self::Gt => return Some(ScalarValue::boolean(a > b)),
@@ -503,6 +515,12 @@ fn emit_ir(
                     "  %value{pc} = load {{i64, i64}}, ptr %s{src}\n  %tag{pc} = extractvalue {{i64, i64}} %value{pc}, 1\n  %is_number{pc} = icmp eq i64 %tag{pc}, {number}\n  br i1 %is_number{pc}, label %neg{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nneg{pc}:\n  %payload{pc} = extractvalue {{i64, i64}} %value{pc}, 0\n  %checked{pc} = call {{i64, i1}} @llvm.ssub.with.overflow.i64(i64 0, i64 %payload{pc})\n  %overflow{pc} = extractvalue {{i64, i1}} %checked{pc}, 1\n  br i1 %overflow{pc}, label %guard{pc}, label %store{pc}\nstore{pc}:\n  %result{pc} = extractvalue {{i64, i1}} %checked{pc}, 0\n  %pair{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {number}}}, i64 %result{pc}, 0\n  store {{i64, i64}} %pair{pc}, ptr %s{dest}\n  br label %pc{}", GUARD_EXIT | pc, pc + 1
                 ).unwrap();
             }
+            Instruction::Binary {
+                op: Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow,
+                ..
+            } => {
+                writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            }
             Instruction::Binary { op, a, b, dest } => {
                 let number = Scalar::NUMBER_TAG;
                 writeln!(ir,
@@ -512,6 +530,7 @@ fn emit_ir(
                     Binary::Add => (number, "sadd"),
                     Binary::Sub => (number, "ssub"),
                     Binary::Mul => (number, "smul"),
+                    Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow => unreachable!(),
                     Binary::Lt => (Scalar::BOOL_TAG, "slt"),
                     Binary::Le => (Scalar::BOOL_TAG, "sle"),
                     Binary::Gt => (Scalar::BOOL_TAG, "sgt"),

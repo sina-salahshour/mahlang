@@ -336,8 +336,10 @@ which preserves the arbitrary precision value semantics. Differential smoke
 coverage checks signed negation and a folded minimum-integer expression with
 the Rust fallback set to an unavailable executable. Optional-parameter `jmpset` now has native and continuation behavior, and
 calls initialize omitted optional slots with the bytecode runtime's absent
-value. This still does not cover every decimal operation or bytecode
-instruction.
+value. Division, integer division, remainder and exponentiation now enter the
+same local decimal continuation, with differential coverage for their basic
+numeric results. This still does not cover every decimal operation or
+bytecode instruction.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and

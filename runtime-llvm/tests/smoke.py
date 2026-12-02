@@ -81,6 +81,22 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_decimal_arithmetic_resumes_locally(self):
+        source = """
+fn divide(a, b) { a / b }
+fn idiv(a, b) { a // b }
+fn rem(a, b) { a % b }
+fn power(a, b) { a ** b }
+print(divide(7, 2), idiv(7, 2), rem(7, 2), power(7, 2))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 4 function(s) compiled, 4 native call(s)\n"
+                   b"LLVM: 4 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"3.5 3 1 49\n")
+
     def test_optional_parameters_use_native_set_jumps(self):
         source = """
 fn value(n = 4) { n }
