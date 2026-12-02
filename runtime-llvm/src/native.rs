@@ -114,6 +114,14 @@ enum Instruction {
         type_index: usize,
         dest: usize,
     },
+    Vector {
+        items: Vec<usize>,
+        dest: usize,
+    },
+    Map {
+        pairs: Vec<usize>,
+        dest: usize,
+    },
     GetField {
         recv: usize,
         name: usize,
@@ -505,6 +513,25 @@ fn decode_instruction(
             type_index: *type_idx,
             dest: slot(*dest)?,
         },
+        RawInstr::Vector { items, dest } => Instruction::Vector {
+            items: items
+                .iter()
+                .map(|addr| slot(*addr))
+                .collect::<Option<Vec<_>>>()?,
+            dest: slot(*dest)?,
+        },
+        RawInstr::Map { pairs, dest } => {
+            if pairs.len() % 2 != 0 {
+                return None;
+            }
+            Instruction::Map {
+                pairs: pairs
+                    .iter()
+                    .map(|addr| slot(*addr))
+                    .collect::<Option<Vec<_>>>()?,
+                dest: slot(*dest)?,
+            }
+        }
         RawInstr::Retval { dest } => Instruction::ReturnValue { dest: slot(*dest)? },
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
@@ -689,6 +716,26 @@ fn resume(
                     .and_then(|value| heap.matches_type(program, value, type_index))?;
                 frame[dest] = ScalarValue::boolean(matched);
             }
+            Instruction::Vector { items, dest } => {
+                let items = items
+                    .iter()
+                    .map(|index| frame[*index].small())
+                    .collect::<Option<Vec<_>>>()?;
+                let value = heap.allocate_vector(items, scalar_roots(&frame, retval.as_ref()))?;
+                frame[dest] = ScalarValue::Small(value);
+            }
+            Instruction::Map { pairs, dest } => {
+                let values = pairs
+                    .iter()
+                    .map(|index| frame[*index].small())
+                    .collect::<Option<Vec<_>>>()?;
+                let pairs = values
+                    .chunks_exact(2)
+                    .map(|pair| (pair[0], pair[1]))
+                    .collect();
+                let value = heap.allocate_map(pairs, scalar_roots(&frame, retval.as_ref()))?;
+                frame[dest] = ScalarValue::Small(value);
+            }
             Instruction::GetField { recv, name, dest } => {
                 frame[dest] =
                     ScalarValue::Small(heap.get_field(program, frame[recv].small()?, name)?);
@@ -759,7 +806,9 @@ fn emit_ir(
             | Instruction::MatchStruct { .. }
             | Instruction::MatchEnum { .. }
             | Instruction::MatchRange { .. }
-            | Instruction::MatchType { .. } => {
+            | Instruction::MatchType { .. }
+            | Instruction::Vector { .. }
+            | Instruction::Map { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::StringConstant { index, dest } => {

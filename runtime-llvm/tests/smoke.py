@@ -351,6 +351,32 @@ print(work(true, 1))
         )
         self.assertEqual(result.stdout, b"true\n")
 
+    def test_vector_and_map_values_are_managed_and_traceable(self):
+        program = Program(
+            strings=["io.write", "1", "\n"],
+            constants=[Const(TAG_INT, 1), Const(TAG_STR, 2)],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 4, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("vector", (((0, 0),), (0, 1))),
+                Instr("not", ((0, 1), (0, 2))),
+                Instr("native", (0, ((0, 2),), None)),
+                Instr("map", (((0, 0), (0, 0)), (0, 3))),
+                Instr("not", ((0, 3), (0, 2))),
+                Instr("native", (0, ((0, 2),), None)),
+                Instr("loadk", (1, (0, 0))),
+                Instr("native", (0, ((0, 0),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(
+            encode(program),
+            stats=b"LLVM JIT: 0 function(s) compiled, 0 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"falsefalse\n")
+
     def test_match_type_uses_managed_enum_type_identity(self):
         program = Program(
             strings=["io.write", "Shape", "Circle", "\n"],

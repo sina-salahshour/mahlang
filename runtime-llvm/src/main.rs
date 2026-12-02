@@ -97,8 +97,8 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::MatchEnum { .. } => ("matchenum", Partial),
         RawInstr::MatchFail => ("matchfail", Unsupported),
         RawInstr::MatchRange { .. } => ("matchrange", Partial),
-        RawInstr::Vector { .. } => ("vector", Unsupported),
-        RawInstr::Map { .. } => ("map", Unsupported),
+        RawInstr::Vector { .. } => ("vector", Partial),
+        RawInstr::Map { .. } => ("map", Partial),
         RawInstr::DeferPush => ("deferpush", Unsupported),
         RawInstr::DeferAdd { .. } => ("deferadd", Unsupported),
         RawInstr::DeferPeek { .. } => ("deferpeek", Unsupported),
@@ -156,8 +156,8 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("matchenum", Coverage::Partial),
     ("matchfail", Coverage::Unsupported),
     ("matchrange", Coverage::Partial),
-    ("vector", Coverage::Unsupported),
-    ("map", Coverage::Unsupported),
+    ("vector", Coverage::Partial),
+    ("map", Coverage::Partial),
     ("deferpush", Coverage::Unsupported),
     ("deferadd", Coverage::Unsupported),
     ("deferpeek", Coverage::Unsupported),
@@ -512,6 +512,29 @@ fn run(
                 let matched =
                     heap.matches_type(program, frame.get(slot(*value)?)?.small()?, *type_idx)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
+            }
+            RawInstr::Vector { items, dest } => {
+                let items = items
+                    .iter()
+                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .collect::<Option<Vec<_>>>()?;
+                let value = heap.allocate_vector(items, scalar_roots(&frame, Some(&retval)))?;
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
+            }
+            RawInstr::Map { pairs, dest } => {
+                if pairs.len() % 2 != 0 {
+                    return None;
+                }
+                let values = pairs
+                    .iter()
+                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .collect::<Option<Vec<_>>>()?;
+                let pairs = values
+                    .chunks_exact(2)
+                    .map(|pair| (pair[0], pair[1]))
+                    .collect();
+                let value = heap.allocate_map(pairs, scalar_roots(&frame, Some(&retval)))?;
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
             RawInstr::Native { native, args, dest } => {
                 let [value] = args.as_slice() else {

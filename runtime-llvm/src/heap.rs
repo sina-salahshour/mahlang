@@ -37,6 +37,8 @@ enum Object {
         variant: usize,
         fields: Vec<Scalar>,
     },
+    Vector(Vec<Scalar>),
+    Map(Vec<(Scalar, Scalar)>),
 }
 
 pub(crate) struct Heap {
@@ -143,6 +145,22 @@ impl Heap {
         )
     }
 
+    pub(crate) fn allocate_vector(
+        &mut self,
+        items: Vec<Scalar>,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        self.allocate(Object::Vector(items), roots)
+    }
+
+    pub(crate) fn allocate_map(
+        &mut self,
+        pairs: Vec<(Scalar, Scalar)>,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        self.allocate(Object::Map(pairs), roots)
+    }
+
     fn allocate(
         &mut self,
         object: Object,
@@ -150,10 +168,15 @@ impl Heap {
     ) -> Option<Scalar> {
         if self.live >= self.threshold {
             let edges = match &object {
-                Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields.as_slice(),
-                Object::String(_) => &[],
+                Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields.clone(),
+                Object::Vector(items) => items.clone(),
+                Object::Map(pairs) => pairs
+                    .iter()
+                    .flat_map(|(key, value)| [*key, *value])
+                    .collect(),
+                Object::String(_) => Vec::new(),
             };
-            self.collect(roots.into_iter().chain(edges.iter().copied()));
+            self.collect(roots.into_iter().chain(edges));
         }
         let index = if let Some(index) = self.free.pop() {
             self.objects[index] = Some(object);
@@ -182,6 +205,7 @@ impl Heap {
             Object::String(string) => Some(string),
             Object::Struct { .. } => None,
             Object::Enum { .. } => None,
+            Object::Vector(_) | Object::Map(_) => None,
         }
     }
 
@@ -190,6 +214,7 @@ impl Heap {
             Object::String(string) => !string.text.is_empty(),
             Object::Struct { .. } => true,
             Object::Enum { .. } => true,
+            Object::Vector(_) | Object::Map(_) => true,
         })
     }
 
@@ -212,6 +237,7 @@ impl Heap {
                 &variants.get(*variant)?.1
             }
             Object::String(_) => return None,
+            Object::Vector(_) | Object::Map(_) => return None,
         };
         let key = program.strings.get(name)?;
         names
@@ -224,6 +250,7 @@ impl Heap {
         let fields = match self.object(recv)? {
             Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
             Object::String(_) => return None,
+            Object::Vector(_) | Object::Map(_) => return None,
         };
         fields.get(index).copied()
     }
@@ -239,6 +266,7 @@ impl Heap {
         let fields = match self.objects.get_mut(handle_index(recv)?)?.as_mut()? {
             Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
             Object::String(_) => return None,
+            Object::Vector(_) | Object::Map(_) => return None,
         };
         *fields.get_mut(index)? = value;
         Some(())
@@ -337,12 +365,24 @@ impl Heap {
             mark(root, &mut marked, &mut pending);
         }
         while let Some(index) = pending.pop() {
-            if let Some(Object::Struct { fields, .. } | Object::Enum { fields, .. }) =
-                &self.objects[index]
-            {
-                for &edge in fields {
-                    mark(edge, &mut marked, &mut pending);
+            match &self.objects[index] {
+                Some(Object::Struct { fields, .. } | Object::Enum { fields, .. }) => {
+                    for &edge in fields {
+                        mark(edge, &mut marked, &mut pending);
+                    }
                 }
+                Some(Object::Vector(items)) => {
+                    for &edge in items {
+                        mark(edge, &mut marked, &mut pending);
+                    }
+                }
+                Some(Object::Map(pairs)) => {
+                    for &(key, value) in pairs {
+                        mark(key, &mut marked, &mut pending);
+                        mark(value, &mut marked, &mut pending);
+                    }
+                }
+                _ => {}
             }
         }
         for (index, (object, marked)) in self.objects.iter_mut().zip(marked).enumerate() {
