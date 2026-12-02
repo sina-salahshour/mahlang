@@ -177,6 +177,28 @@ impl Binary {
                 !equal
             }));
         }
+        if matches!(self, Self::Lt | Self::Le | Self::Gt | Self::Ge) {
+            let ordering = match (a.number(), b.number()) {
+                (Some(a), Some(b)) => a.cmp(&b),
+                (None, None) => match (a, b) {
+                    (ScalarValue::Small(a), ScalarValue::Small(b))
+                        if a.tag == Scalar::HANDLE_TAG && b.tag == Scalar::HANDLE_TAG =>
+                    {
+                        heap.string(*a)?.cmp(heap.string(*b)?)
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            use std::cmp::Ordering;
+            return Some(ScalarValue::boolean(match self {
+                Self::Lt => ordering == Ordering::Less,
+                Self::Le => ordering != Ordering::Greater,
+                Self::Gt => ordering == Ordering::Greater,
+                Self::Ge => ordering != Ordering::Less,
+                _ => unreachable!(),
+            }));
+        }
         let (a, b) = (a.number()?, b.number()?);
         let value = match self {
             Self::Add => a.add(&b),
@@ -187,10 +209,7 @@ impl Binary {
             Self::Mod => a.rem(&b),
             Self::Pow => a.pow(&b),
             Self::Eq | Self::Neq | Self::And | Self::Or => unreachable!(),
-            Self::Lt => return Some(ScalarValue::boolean(a < b)),
-            Self::Le => return Some(ScalarValue::boolean(a <= b)),
-            Self::Gt => return Some(ScalarValue::boolean(a > b)),
-            Self::Ge => return Some(ScalarValue::boolean(a >= b)),
+            Self::Lt | Self::Le | Self::Gt | Self::Ge => unreachable!(),
         };
         Some(ScalarValue::from_number(value.ok()?))
     }

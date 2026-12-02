@@ -81,6 +81,19 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_ordered_comparisons_resume_for_managed_strings(self):
+        source = """
+fn less(a, b) { a < b }
+print(less("a", "b"), less("b", "a"), less(2, 3))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 1 function(s) compiled, 3 native call(s)\n"
+                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"true false true\n")
+
     def test_logical_operators_resume_with_managed_truthiness(self):
         source = """
 fn both(a, b) { a & b }
