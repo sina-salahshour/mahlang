@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from mah.bytecode.encode import encode
-from mah.bytecode.format import TAG_INT, TAG_STR
+from mah.bytecode.format import TAG_FALSE, TAG_INT, TAG_NONE, TAG_STR, TAG_TRUE
 from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program, TypeDecl
 from mah.compiler.driver import compile_to_bytes
 
@@ -215,6 +215,48 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"true false true false\n")
+
+    def test_equality_preserves_scalar_values_and_managed_identity(self):
+        program = Program(
+            strings=["io.print", "nested", "key"],
+            constants=[
+                Const(TAG_TRUE, 0), Const(TAG_FALSE, 0), Const(TAG_NONE, 0),
+                Const(TAG_INT, 1), Const(TAG_STR, 1), Const(TAG_STR, 2),
+            ],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 31, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("loadk", (3, (0, 3))),
+                Instr("loadk", (4, (0, 4))),
+                Instr("loadk", (5, (0, 5))),
+                Instr("eq", ((0, 0), (0, 0), (0, 7))),
+                Instr("neq", ((0, 0), (0, 1), (0, 8))),
+                Instr("eq", ((0, 2), (0, 2), (0, 9))),
+                Instr("vector", (((0, 4),), (0, 10))),
+                Instr("move", ((0, 10), (0, 11))),
+                Instr("vector", (((0, 4),), (0, 12))),
+                Instr("eq", ((0, 10), (0, 11), (0, 13))),
+                Instr("neq", ((0, 10), (0, 12), (0, 14))),
+                Instr("map", (((0, 5), (0, 3)), (0, 15))),
+                Instr("move", ((0, 15), (0, 16))),
+                Instr("map", (((0, 5), (0, 3)), (0, 17))),
+                Instr("eq", ((0, 15), (0, 16), (0, 18))),
+                Instr("neq", ((0, 15), (0, 17), (0, 19))),
+                Instr("native", (0, ((0, 7),), None)),
+                Instr("native", (0, ((0, 8),), None)),
+                Instr("native", (0, ((0, 9),), None)),
+                Instr("native", (0, ((0, 13),), None)),
+                Instr("native", (0, ((0, 14),), None)),
+                Instr("native", (0, ((0, 18),), None)),
+                Instr("native", (0, ((0, 19),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
 
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
