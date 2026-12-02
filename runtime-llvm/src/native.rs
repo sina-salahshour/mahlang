@@ -242,6 +242,40 @@ impl Binary {
                 _ => unreachable!(),
             }));
         }
+        if matches!(self, Self::Mul) {
+            let repeated = match (a, b) {
+                (ScalarValue::Small(value), count)
+                    if value.tag == Scalar::HANDLE_TAG
+                        && let (Some(text), Some(count)) =
+                            (heap.string(*value), count.number()) =>
+                {
+                    Some((text.to_owned(), count))
+                }
+                (count, ScalarValue::Small(value))
+                    if value.tag == Scalar::HANDLE_TAG
+                        && let (Some(count), Some(text)) =
+                            (count.number(), heap.string(*value)) =>
+                {
+                    Some((text.to_owned(), count))
+                }
+                _ => None,
+            };
+            if let Some((text, count)) = repeated {
+                if !count.is_integer() {
+                    return None;
+                }
+                let count = usize::try_from(count.to_i64().unwrap_or(0).max(0)).ok()?;
+                let capacity = text.len().checked_mul(count)?;
+                let mut output = String::new();
+                output.try_reserve_exact(capacity).ok()?;
+                for _ in 0..count {
+                    output.push_str(&text);
+                }
+                return Some(ScalarValue::Small(
+                    heap.allocate_string(&output, roots.iter().copied())?,
+                ));
+            }
+        }
         if matches!(self, Self::Add)
             && let (ScalarValue::Small(a), ScalarValue::Small(b)) = (a, b)
             && let (Some(a), Some(b)) = (heap.string(*a), heap.string(*b))

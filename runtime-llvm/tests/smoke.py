@@ -422,6 +422,33 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, "🌿\né\nnone\n".encode())
 
+    def test_string_multiplication_runs_in_both_operand_orders(self):
+        program = Program(
+            strings=["io.print", "ha", "2.0", "0", "-2"],
+            constants=[
+                Const(TAG_STR, 1), Const(TAG_DEC, 2), Const(TAG_INT, 0), Const(TAG_DEC, 4),
+            ],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 13, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("loadk", (3, (0, 3))),
+                Instr("mul", ((0, 0), (0, 1), (0, 4))),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("mul", ((0, 1), (0, 0), (0, 4))),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("mul", ((0, 0), (0, 2), (0, 4))),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("mul", ((0, 0), (0, 3), (0, 4))),
+                Instr("native", (0, ((0, 4),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"haha\nhaha\n\n\n")
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }
