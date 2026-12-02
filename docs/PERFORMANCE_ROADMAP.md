@@ -352,8 +352,9 @@ backward branches without calling the external VM. Decimal function arguments en
 local continuation without invoking the external VM, but this path does not
 execute LLVM machine code and remains a migration gap for P13.2. Nested local
 calls now preserve these decimal arguments through multiple continuation
-frames. Enum values, field access, and variant matching use the managed heap
-and local continuation; the coverage inventory marks these opcodes partial.
+frames. Enum values, field access, and variant matching use the managed heap and local continuation. Numeric
+and string range patterns run in both the driver and function continuation;
+the coverage inventory marks these opcodes partial.
 
 A partial conversion may keep working behind an explicit experimental
 command while P13 is underway. It must not be presented as complete, and

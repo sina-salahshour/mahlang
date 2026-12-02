@@ -28,7 +28,7 @@ use mah_vm::{bundle, decode};
 
 use abi::StringMethod;
 use heap::Heap;
-use native::{Backend, Binary};
+use native::{Backend, Binary, matches_range};
 use value::{Scalar, ScalarValue, scalar_roots};
 
 #[derive(Clone, Copy)]
@@ -96,7 +96,7 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::MatchStruct { .. } => ("matchstruct", Partial),
         RawInstr::MatchEnum { .. } => ("matchenum", Partial),
         RawInstr::MatchFail => ("matchfail", Unsupported),
-        RawInstr::MatchRange { .. } => ("matchrange", Unsupported),
+        RawInstr::MatchRange { .. } => ("matchrange", Partial),
         RawInstr::Vector { .. } => ("vector", Unsupported),
         RawInstr::Map { .. } => ("map", Unsupported),
         RawInstr::DeferPush => ("deferpush", Unsupported),
@@ -155,7 +155,7 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("matchstruct", Coverage::Partial),
     ("matchenum", Coverage::Partial),
     ("matchfail", Coverage::Unsupported),
-    ("matchrange", Coverage::Unsupported),
+    ("matchrange", Coverage::Partial),
     ("vector", Coverage::Unsupported),
     ("map", Coverage::Unsupported),
     ("deferpush", Coverage::Unsupported),
@@ -483,6 +483,25 @@ fn run(
                     *type_idx,
                     *variant,
                 )?;
+                *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
+            }
+            RawInstr::MatchRange {
+                value,
+                lo,
+                hi,
+                inclusive,
+                dest,
+            } => {
+                let value = frame.get(slot(*value)?)?;
+                let lo = match lo {
+                    Some(addr) => Some(frame.get(slot(*addr)?)?),
+                    None => None,
+                };
+                let hi = match hi {
+                    Some(addr) => Some(frame.get(slot(*addr)?)?),
+                    None => None,
+                };
+                let matched = matches_range(value, lo, hi, *inclusive, &heap);
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
             RawInstr::Native { native, args, dest } => {

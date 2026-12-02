@@ -102,6 +102,13 @@ enum Instruction {
         variant: usize,
         dest: usize,
     },
+    MatchRange {
+        value: usize,
+        lo: Option<usize>,
+        hi: Option<usize>,
+        inclusive: bool,
+        dest: usize,
+    },
     GetField {
         recv: usize,
         name: usize,
@@ -245,6 +252,45 @@ impl Binary {
         };
         Some(ScalarValue::from_number(value.ok()?))
     }
+}
+
+pub(crate) fn matches_range(
+    value: &ScalarValue,
+    lo: Option<&ScalarValue>,
+    hi: Option<&ScalarValue>,
+    inclusive: bool,
+    heap: &Heap,
+) -> bool {
+    use std::cmp::Ordering;
+
+    let compare = |left: &ScalarValue, right: &ScalarValue| -> Option<Ordering> {
+        match (left.number(), right.number()) {
+            (Some(left), Some(right)) => Some(left.cmp(&right)),
+            (None, None) => match (left, right) {
+                (ScalarValue::Small(left), ScalarValue::Small(right))
+                    if left.tag == Scalar::HANDLE_TAG && right.tag == Scalar::HANDLE_TAG =>
+                {
+                    Some(heap.string(*left)?.cmp(heap.string(*right)?))
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+
+    if let Some(lo) = lo
+        && !matches!(compare(lo, value), Some(Ordering::Less | Ordering::Equal))
+    {
+        return false;
+    }
+    if let Some(hi) = hi {
+        return matches!(
+            compare(value, hi),
+            Some(Ordering::Less | Ordering::Equal) if inclusive
+        ) || matches!(compare(value, hi), Some(Ordering::Less) if !inclusive);
+    }
+    value.number().is_some()
+        || matches!(value, ScalarValue::Small(v) if v.tag == Scalar::HANDLE_TAG && heap.string(*v).is_some())
 }
 
 const GUARD_EXIT: usize = 1 << (usize::BITS - 1);
@@ -426,6 +472,25 @@ fn decode_instruction(
             variant: *variant,
             dest: slot(*dest)?,
         },
+        RawInstr::MatchRange {
+            value,
+            lo,
+            hi,
+            inclusive,
+            dest,
+        } => Instruction::MatchRange {
+            value: slot(*value)?,
+            lo: match lo {
+                Some(value) => Some(slot(*value)?),
+                None => None,
+            },
+            hi: match hi {
+                Some(value) => Some(slot(*value)?),
+                None => None,
+            },
+            inclusive: *inclusive,
+            dest: slot(*dest)?,
+        },
         RawInstr::Retval { dest } => Instruction::ReturnValue { dest: slot(*dest)? },
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
@@ -588,6 +653,18 @@ fn resume(
                     .and_then(|value| heap.matches_enum(program, value, type_index, variant))?;
                 frame[dest] = ScalarValue::boolean(matched);
             }
+            Instruction::MatchRange {
+                value,
+                lo,
+                hi,
+                inclusive,
+                dest,
+            } => {
+                let lo = lo.map(|index| &frame[index]);
+                let hi = hi.map(|index| &frame[index]);
+                frame[dest] =
+                    ScalarValue::boolean(matches_range(&frame[value], lo, hi, inclusive, heap));
+            }
             Instruction::GetField { recv, name, dest } => {
                 frame[dest] =
                     ScalarValue::Small(heap.get_field(program, frame[recv].small()?, name)?);
@@ -656,7 +733,8 @@ fn emit_ir(
             }
             Instruction::Enum { .. }
             | Instruction::MatchStruct { .. }
-            | Instruction::MatchEnum { .. } => {
+            | Instruction::MatchEnum { .. }
+            | Instruction::MatchRange { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::StringConstant { index, dest } => {
