@@ -393,12 +393,12 @@ fn run(
                         retval = operation.evaluate(recv, arg)?;
                     }
                     (Some("Index"), "index", [key]) => {
-                        let key = frame.get(slot(*key)?)?.small()?;
-                        retval = ScalarValue::Small(heap.index(recv, key)?);
+                        let key = frame.get(slot(*key)?)?.clone();
+                        retval = heap.index(recv, &key)?;
                     }
                     (Some("IndexAssign"), "index_assign", [key, value]) => {
-                        let key = frame.get(slot(*key)?)?.small()?;
-                        let value = frame.get(slot(*value)?)?.small()?;
+                        let key = frame.get(slot(*key)?)?.clone();
+                        let value = frame.get(slot(*value)?)?.clone();
                         heap.index_assign(recv, key, value)?;
                         retval = ScalarValue::Small(Scalar::NONE);
                     }
@@ -538,7 +538,7 @@ fn run(
             RawInstr::Vector { items, dest } => {
                 let items = items
                     .iter()
-                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .map(|addr| frame.get(slot(*addr)?).cloned())
                     .collect::<Option<Vec<_>>>()?;
                 let value = heap.allocate_vector(items, scalar_roots(&frame, Some(&retval)))?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
@@ -549,11 +549,11 @@ fn run(
                 }
                 let values = pairs
                     .iter()
-                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .map(|addr| frame.get(slot(*addr)?).cloned())
                     .collect::<Option<Vec<_>>>()?;
                 let pairs = values
                     .chunks_exact(2)
-                    .map(|pair| (pair[0], pair[1]))
+                    .map(|pair| (pair[0].clone(), pair[1].clone()))
                     .collect();
                 let value = heap.allocate_map(pairs, scalar_roots(&frame, Some(&retval)))?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);

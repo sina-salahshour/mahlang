@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from mah.bytecode.encode import encode
-from mah.bytecode.format import TAG_FALSE, TAG_INT, TAG_NONE, TAG_STR, TAG_TRUE
+from mah.bytecode.format import TAG_DEC, TAG_FALSE, TAG_INT, TAG_NONE, TAG_STR, TAG_TRUE
 from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program, TypeDecl
 from mah.compiler.driver import compile_to_bytes
 
@@ -257,6 +257,34 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         )
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, b"true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
+
+    def test_collections_preserve_decimal_values_and_numeric_map_keys(self):
+        program = Program(
+            strings=["io.print", "Index", "index", "IndexAssign", "index_assign", "1.5", "1.50", "2.75"],
+            constants=[
+                Const(TAG_DEC, 5), Const(TAG_DEC, 6), Const(TAG_DEC, 7), Const(TAG_INT, 0),
+            ],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 13, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("loadk", (3, (0, 3))),
+                Instr("vector", (((0, 2),), (0, 4))),
+                Instr("callmethod", ((0, 4), 2, ((0, 3),), 1)),
+                Instr("retval", ((0, 5),)),
+                Instr("native", (0, ((0, 5),), None)),
+                Instr("map", (((0, 0), (0, 2)), (0, 6))),
+                Instr("callmethod", ((0, 6), 4, ((0, 1), (0, 2)), 3)),
+                Instr("callmethod", ((0, 6), 2, ((0, 0),), 1)),
+                Instr("retval", ((0, 5),)),
+                Instr("native", (0, ((0, 5),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, b"2.75\n2.75\n")
 
     def test_decimal_arithmetic_resumes_locally(self):
         source = """

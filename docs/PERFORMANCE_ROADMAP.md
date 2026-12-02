@@ -346,12 +346,13 @@ Vector and Map creation now allocates managed containers and traces their
 elements during collection. The LLVM continuation supports vector reads and
 assignment by signed integer index (including negative indexes and `none`
 for out-of-range reads), plus Map reads and assignment for String, Bool, and
-small integer keys. Collection elements may hold scalar values or references
-to other managed objects, and equality preserves identity for managed
+small integer keys. Collection elements preserve full local continuation
+values, including Decimal values and managed references. Numeric Map keys
+compare by numeric value, and equality preserves identity for managed
 containers while comparing supported scalar values by value. These operations
-are still partial: arbitrary Decimal and local-function values in collections,
-invalid-key diagnostics, and collection methods remain unsupported. Enum and
-struct field operations, variant matching, type
+are still partial: closure captures, invalid-key diagnostics, collection
+methods, and several other runtime types remain unsupported. Enum and struct
+field operations, variant matching, type
 checks, numeric and string range checks, string concatenation and comparison
 have focused parity fixtures. Every instruction status remains partial unless
 all of its operand and value shapes have complete native semantics.

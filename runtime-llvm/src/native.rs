@@ -717,21 +717,18 @@ fn resume(
                 frame[dest] = ScalarValue::boolean(matched);
             }
             Instruction::Vector { items, dest } => {
-                let items = items
-                    .iter()
-                    .map(|index| frame[*index].small())
-                    .collect::<Option<Vec<_>>>()?;
+                let items = items.iter().map(|index| frame[*index].clone()).collect();
                 let value = heap.allocate_vector(items, scalar_roots(&frame, retval.as_ref()))?;
                 frame[dest] = ScalarValue::Small(value);
             }
             Instruction::Map { pairs, dest } => {
                 let values = pairs
                     .iter()
-                    .map(|index| frame[*index].small())
-                    .collect::<Option<Vec<_>>>()?;
+                    .map(|index| frame[*index].clone())
+                    .collect::<Vec<_>>();
                 let pairs = values
                     .chunks_exact(2)
-                    .map(|pair| (pair[0], pair[1]))
+                    .map(|pair| (pair[0].clone(), pair[1].clone()))
                     .collect();
                 let value = heap.allocate_map(pairs, scalar_roots(&frame, retval.as_ref()))?;
                 frame[dest] = ScalarValue::Small(value);

@@ -4,7 +4,7 @@ use std::cell::OnceCell;
 
 use mah_vm::decode::{Program, TypeBody};
 
-use crate::value::Scalar;
+use crate::value::{Scalar, ScalarValue};
 
 const MIN_THRESHOLD: usize = 64;
 
@@ -37,8 +37,8 @@ enum Object {
         variant: usize,
         fields: Vec<Scalar>,
     },
-    Vector(Vec<Scalar>),
-    Map(Vec<(Scalar, Scalar)>),
+    Vector(Vec<ScalarValue>),
+    Map(Vec<(ScalarValue, ScalarValue)>),
 }
 
 pub(crate) struct Heap {
@@ -147,7 +147,7 @@ impl Heap {
 
     pub(crate) fn allocate_vector(
         &mut self,
-        items: Vec<Scalar>,
+        items: Vec<ScalarValue>,
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<Scalar> {
         self.allocate(Object::Vector(items), roots)
@@ -155,7 +155,7 @@ impl Heap {
 
     pub(crate) fn allocate_map(
         &mut self,
-        pairs: Vec<(Scalar, Scalar)>,
+        pairs: Vec<(ScalarValue, ScalarValue)>,
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<Scalar> {
         self.allocate(Object::Map(pairs), roots)
@@ -169,10 +169,11 @@ impl Heap {
         if self.live >= self.threshold {
             let edges = match &object {
                 Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields.clone(),
-                Object::Vector(items) => items.clone(),
+                Object::Vector(items) => items.iter().filter_map(ScalarValue::small).collect(),
                 Object::Map(pairs) => pairs
                     .iter()
-                    .flat_map(|(key, value)| [*key, *value])
+                    .flat_map(|(key, value)| [key.small(), value.small()])
+                    .flatten()
                     .collect(),
                 Object::String(_) => Vec::new(),
             };
@@ -272,12 +273,12 @@ impl Heap {
         Some(())
     }
 
-    pub(crate) fn index(&self, recv: Scalar, key: Scalar) -> Option<Scalar> {
+    pub(crate) fn index(&self, recv: Scalar, key: &ScalarValue) -> Option<ScalarValue> {
         match self.object(recv)? {
             Object::Vector(items) => Some(
-                sequence_index(items.len(), key)?
-                    .and_then(|index| items.get(index).copied())
-                    .unwrap_or(Scalar::NONE),
+                sequence_index(items.len(), key.small()?)?
+                    .and_then(|index| items.get(index).cloned())
+                    .unwrap_or(ScalarValue::Small(Scalar::NONE)),
             ),
             Object::Map(pairs) => {
                 if !valid_map_key(key, self) {
@@ -286,24 +287,29 @@ impl Heap {
                 pairs
                     .iter()
                     .rev()
-                    .find(|(candidate, _)| map_key_equal(*candidate, key, self))
-                    .map(|(_, value)| *value)
-                    .or(Some(Scalar::NONE))
+                    .find(|(candidate, _)| map_key_equal(candidate, key, self))
+                    .map(|(_, value)| value.clone())
+                    .or(Some(ScalarValue::Small(Scalar::NONE)))
             }
             _ => None,
         }
     }
 
-    pub(crate) fn index_assign(&mut self, recv: Scalar, key: Scalar, value: Scalar) -> Option<()> {
+    pub(crate) fn index_assign(
+        &mut self,
+        recv: Scalar,
+        key: ScalarValue,
+        value: ScalarValue,
+    ) -> Option<()> {
         let index = handle_index(recv)?;
         let map_position = match self.object(recv)? {
-            Object::Map(pairs) if valid_map_key(key, self) => Some(
+            Object::Map(pairs) if valid_map_key(&key, self) => Some(
                 pairs
                     .iter()
-                    .position(|(candidate, _)| map_key_equal(*candidate, key, self)),
+                    .position(|(candidate, _)| map_key_equal(candidate, &key, self)),
             ),
             Object::Map(_) => return None,
-            Object::Vector(items) => Some(sequence_index(items.len(), key)?),
+            Object::Vector(items) => Some(sequence_index(items.len(), key.small()?)?),
             _ => return None,
         };
         let object = self.objects.get_mut(index)?.as_mut()?;
@@ -423,14 +429,20 @@ impl Heap {
                     }
                 }
                 Some(Object::Vector(items)) => {
-                    for &edge in items {
-                        mark(edge, &mut marked, &mut pending);
+                    for edge in items {
+                        if let Some(edge) = edge.small() {
+                            mark(edge, &mut marked, &mut pending);
+                        }
                     }
                 }
                 Some(Object::Map(pairs)) => {
-                    for &(key, value) in pairs {
-                        mark(key, &mut marked, &mut pending);
-                        mark(value, &mut marked, &mut pending);
+                    for (key, value) in pairs {
+                        if let Some(key) = key.small() {
+                            mark(key, &mut marked, &mut pending);
+                        }
+                        if let Some(value) = value.small() {
+                            mark(value, &mut marked, &mut pending);
+                        }
                     }
                 }
                 _ => {}
@@ -485,17 +497,28 @@ fn sequence_index(len: usize, key: Scalar) -> Option<Option<usize>> {
     Some((position >= 0 && position < length).then_some(position as usize))
 }
 
-fn valid_map_key(key: Scalar, heap: &Heap) -> bool {
-    matches!(key.tag, Scalar::BOOL_TAG | Scalar::NUMBER_TAG)
-        || (key.tag == Scalar::HANDLE_TAG && heap.string(key).is_some())
+fn valid_map_key(key: &ScalarValue, heap: &Heap) -> bool {
+    if key.number().is_some() {
+        return true;
+    }
+    matches!(key, ScalarValue::Small(value) if value.tag == Scalar::BOOL_TAG
+        || (value.tag == Scalar::HANDLE_TAG && heap.string(*value).is_some()))
 }
 
-fn map_key_equal(left: Scalar, right: Scalar, heap: &Heap) -> bool {
-    if left.tag != right.tag {
-        return false;
+fn map_key_equal(left: &ScalarValue, right: &ScalarValue, heap: &Heap) -> bool {
+    if let (Some(left), Some(right)) = (left.number(), right.number()) {
+        return left == right;
     }
-    if left.tag == Scalar::HANDLE_TAG {
-        return heap.string(left) == heap.string(right);
+    match (left, right) {
+        (ScalarValue::Small(left), ScalarValue::Small(right)) if left.tag == right.tag => {
+            if left.tag == Scalar::HANDLE_TAG {
+                heap.string(*left) == heap.string(*right)
+            } else if left.tag == Scalar::BOOL_TAG {
+                left.payload == right.payload
+            } else {
+                false
+            }
+        }
+        _ => false,
     }
-    left.payload == right.payload
 }
