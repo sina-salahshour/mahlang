@@ -81,6 +81,19 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_string_concatenation_resumes_with_managed_allocation(self):
+        source = """
+fn cat(a, b) { a + b }
+print(cat("hello, ", "world"))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=(b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n"
+                   b"LLVM: 1 guard exit(s) resumed locally\n"),
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"hello, world\n")
+
     def test_ordered_comparisons_resume_for_managed_strings(self):
         source = """
 fn less(a, b) { a < b }

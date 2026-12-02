@@ -143,7 +143,13 @@ impl Binary {
         })
     }
 
-    fn evaluate(self, a: &ScalarValue, b: &ScalarValue, heap: &Heap) -> Option<ScalarValue> {
+    fn evaluate(
+        self,
+        a: &ScalarValue,
+        b: &ScalarValue,
+        heap: &mut Heap,
+        roots: &[Scalar],
+    ) -> Option<ScalarValue> {
         if matches!(self, Self::And | Self::Or) {
             let (a, b) = (a.truthy(heap)?, b.truthy(heap)?);
             return Some(ScalarValue::boolean(if matches!(self, Self::And) {
@@ -198,6 +204,15 @@ impl Binary {
                 Self::Ge => ordering != Ordering::Less,
                 _ => unreachable!(),
             }));
+        }
+        if matches!(self, Self::Add)
+            && let (ScalarValue::Small(a), ScalarValue::Small(b)) = (a, b)
+            && let (Some(a), Some(b)) = (heap.string(*a), heap.string(*b))
+        {
+            let joined = format!("{a}{b}");
+            return Some(ScalarValue::Small(
+                heap.allocate_string(&joined, roots.iter().copied())?,
+            ));
         }
         let (a, b) = (a.number()?, b.number()?);
         let value = match self {
@@ -406,7 +421,9 @@ fn resume(
                 frame[dest] = ScalarValue::from_number(frame[src].number()?.neg().ok()?);
             }
             Instruction::Binary { op, a, b, dest } => {
-                frame[dest] = op.evaluate(&frame[a], &frame[b], heap)?
+                let (left, right) = (frame[a].clone(), frame[b].clone());
+                let roots = scalar_roots(&frame, retval.as_ref()).collect::<Vec<_>>();
+                frame[dest] = op.evaluate(&left, &right, heap, &roots)?
             }
             Instruction::Jump { target } => {
                 pc = target;
