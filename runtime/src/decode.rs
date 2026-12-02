@@ -1920,7 +1920,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn llvm_inventory_matches_wire_opcodes_and_versions() {
+    fn llvm_inventory_matches_reference_declarations() {
         let catalog = include_str!("../../runtime-llvm/inventory.tsv");
         let mut versions = std::collections::BTreeSet::new();
         let mut opcodes = std::collections::BTreeMap::new();
@@ -1938,6 +1938,11 @@ mod tests {
                     opcodes.insert(code, (name, minor)).is_none(),
                     "duplicate opcode 0x{code:02x}"
                 );
+            } else if let Some(name) = id.strip_prefix("native.") {
+                assert_eq!(native_since_minor(name).unwrap_or(0), minor, "{id}");
+                assert_eq!(fields.next(), Some(""), "{id}");
+                let arity = fields.next().unwrap().strip_prefix("arity=").unwrap().parse().unwrap();
+                assert_eq!(crate::vm::native_arity(name), Some(arity), "{id}");
             }
         }
         assert_eq!(versions, (0..=MINOR).collect());

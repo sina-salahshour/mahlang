@@ -25,11 +25,11 @@ exhaustive, so adding a bytecode instruction requires assigning it a coverage
 status before this runtime builds. This structural report does not claim
 semantic or workload coverage.
 
-The [runtime inventory](inventory.tsv) records support for all MAHC headers
-and wire opcodes. Run `python3 runtime-llvm/inventory.py` for status totals
+The [runtime inventory](inventory.tsv) records support for MAHC headers,
+wire opcodes, and native declarations. Run `python3 runtime-llvm/inventory.py` for status totals
 or pass `--json` for the versioned report with per-row details.
 `make check-llvm-inventory` checks the catalog against the Python format
-tables and Rust decoder. The smoke suite exercises a scalar call on every
+tables, Python native registry, Rust decoder, and Rust linker. The smoke suite exercises a scalar call on every
 supported minor against both references, using JIT and, when built, AOT.
 
 The executable shares the decoder and decimal code with the existing

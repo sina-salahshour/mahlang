@@ -26,6 +26,11 @@ pub use error::RuntimeError;
 pub use exec::TestOutcome;
 pub use link::is_known_native;
 
+#[cfg(test)]
+pub(crate) fn native_arity(name: &str) -> Option<u64> {
+    link::native_by_name(name).map(|(arity, _)| arity)
+}
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 

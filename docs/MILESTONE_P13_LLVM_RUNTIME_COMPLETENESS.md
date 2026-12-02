@@ -64,7 +64,8 @@ run through the local continuation rather than compiled machine code. See
 ## P13.1 — Runtime contract and coverage inventory
 
 **Status: in progress (estimated 25%).** The initial catalog contains 23
-MAHC version rows and 68 wire opcode rows. A scalar call-and-print fixture
+MAHC version rows, 68 wire opcode rows, and 115 native declarations.
+A scalar call-and-print fixture
 compares both reference VMs with JIT and AOT across MAHC 1.0 through 1.22.
 Version and opcode rows with direct execution remain partial pending
 coverage of their semantic variants and failure behavior.
@@ -75,8 +76,10 @@ structural drift, but it does not yet account for all versions, operand
 shapes, values, methods, natives, errors, services, schedulers, or CLI
 behavior.
 
-The initial [catalog](../runtime-llvm/inventory.tsv) records opcode
-encodings, introduction minors, and wire operand sequences. Run
+The [catalog](../runtime-llvm/inventory.tsv) records opcode encodings,
+introduction minors, wire operand sequences, and native arities. Its
+native rows use the Python runtime registry and the Rust linker's names
+and arities. Only scalar output has direct LLVM parity evidence so far. Run
 `make check-llvm-inventory` to check it against the Python format tables
 and Rust decoder. `python3 runtime-llvm/inventory.py --json` emits the
 versioned report. The phase checkboxes below track coverage of the full

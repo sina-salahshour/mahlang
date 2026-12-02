@@ -47,7 +47,7 @@ llvm:
 
 check-llvm-inventory:
 	$(PYTHON) runtime-llvm/inventory.py
-	$(CARGO) test --locked --manifest-path runtime/Cargo.toml --lib llvm_inventory_matches_wire_opcodes_and_versions
+	$(CARGO) test --locked --manifest-path runtime/Cargo.toml --lib llvm_inventory_matches_reference_declarations
 
 bench: vm
 	$(PYTHON) benchmarks/run.py $(BENCH_ARGS)

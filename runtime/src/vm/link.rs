@@ -158,7 +158,7 @@ pub fn is_known_native(name: &str) -> bool {
     native_by_name(name).is_some()
 }
 
-fn native_by_name(name: &str) -> Option<(u64, NativeFn)> {
+pub(super) fn native_by_name(name: &str) -> Option<(u64, NativeFn)> {
     match name {
         "io.print" => Some((1, NativeFn::IoPrint)),
         "io.write" => Some((1, NativeFn::IoWrite)),

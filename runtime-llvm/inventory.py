@@ -9,7 +9,10 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from mah.bytecode.format import MAJOR, MINOR, OPCODES, OPCODE_SINCE_MINOR
+from mah.bytecode.format import (
+    MAJOR, MINOR, NATIVE_ARITIES, NATIVE_SINCE_MINOR, OPCODES, OPCODE_SINCE_MINOR,
+)
+from mah.natives import NATIVES
 
 CATALOG = Path(__file__).with_name("inventory.tsv")
 
@@ -21,16 +24,23 @@ def load_catalog():
     for entry in entries:
         category, _ = entry["id"].split(".", 1)
         since = int(entry["since_minor"])
+        reference = {
+            "version": ["mah/bytecode/decode.py", "runtime/src/decode.rs"],
+            "opcode": ["mah/code_interpreter.py", "runtime/src/vm/exec.rs"],
+            "native": ["mah/natives.py::NATIVES", "runtime/src/vm/link.rs::native_by_name"],
+        }[category]
+        if category == "native":
+            name = entry["id"].removeprefix("native.")
+            if name in NATIVES:
+                implementation = NATIVES[name][1]
+                reference.append(f"{implementation.__module__}.{implementation.__qualname__}")
         rows.append({
             "id": entry["id"],
             "supported_versions": {"major": MAJOR, "first_minor": since,
                                    "last_minor": since if category == "version" else MINOR},
             "encoding": int(entry["encoding"], 16) if entry["encoding"] else None,
             "operand_shape": entry["operands"].split(),
-            "reference": {
-                "version": ["mah/bytecode/decode.py", "runtime/src/decode.rs"],
-                "opcode": ["mah/code_interpreter.py", "runtime/src/vm/exec.rs"],
-            }[category],
+            "reference": reference,
             "llvm": entry["llvm"] or None,
             "parity_fixture": (
                 f"runtime-llvm/tests/smoke.py::BackendSmokeTests.{entry['fixture']}"
@@ -45,6 +55,15 @@ def load_catalog():
 
 
 def check_catalog(rows):
+    runtime_arities = {name: arity for name, (arity, _) in NATIVES.items()}
+    if runtime_arities != NATIVE_ARITIES:
+        mismatches = {
+            name for name in runtime_arities.keys() | NATIVE_ARITIES.keys()
+            if runtime_arities.get(name) != NATIVE_ARITIES.get(name)
+        }
+        raise ValueError(f"native format and Python registry differ: {', '.join(sorted(mismatches))}")
+    if NATIVE_SINCE_MINOR.keys() - NATIVE_ARITIES.keys():
+        raise ValueError("the format has version gates for undeclared natives")
     expected = {
         f"version.{MAJOR}.{minor}": (minor, None, ("MAHC", "u16", "u16"))
         for minor in range(MINOR + 1)
@@ -52,6 +71,10 @@ def check_catalog(rows):
     expected.update({
         f"opcode.{name}": (OPCODE_SINCE_MINOR.get(name, 0), encoding, operands)
         for name, (encoding, operands) in OPCODES.items()
+    })
+    expected.update({
+        f"native.{name}": (NATIVE_SINCE_MINOR.get(name, 0), None, (f"arity={arity}",))
+        for name, arity in NATIVE_ARITIES.items()
     })
     for row in rows:
         identity = row["id"]
@@ -89,12 +112,12 @@ def main():
         print(json.dumps({"schema_version": 1, "rows": rows}, indent=2))
     else:
         print("LLVM runtime inventory")
-        for category in ("version", "opcode"):
+        for category in ("version", "opcode", "native"):
             statuses = [row["status"] for row in rows if row["id"].startswith(f"{category}.")]
             print(f"{category}: {len(statuses)} rows (" + ", ".join(
                 f"{statuses.count(status)} {status}" for status in ("complete", "partial", "missing")
             ) + ")")
-        print("Scope: MAHC headers and opcode encodings. See P13.1 for remaining runtime surfaces.")
+        print("Scope: MAHC headers, opcode encodings, and native declarations. See P13.1 for remaining runtime surfaces.")
 
 
 if __name__ == "__main__":

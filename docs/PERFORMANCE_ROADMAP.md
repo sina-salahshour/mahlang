@@ -329,12 +329,13 @@ independent reference backends and keep their behavior unchanged.
 | P13.5 Release conformance gate | Run the full compatibility corpus against all reference VMs, include old supported artifacts, randomized bytecode-valid programs and standard-library integration coverage, then publish the inventory with release artifacts. | Every inventory row is complete, the full differential and native suites pass, and CI asserts zero fallback attempts. Any coverage gap blocks the LLVM runtime release. |
 
 P13.1 is in progress. The [runtime catalog](../runtime-llvm/inventory.tsv)
-records all 23 supported MAHC version headers and 68 wire opcodes.
+records all 23 supported MAHC version headers, 68 wire opcodes, and 115
+native declarations.
 `make check-llvm-inventory` checks the catalog against the Python format
 tables and Rust decoder. `python3 runtime-llvm/inventory.py --json` emits
 the catalog, including recorded parity evidence. `mah-llvm coverage FILE`
 continues to report instruction counts for a single artifact. Opcode
-semantics, builtins, natives, services, errors, and concurrency still
+semantics, builtins, native signatures, services, errors, and concurrency still
 require inventory work.
 
 P13.2 is in progress. LLVM lowers signed negation, integer arithmetic and
