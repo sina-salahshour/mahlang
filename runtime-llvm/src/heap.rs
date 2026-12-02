@@ -265,6 +265,14 @@ impl Heap {
                 }
                 output
             }
+            ("char_at", [index]) => {
+                let index = index.number()?;
+                if !index.is_integer() {
+                    return None;
+                }
+                let position = usize::try_from(index.to_i64()?).ok()?;
+                text.chars().nth(position)?.to_string()
+            }
             ("to_upper", []) => text.chars().flat_map(char::to_uppercase).collect(),
             ("to_lower", []) => text.chars().flat_map(char::to_lowercase).collect(),
             ("trim", []) => text.trim().to_owned(),

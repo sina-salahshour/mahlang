@@ -489,6 +489,28 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, "HÉLLO\nhéllo\ntrim\ntrim  \n  trim\nhaha\n".encode())
 
+    def test_string_char_at_reads_unicode_with_decimal_indices(self):
+        program = Program(
+            strings=["io.print", "char_at", "a🌿é", "1.0", "2.0"],
+            constants=[Const(TAG_STR, 2), Const(TAG_DEC, 3), Const(TAG_DEC, 4)],
+            types=[], natives=[NativeRef(0, 1)], functions=[FunctionDecl(0, 10, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("loadk", (1, (0, 1))),
+                Instr("loadk", (2, (0, 2))),
+                Instr("callmethod", ((0, 0), 1, ((0, 1),), None)),
+                Instr("retval", ((0, 3),)),
+                Instr("native", (0, ((0, 3),), None)),
+                Instr("callmethod", ((0, 0), 1, ((0, 2),), None)),
+                Instr("retval", ((0, 3),)),
+                Instr("native", (0, ((0, 3),), None)),
+                Instr("halt"),
+            ],
+            minor=4,
+        )
+        result = self.compare(encode(program), no_fallback=True)
+        self.assertEqual(result.stdout, "🌿\né\n".encode())
+
     def test_decimal_arithmetic_resumes_locally(self):
         source = """
 fn divide(a, b) { a / b }
