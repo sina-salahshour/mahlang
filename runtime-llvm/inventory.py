@@ -17,11 +17,12 @@ from mah.bytecode.format import (
 )
 from mah.natives import NATIVES
 
+import inventory_services
 import inventory_surfaces
 import inventory_wire
 
 CATALOG = Path(__file__).with_name("inventory.tsv")
-EXTENSIONS = (inventory_surfaces, inventory_wire)
+EXTENSIONS = (inventory_surfaces, inventory_wire, inventory_services)
 FIELDS = "id since_minor encoding operands status llvm fixture dynamic_coverage reason".split()
 SMOKE_FILE = "runtime-llvm/tests/smoke.py"
 STATUSES = ("complete", "partial", "missing")
@@ -91,8 +92,7 @@ def base_references(identity):
     category, name = identity.split(".", 1)
     references = BASE_REFERENCES[category].copy()
     if category == "native":
-        implementation = NATIVES[name][1]
-        references.append(f"{implementation.__module__}.{implementation.__qualname__}")
+        references.extend(inventory_services.native_references(name))
     return references
 
 

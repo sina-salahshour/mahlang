@@ -1,0 +1,590 @@
+id	since_minor	encoding	operands	status	llvm	fixture	dynamic_coverage	reason
+concurrency.atomic_abort	21		atomicabort throw unwinds nesting discards writes rethrows releases exclusivity	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.atomic_begin	21		atomicbegin fresh closure frame read-version nested inheritance	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.atomic_end	21		atomicend validate read-set publish copy-on-write conflict restarts	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.atomic_exclusive	21		atomicbegin retry-limit exclusive token starvation avoidance release	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.atomic_refused.fs.append_bytes	21		native=fs.append_bytes ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.append_text	21		native=fs.append_text ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.close	21		native=fs.close ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.copy	21		native=fs.copy ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.file_read_bytes	21		native=fs.file_read_bytes ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.file_write_bytes	21		native=fs.file_write_bytes ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.info	21		native=fs.info ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.list_dir	21		native=fs.list_dir ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.mkdir	21		native=fs.mkdir ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.open	21		native=fs.open ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.read_all	21		native=fs.read_all ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.read_bytes	21		native=fs.read_bytes ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.read_line	21		native=fs.read_line ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.read_text	21		native=fs.read_text ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.remove	21		native=fs.remove ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.rename	21		native=fs.rename ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.temp_dir	21		native=fs.temp_dir ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.write	21		native=fs.write ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.write_bytes	21		native=fs.write_bytes ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.fs.write_text	21		native=fs.write_text ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.io.input	21		native=io.input ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.io.print	21		native=io.print ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.io.read_line	21		native=io.read_line ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.io.write	21		native=io.write ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.process.env_remove	21		native=process.env_remove ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.process.env_set	21		native=process.env_set ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.process.exit	21		native=process.exit ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.process.run	21		native=process.run ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.promise.fail	21		native=promise.fail ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.promise.resolve	21		native=promise.resolve ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.accept	21		native=socket.accept ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.close	21		native=socket.close ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.connect	21		native=socket.connect ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.listen	21		native=socket.listen ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.recv	21		native=socket.recv ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.send	21		native=socket.send ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.shutdown	21		native=socket.shutdown ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.start_tls	21		native=socket.start_tls ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.start_tls_server	21		native=socket.start_tls_server ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.socket.tls_server_config	21		native=socket.tls_server_config ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.channel_close	21		native=thread.channel_close ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.channel_recv	21		native=thread.channel_recv ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.channel_send	21		native=thread.channel_send ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.channel_try_recv	21		native=thread.channel_try_recv ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.close	21		native=thread.close ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.join	21		native=thread.join ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.ref_new	22		native=thread.ref_new ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.semaphore_acquire	21		native=thread.semaphore_acquire ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.semaphore_release	21		native=thread.semaphore_release ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.semaphore_try_acquire	21		native=thread.semaphore_try_acquire ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.spawn	21		native=thread.spawn ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.thread.submit	21		native=thread.submit ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.time.cancel	21		native=time.cancel ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_refused.time.sleep_async	21		native=time.sleep_async ThreadError.in_atomic	missing				Transactions and their runtime side-effect checks are unsupported
+concurrency.atomic_retry	21		retry read-set watching recheck fifo wake no-reads/stuck teardown	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.atomic_side_effects	21		atomicbegin detach/await denied implicit-call guard	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.channel	21		thread.channel_new unbounded/bounded/rendezvous fifo copy close/drain try_recv	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.deadlock	21		thread.join join/await cross-thread-cycle waiter graph weak/strong edges	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.job_submit	21		thread.submit detach(target) Thread.run snapshot-at-queue-time reply-Promise	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.pool_lifecycle	21		thread.spawn workers capacity fifo-queue pending close/graceful/cancel join	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.quiescence	21		thread.join all-vms-blocked no-producer wakes-stuck replies teardown	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.ref	22		thread.ref_new allocation token sharing transaction-only get/set copied graph	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.semaphore	21		thread.semaphore_new acquire-queues try_acquire immediate release-overflow	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.shared_slot_read	21		sharedget legacy-shared-slot read-copy working-alias versioned	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.shared_slot_write	21		sharedset legacy-shared-slot outside-publish inside-buffer copied-value versioned	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.snapshot	21		thread.submit global/frame/capture/method/decorator/hook/env graph aliases cycles	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.thread_resources	21		thread.current id/name/cores stdin-queue line-buffer files sockets process-exit	missing				Thread and transaction services have no direct LLVM implementation
+concurrency.transfer	21		thread.submit job/message/error/ref copies identity cycles unsendable-Promise	missing				Thread and transaction services have no direct LLVM implementation
+extern.async.cancel	11		internal native=time.cancel params=(promise:Promise<Unknown>) ->Bool	missing				No direct implementation for time.cancel
+extern.async.new_promise	11		internal native=promise.new params=() ->Promise<Unknown>	missing				No direct implementation for promise.new
+extern.async.settle	11		internal native=promise.resolve params=(promise:Promise<Unknown>,value:Unknown) ->Bool	missing				No direct implementation for promise.resolve
+extern.bytes.native_from_base64	17		internal native=bytes.from_base64 params=(text:String) ->Option<Bytes>	missing				No direct implementation for bytes.from_base64
+extern.bytes.native_from_hex	17		internal native=bytes.from_hex params=(text:String) ->Option<Bytes>	missing				No direct implementation for bytes.from_hex
+extern.bytes.native_from_vector	17		internal native=bytes.from_vector params=(items:Vector<Number>) ->Bytes	missing				No direct implementation for bytes.from_vector
+extern.bytes.native_new	17		internal native=bytes.new params=(size:Number,fill:Number) ->Bytes	missing				No direct implementation for bytes.new
+extern.csv.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.fs.native_append_bytes	17		internal native=fs.append_bytes params=(path:String,data:Bytes) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.append_bytes
+extern.fs.native_append_text	12		internal native=fs.append_text params=(path:String,text:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.append_text
+extern.fs.native_close	12		internal native=fs.close params=(id:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.close
+extern.fs.native_copy	12		internal native=fs.copy params=(from:String,to:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.copy
+extern.fs.native_file_read_bytes	17		internal native=fs.file_read_bytes params=(id:Number,max:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.file_read_bytes
+extern.fs.native_file_write_bytes	17		internal native=fs.file_write_bytes params=(id:Number,data:Bytes) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.file_write_bytes
+extern.fs.native_info	12		internal native=fs.info params=(path:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.info
+extern.fs.native_list_dir	12		internal native=fs.list_dir params=(path:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.list_dir
+extern.fs.native_mkdir	12		internal native=fs.mkdir params=(path:String,parents:Bool) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.mkdir
+extern.fs.native_open	12		internal native=fs.open params=(path:String,mode:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.open
+extern.fs.native_read_all	12		internal native=fs.read_all params=(id:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.read_all
+extern.fs.native_read_bytes	17		internal native=fs.read_bytes params=(path:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.read_bytes
+extern.fs.native_read_line	12		internal native=fs.read_line params=(id:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.read_line
+extern.fs.native_read_text	12		internal native=fs.read_text params=(path:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.read_text
+extern.fs.native_remove	12		internal native=fs.remove params=(path:String,recursive:Bool) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.remove
+extern.fs.native_rename	12		internal native=fs.rename params=(from:String,to:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.rename
+extern.fs.native_temp_dir	12		internal native=fs.temp_dir params=() ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.temp_dir
+extern.fs.native_write	12		internal native=fs.write params=(id:Number,text:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.write
+extern.fs.native_write_bytes	17		internal native=fs.write_bytes params=(path:String,data:Bytes) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.write_bytes
+extern.fs.native_write_text	12		internal native=fs.write_text params=(path:String,text:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.write_text
+extern.http.new_promise	11		internal native=promise.new params=() ->Promise<Unknown>	missing				No direct implementation for promise.new
+extern.http.settle	11		internal native=promise.resolve params=(promise:Promise<Unknown>,value:Unknown) ->Bool	missing				No direct implementation for promise.resolve
+extern.http.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.json.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.json.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
+extern.json.fields	7		internal native=value.fields params=(value:Unknown) ->Unknown	missing				No direct implementation for value.fields
+extern.json.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
+extern.json.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.json.variant	7		internal native=value.variant params=(value:Unknown) ->Unknown	missing				No direct implementation for value.variant
+extern.math.acos	5		export native=math.acos params=(x:Number) ->Number	missing				No direct implementation for math.acos
+extern.math.asin	5		export native=math.asin params=(x:Number) ->Number	missing				No direct implementation for math.asin
+extern.math.atan	5		export native=math.atan params=(x:Number) ->Number	missing				No direct implementation for math.atan
+extern.math.atan2	5		export native=math.atan2 params=(y:Number,x:Number) ->Number	missing				No direct implementation for math.atan2
+extern.math.cos	0		export native=math.cos params=(x:Number) ->Number	missing				No direct implementation for math.cos
+extern.math.exp	5		export native=math.exp params=(x:Number) ->Number	missing				No direct implementation for math.exp
+extern.math.log	5		export native=math.log params=(x:Number) ->Number	missing				No direct implementation for math.log
+extern.math.log10	5		export native=math.log10 params=(x:Number) ->Number	missing				No direct implementation for math.log10
+extern.math.sin	0		export native=math.sin params=(x:Number) ->Number	missing				No direct implementation for math.sin
+extern.math.tan	5		export native=math.tan params=(x:Number) ->Number	missing				No direct implementation for math.tan
+extern.process.native_args	13		internal native=process.args params=() ->Vector<String>	missing				No direct implementation for process.args
+extern.process.native_cwd	13		internal native=process.cwd params=() ->String	missing				No direct implementation for process.cwd
+extern.process.native_env_all	13		internal native=process.env_all params=() ->Map<String,String>	missing				No direct implementation for process.env_all
+extern.process.native_env_get	13		internal native=process.env_get params=(name:String) ->Unknown	missing				No direct implementation for process.env_get
+extern.process.native_env_remove	13		internal native=process.env_remove params=(name:String) ->_	missing				No direct implementation for process.env_remove
+extern.process.native_env_set	13		internal native=process.env_set params=(name:String,value:String) ->_	missing				No direct implementation for process.env_set
+extern.process.native_exit	13		internal native=process.exit params=(code:Number) ->Never	missing				No direct implementation for process.exit
+extern.process.native_pid	13		internal native=process.pid params=() ->Number	missing				No direct implementation for process.pid
+extern.process.native_platform	13		internal native=process.platform params=() ->String	missing				No direct implementation for process.platform
+extern.process.native_run	13		internal native=process.run params=(program:String,args:Vector<String>,cwd:Unknown,env:Unknown,stdin:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for process.run
+extern.random.below	8		internal native=random.below params=(state:Vector<Number>,n:Number) ->Number	missing				No direct implementation for random.below
+extern.random.fresh_state	8		internal native=random.fresh params=() ->Vector<Number>	missing				No direct implementation for random.fresh
+extern.random.next_word	8		internal native=random.next params=(state:Vector<Number>) ->Number	missing				No direct implementation for random.next
+extern.random.seed_state	8		internal native=random.seed params=(seed:Number) ->Vector<Number>	missing				No direct implementation for random.seed
+extern.reflect.native_adopt	16		internal native=hooks.adopt params=(wrapper:Unknown,original:Unknown) ->Unknown	missing				No direct implementation for hooks.adopt
+extern.reflect.native_construct	14		internal native=reflect.construct params=(t:Type<Unknown>,fields:Map<String,Unknown>) ->Vector<Unknown>	missing				No direct implementation for reflect.construct
+extern.reflect.native_construct_variant	14		internal native=reflect.construct_variant params=(t:Type<Unknown>,variant:String,fields:Map<String,Unknown>) ->Vector<Unknown>	missing				No direct implementation for reflect.construct_variant
+extern.reflect.native_fields	7		internal native=value.fields params=(value:Unknown) ->Unknown	missing				No direct implementation for value.fields
+extern.reflect.native_get_field	16		internal native=hooks.get_field params=(value:Unknown,name:String) ->Unknown	missing				No direct implementation for hooks.get_field
+extern.reflect.native_has	16		internal native=hooks.has params=(value:Unknown,trait_name:String) ->Bool	missing				No direct implementation for hooks.has
+extern.reflect.native_hooks_of	16		internal native=hooks.of params=(value:Unknown) ->Unknown	missing				No direct implementation for hooks.of
+extern.reflect.native_implements	14		internal native=reflect.implements params=(t:Type<Unknown>,trait_name:String) ->Bool	missing				No direct implementation for reflect.implements
+extern.reflect.native_methods	14		internal native=reflect.methods params=(t:Type<Unknown>) ->Vector<Unknown>	missing				No direct implementation for reflect.methods
+extern.reflect.native_same_fn	16		internal native=hooks.same_fn params=(a:Unknown,b:Unknown) ->Bool	missing				No direct implementation for hooks.same_fn
+extern.reflect.native_schema	14		internal native=reflect.schema params=(t:Type<Unknown>) ->Unknown	missing				No direct implementation for reflect.schema
+extern.reflect.native_set_field	16		internal native=hooks.set_field params=(value:Unknown,name:String,new:Unknown) ->Unknown	missing				No direct implementation for hooks.set_field
+extern.reflect.native_set_param	16		internal native=hooks.set_param params=(f:Unknown,index:Number,data:Unknown) ->Unknown	missing				No direct implementation for hooks.set_param
+extern.reflect.native_set_type	16		internal native=hooks.set_type params=(t:Type<Unknown>,data:Unknown) ->Unknown	missing				No direct implementation for hooks.set_type
+extern.reflect.native_signature	14		internal native=reflect.signature params=(f:Unknown) ->Vector<Unknown>	missing				No direct implementation for reflect.signature
+extern.reflect.native_type_of	14		internal native=reflect.type_of params=(value:Unknown) ->Type<Unknown>	missing				No direct implementation for reflect.type_of
+extern.reflect.native_variant	7		internal native=value.variant params=(value:Unknown) ->Unknown	missing				No direct implementation for value.variant
+extern.regex.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.regex.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
+extern.regex.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
+extern.regex.native_find	9		internal native=regex.find params=(source:String,text:String,start:Number) ->Unknown	missing				No direct implementation for regex.find
+extern.regex.native_find_all	9		internal native=regex.find_all params=(source:String,text:String) ->Vector<Vector<Unknown>>	missing				No direct implementation for regex.find_all
+extern.regex.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.socket.native_accept	18		internal native=socket.accept params=(id:Number,timeout:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.accept
+extern.socket.native_close	18		internal native=socket.close params=(id:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.close
+extern.socket.native_connect	18		internal native=socket.connect params=(host:String,port:Number,timeout:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.connect
+extern.socket.native_listen	18		internal native=socket.listen params=(host:String,port:Number,backlog:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.listen
+extern.socket.native_recv	18		internal native=socket.recv params=(id:Number,max:Number,timeout:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.recv
+extern.socket.native_send	18		internal native=socket.send params=(id:Number,data:Bytes) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.send
+extern.socket.native_shutdown	18		internal native=socket.shutdown params=(id:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.shutdown
+extern.socket.native_start_tls	19		internal native=socket.start_tls params=(id:Number,server_name:String,timeout:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.start_tls
+extern.socket.native_start_tls_server	20		internal native=socket.start_tls_server params=(id:Number,config:Number,timeout:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.start_tls_server
+extern.socket.native_tls_server_config	20		internal native=socket.tls_server_config params=(cert_path:String,key_path:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.tls_server_config
+extern.thread.native_channel	21		internal native=thread.channel_new params=(capacity:Unknown) ->Number	missing				No direct implementation for thread.channel_new
+extern.thread.native_channel_close	21		internal native=thread.channel_close params=(id:Number) ->_	missing				No direct implementation for thread.channel_close
+extern.thread.native_channel_closed	21		internal native=thread.channel_closed params=(id:Number) ->Bool	missing				No direct implementation for thread.channel_closed
+extern.thread.native_channel_len	21		internal native=thread.channel_len params=(id:Number) ->Number	missing				No direct implementation for thread.channel_len
+extern.thread.native_close	21		internal native=thread.close params=(id:Number,cancel:Bool) ->_	missing				No direct implementation for thread.close
+extern.thread.native_cores	21		internal native=thread.cores params=() ->Number	missing				No direct implementation for thread.cores
+extern.thread.native_current	21		internal native=thread.current params=() ->Vector<Unknown>	missing				No direct implementation for thread.current
+extern.thread.native_join	21		internal native=thread.join params=(id:Number) ->Promise<Unknown>	missing				No direct implementation for thread.join
+extern.thread.native_pending	21		internal native=thread.pending params=(id:Number) ->Number	missing				No direct implementation for thread.pending
+extern.thread.native_recv	21		internal native=thread.channel_recv params=(id:Number) ->Promise<Unknown>	missing				No direct implementation for thread.channel_recv
+extern.thread.native_ref_get	22		internal native=thread.ref_get params=(token:Unknown) ->Unknown	missing				No direct implementation for thread.ref_get
+extern.thread.native_ref_new	22		internal native=thread.ref_new params=(value:Unknown) ->Unknown	missing				No direct implementation for thread.ref_new
+extern.thread.native_ref_set	22		internal native=thread.ref_set params=(token:Unknown,value:Unknown) ->_	missing				No direct implementation for thread.ref_set
+extern.thread.native_sem_acquire	21		internal native=thread.semaphore_acquire params=(id:Number) ->Promise<Unknown>	missing				No direct implementation for thread.semaphore_acquire
+extern.thread.native_sem_available	21		internal native=thread.semaphore_available params=(id:Number) ->Number	missing				No direct implementation for thread.semaphore_available
+extern.thread.native_sem_release	21		internal native=thread.semaphore_release params=(id:Number) ->_	missing				No direct implementation for thread.semaphore_release
+extern.thread.native_sem_try_acquire	21		internal native=thread.semaphore_try_acquire params=(id:Number) ->Bool	missing				No direct implementation for thread.semaphore_try_acquire
+extern.thread.native_semaphore	21		internal native=thread.semaphore_new params=(permits:Number) ->Number	missing				No direct implementation for thread.semaphore_new
+extern.thread.native_send	21		internal native=thread.channel_send params=(id:Number,value:Unknown) ->Promise<Unknown>	missing				No direct implementation for thread.channel_send
+extern.thread.native_spawn	21		internal native=thread.spawn params=(name:Unknown,workers:Number,capacity:Unknown) ->Vector<Unknown>	missing				No direct implementation for thread.spawn
+extern.thread.native_submit	21		internal native=thread.submit params=(t:Unknown,f:Unknown,args:Vector<Unknown>) ->Promise<Unknown>	missing				No direct implementation for thread.submit
+extern.thread.native_try_recv	21		internal native=thread.channel_try_recv params=(id:Number) ->Option<Unknown>	missing				No direct implementation for thread.channel_try_recv
+extern.thread.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.time.monotonic_ms	11		internal native=time.monotonic_ms params=() ->Number	missing				No direct implementation for time.monotonic_ms
+extern.time.now_ms	11		internal native=time.now_ms params=() ->Number	missing				No direct implementation for time.now_ms
+extern.url.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.url.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
+extern.url.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+scheduler.await	0		await non-Promise-error pending-suspend settled-result failed-rethrow waiter-order	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.detach_eager	0		detach same-vm function/method expression positional/keyword run-until-suspension	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.io_completion	10		io.read_line completion-queue ready-result-or-next-timer failure-mapping	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.program_drain	0		time.sleep_async main-exit ready-queue pending-timers/io/live-jobs	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.promise_settlement	11		promise.new pending settled/failed synchronous-resume second-settlement=false	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.suspended_roots	0		await pending-Promise waiter-task captured-frame deferred-actions result/error	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.timer_cancellation	11		time.cancel timer-Promise pending-remove leaves-unsettled keeps-alive=false	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.timer_queue	0		time.sleep_async milliseconds monotonic-deadline sequence-tiebreak blocks-or-detaches	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+scheduler.unobserved_failure	0		detach failed-detached-task observed/unobserved shutdown-error	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
+service.async.TimeoutError	11		module-abi struct fields=(ms:Number)	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.TimeoutError.Error.message	11		module-abi instance params=(self:_) ->String	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.TimerId	11		module-abi struct fields=(timer:Promise<Unknown>,active:Bool)	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.all	11		module-abi fn generics=T params=(promises:Vector<Promise<T>>) ->Vector<T>	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.clear_interval	11		module-abi fn params=(id:TimerId) ->_	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.clear_timeout	11		module-abi fn params=(id:TimerId) ->_	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.race	11		module-abi fn generics=T params=(promises:Vector<Promise<T>>) ->T	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.set_interval	11		module-abi fn params=(f:fn()->Unknown!never,ms:Number) ->TimerId	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.set_timeout	11		module-abi fn params=(f:fn()->Unknown!never,ms:Number) ->TimerId	missing				The compiled std:async module reaches fallback at exception handlers
+service.async.timeout	11		module-abi fn generics=T params=(promise:Promise<T>,ms:Number) ->T	missing				The compiled std:async module reaches fallback at exception handlers
+service.bytes.BytesError	17		module-abi struct fields=(kind:String,description:String)	missing				The compiled std:bytes module reaches fallback at bytes.new
+service.bytes.BytesError.Error.message	17		module-abi instance params=(self:_) ->String	missing				The compiled std:bytes module reaches fallback at bytes.new
+service.bytes.concat	17		module-abi fn params=(parts:Vector<Bytes>) ->Bytes	missing				The compiled std:bytes module reaches fallback at bytes.new
+service.bytes.from_base64	17		module-abi fn params=(text:String) ->Bytes!BytesError	missing				The compiled std:bytes module reaches fallback at bytes.new
+service.bytes.from_hex	17		module-abi fn params=(text:String) ->Bytes!BytesError	missing				The compiled std:bytes module reaches fallback at bytes.new
+service.bytes.from_vector	17		module-abi fn params=(items:Vector<Number>) ->Bytes	missing				The compiled std:bytes module reaches fallback at bytes.new
+service.bytes.new	17		module-abi fn params=(size?:Number,fill?:Number) ->Bytes	missing				The compiled std:bytes module reaches fallback at bytes.new
+service.collections.Deque	4		module-abi struct generics=T fields=(items:Map<Number,T>,head:Number,tail:Number)	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.Iterable.iter	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.Printable.to_string	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.back	4		module-abi instance params=(self:_) ->T	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.clear	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.front	4		module-abi instance params=(self:_) ->T	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.get	4		module-abi instance params=(self:_,i:Number) ->T	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.is_empty	4		module-abi instance params=(self:_) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.len	4		module-abi instance params=(self:_) ->Number	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.new	4		module-abi static params=() ->Deque<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.of	4		module-abi static params=(values:Vector<T>) ->Deque<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.pop_back	4		module-abi instance params=(self:_) ->T	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.pop_front	4		module-abi instance params=(self:_) ->T	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.push_back	4		module-abi instance params=(self:_,x:T) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.push_front	4		module-abi instance params=(self:_,x:T) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Deque.inherent.to_vector	4		module-abi instance params=(self:_) ->Vector<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue	4		module-abi struct generics=T fields=(heap:Vector<__PqEntry<T>>,key:Unknown,pushed:Number)	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.Iterable.iter	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.Printable.to_string	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.clear	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.is_empty	4		module-abi instance params=(self:_) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.len	4		module-abi instance params=(self:_) ->Number	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.new	4		module-abi static params=(key?:Unknown) ->PriorityQueue<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.of	4		module-abi static params=(values:Vector<T>,key?:Unknown) ->PriorityQueue<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.peek	4		module-abi instance params=(self:_) ->T	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.pop	4		module-abi instance params=(self:_) ->T	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.push	4		module-abi instance params=(self:_,x:T) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.PriorityQueue.inherent.to_vector	4		module-abi instance params=(self:_) ->Vector<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set	4		module-abi struct generics=T fields=(items:Map<T,Bool>)	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.Iterable.iter	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.Printable.to_string	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.add	4		module-abi instance params=(self:_,x:T) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.clear	4		module-abi instance params=(self:_) ->_	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.copy	4		module-abi instance params=(self:_) ->Set<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.difference	4		module-abi instance params=(self:_,other:Set<T>) ->Set<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.equals	4		module-abi instance params=(self:_,other:Set<T>) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.has	4		module-abi instance params=(self:_,x:T) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.intersection	4		module-abi instance params=(self:_,other:Set<T>) ->Set<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.is_empty	4		module-abi instance params=(self:_) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.is_subset	4		module-abi instance params=(self:_,other:Set<T>) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.len	4		module-abi instance params=(self:_) ->Number	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.new	4		module-abi static params=() ->Set<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.of	4		module-abi static params=(values:Vector<T>) ->Set<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.remove	4		module-abi instance params=(self:_,x:T) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.to_vector	4		module-abi instance params=(self:_) ->Vector<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.collections.Set.inherent.union	4		module-abi instance params=(self:_,other:Set<T>) ->Set<T>	missing				The compiled std:collections module reaches fallback at method registration
+service.csv.CsvError	7		module-abi struct fields=(message:String,line:Number)	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.CsvError.Error.message	7		module-abi instance params=(self:_) ->String	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.FromCsvRow	7		module-abi trait methods=(from_csv_row)	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.FromCsvRow.from_csv_row	7		module-abi trait-required params=(row:Map<String,String>) ->Self	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.column	7		module-abi fn params=(row:Map<String,String>,name:String) ->String!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.parse	7		module-abi fn params=(text:String,delimiter?:String) ->Vector<Vector<String>>!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.parse_records	7		module-abi fn params=(text:String,delimiter?:String) ->Vector<Map<String,String>>!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.stringify	7		module-abi fn params=(rows:Vector<Vector<Unknown>>,delimiter?:String) ->String!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.stringify_records	7		module-abi fn params=(records:Vector<Map<String,Unknown>>,delimiter?:String,columns?:Unknown) ->String!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
+service.fs.File	17		module-abi struct fields=(id:Number,path:String,mode:String)	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.Printable.to_string	17		module-abi instance params=(self:_) ->_	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.inherent.close	17		module-abi instance params=(self:_) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.inherent.lines	17		module-abi instance params=(self:_) ->__FileLines	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.inherent.read_all	17		module-abi instance params=(self:_) ->String!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.inherent.read_bytes	17		module-abi instance params=(self:_,max?:Unknown) ->Bytes!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.inherent.read_line	17		module-abi instance params=(self:_) ->Unknown!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.inherent.write	17		module-abi instance params=(self:_,text:String) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.File.inherent.write_bytes	17		module-abi instance params=(self:_,data:Bytes) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.FileInfo	17		module-abi struct fields=(kind:String,size:Number,modified:Number)	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.FsError	17		module-abi struct fields=(kind:String,op:String,path:String,description:String)	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.FsError.Error.message	17		module-abi instance params=(self:_) ->String	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.append_bytes	17		module-abi fn params=(path:String,data:Bytes) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.append_text	17		module-abi fn params=(path:String,text:String) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.copy	17		module-abi fn params=(from:String,to:String) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.exists	17		module-abi fn params=(path:String) ->Bool	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.glob	17		module-abi fn params=(pattern:String) ->Vector<String>	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.info	17		module-abi fn params=(path:String) ->FileInfo!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.is_dir	17		module-abi fn params=(path:String) ->Bool	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.is_file	17		module-abi fn params=(path:String) ->Bool	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.list_dir	17		module-abi fn params=(path:String) ->Vector<String>!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.mkdir	17		module-abi fn params=(path:String,parents?:Bool) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.open	17		module-abi fn params=(path:String,mode?:String) ->File!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.read_bytes	17		module-abi fn params=(path:String) ->Bytes!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.read_text	17		module-abi fn params=(path:String) ->String!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.remove	17		module-abi fn params=(path:String,recursive?:Bool) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.rename	17		module-abi fn params=(from:String,to:String) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.temp_dir	17		module-abi fn params=() ->String!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.write_bytes	17		module-abi fn params=(path:String,data:Bytes) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.fs.write_text	17		module-abi fn params=(path:String,text:String) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers
+service.http.BodyWriter	20		module-abi struct fields=(conn:std.socket.Socket,mode:String,remaining:Unknown,written:Number)	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.BodyWriter.inherent.write	20		module-abi instance params=(self:_,data:Unknown) ->_!std.socket.SocketError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.HttpError	20		module-abi struct fields=(kind:String,method:String,url:String,description:String)	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.HttpError.Error.message	20		module-abi instance params=(self:_) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Part	20		module-abi struct fields=(name:String,filename:Unknown,content_type:Unknown,headers:Vector<Vector<String>>,body:Bytes)	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Part.inherent.header	20		module-abi instance params=(self:_,name:String) ->Unknown	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Part.inherent.text	20		module-abi instance params=(self:_) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply	20		module-abi struct fields=(status:Number,headers:Vector<Vector<String>>,body:Unknown)	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.add_header	20		module-abi instance params=(self:_,name:String,value:String) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.bytes	20		module-abi static params=(data:Bytes,content_type?:String,status?:Number,headers?:Unknown) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.empty	20		module-abi static params=(status?:Number) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.header	20		module-abi instance params=(self:_,name:String) ->Unknown	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.html	20		module-abi static params=(html:String,status?:Number,headers?:Unknown) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.json	20		module-abi static params=(value:Unknown,status?:Number,headers?:Unknown) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.new	20		module-abi static params=(status?:Number,body?:Unknown,headers?:Unknown) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.redirect	20		module-abi static params=(location:String,status?:Number) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.set_header	20		module-abi instance params=(self:_,name:String,value:String) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.stream	20		module-abi static params=(producer:fn(BodyWriter)->Unknown,status?:Number,headers?:Unknown) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Reply.inherent.text	20		module-abi static params=(text:String,status?:Number,headers?:Unknown) ->Reply	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request	20		module-abi struct fields=(method:String,target:String,path:String,query:Unknown,version:String,headers:Vector<Vector<String>>,body:Bytes,peer_host:String,peer_port:Number,tls:Bool)	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.Printable.to_string	20		module-abi instance params=(self:_) ->_	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.content_type	20		module-abi instance params=(self:_) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.form	20		module-abi instance params=(self:_) ->Vector<Vector<String>>!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.header	20		module-abi instance params=(self:_,name:String) ->Unknown	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.header_all	20		module-abi instance params=(self:_,name:String) ->Vector<String>	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.json	20		module-abi instance params=(self:_) ->Unknown!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.multipart	20		module-abi instance params=(self:_) ->Vector<Part>!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.query_pairs	20		module-abi instance params=(self:_) ->Vector<Vector<String>>!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.query_param	20		module-abi instance params=(self:_,name:String) ->Unknown!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Request.inherent.text	20		module-abi instance params=(self:_) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response	20		module-abi struct fields=(status:Number,reason:String,headers:Vector<Vector<String>>,body:Bytes,url:String,method:String)	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response.Printable.to_string	20		module-abi instance params=(self:_) ->_	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response.inherent.check_status	20		module-abi instance params=(self:_) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response.inherent.header	20		module-abi instance params=(self:_,name:String) ->Unknown	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response.inherent.header_all	20		module-abi instance params=(self:_,name:String) ->Vector<String>	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response.inherent.is_success	20		module-abi instance params=(self:_) ->Bool	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response.inherent.json	20		module-abi instance params=(self:_) ->Unknown!std.json.JsonError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Response.inherent.text	20		module-abi instance params=(self:_) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Server	20		module-abi struct fields=(host:String,port:Number,tls:Bool,state:Unknown)	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Server.Printable.to_string	20		module-abi instance params=(self:_) ->_	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Server.inherent.close	20		module-abi instance params=(self:_,grace?:Unknown) ->_	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Server.inherent.connections	20		module-abi instance params=(self:_) ->Number	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Server.inherent.shutdown	20		module-abi instance params=(self:_,grace?:Unknown) ->_	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Server.inherent.url	20		module-abi instance params=(self:_,path?:String) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.Server.inherent.wait	20		module-abi instance params=(self:_) ->_	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.delete	20		module-abi fn params=(target:String,headers?:Unknown,timeout?:Unknown,max_redirects?:Number) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.get	20		module-abi fn params=(target:String,headers?:Unknown,timeout?:Unknown,max_redirects?:Number) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.head	20		module-abi fn params=(target:String,headers?:Unknown,timeout?:Unknown,max_redirects?:Number) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.http_date	20		module-abi fn params=(timestamp:Number) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.patch	20		module-abi fn params=(target:String,body?:Unknown,json?:Unknown,form?:Unknown,headers?:Unknown,timeout?:Unknown,max_redirects?:Number) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.post	20		module-abi fn params=(target:String,body?:Unknown,json?:Unknown,form?:Unknown,headers?:Unknown,timeout?:Unknown,max_redirects?:Number) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.put	20		module-abi fn params=(target:String,body?:Unknown,json?:Unknown,form?:Unknown,headers?:Unknown,timeout?:Unknown,max_redirects?:Number) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.reason_phrase	20		module-abi fn params=(status:Number) ->String	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.request	20		module-abi fn params=(method:String,target:String,body?:Unknown,json?:Unknown,form?:Unknown,headers?:Unknown,timeout?:Unknown,max_redirects?:Number) ->Response!HttpError	missing				The compiled std:http module reaches fallback at exception handlers
+service.http.serve	20		module-abi fn params=(port:Number,handler:fn(Request)->Reply,host?:String,tls?:Unknown,max_head?:Number,max_body?:Number,read_timeout?:Unknown,idle_timeout?:Unknown,max_connections?:Number,backlog?:Number,on_error?:Unknown,max_requests_per_connection?:Unknown) ->Server!std.socket.SocketError	missing				The compiled std:http module reaches fallback at exception handlers
+service.io.input_legacy	0		io.input stdin digit-scan first-nondigit-consumed eof-before-digits	missing				The legacy io.input native has no direct implementation
+service.io.input_prompt	10		io.read_line String-prompt stdout-flush Promise<String> fifo LF/CRLF EndOfInput	missing				Prompted input, line buffering and Promise I/O are unsupported
+service.io.print	1		io.write values* sep? end? evaluate-before-output Printable stdout	partial	runtime-llvm/src/main.rs::run	test_native_calls_with_current_debug_and_release_bytecode	Multi-value scalar output in debug and release JIT	Printable dispatch and output failure handling are unsupported
+service.json.FromJson	16		module-abi trait methods=(from_json)	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.FromJson.from_json	16		module-abi trait-required params=(value:Unknown) ->Self	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.JsonError	16		module-abi enum variants=(Syntax(message:String,line:Number,column:Number),Shape(message:String))	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.JsonError.Error.message	16		module-abi instance params=(self:_) ->String	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.as_bool	16		module-abi fn params=(value:Unknown,what?:String) ->Bool!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.as_map	16		module-abi fn params=(value:Unknown,what?:String) ->Map<String,Unknown>!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.as_number	16		module-abi fn params=(value:Unknown,what?:String) ->Number!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.as_string	16		module-abi fn params=(value:Unknown,what?:String) ->String!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.as_vector	16		module-abi fn params=(value:Unknown,what?:String) ->Vector<Unknown>!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.decode	16		module-abi fn generics=T params=(t:Type<T>,value:Unknown) ->T!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.decode_ref	16		module-abi fn params=(r:std.reflect.TypeRef,value:Unknown) ->Unknown!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.field	16		module-abi fn params=(object:Unknown,name:String) ->Unknown!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.parse	16		module-abi fn params=(text:String) ->Unknown!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.parse_as	16		module-abi fn generics=T params=(t:Type<T>,text:String) ->T!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.json.stringify	16		module-abi fn params=(value:Unknown,indent?:Number) ->String!JsonError	missing				The compiled std:json module reaches fallback at exception handlers
+service.math.abs	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.acos	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.asin	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.atan	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.atan2	5		module-abi fn params=(y:Number,x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.ceil	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.clamp	5		module-abi fn params=(x:Number,lo:Number,hi:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.cos	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.e	5		module-abi binding _	missing				The compiled std:math module reaches fallback at math.sin
+service.math.exp	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.floor	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.log	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.log10	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.max	5		module-abi fn params=(a:Number,b:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.min	5		module-abi fn params=(a:Number,b:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.pi	5		module-abi binding _	missing				The compiled std:math module reaches fallback at math.sin
+service.math.pow	5		module-abi fn params=(x:Number,y:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.round	5		module-abi fn params=(x:Number,digits?:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.sin	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.sqrt	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.math.tan	5		module-abi fn params=(x:Number) ->Number	missing				The compiled std:math module reaches fallback at math.sin
+service.path.basename	6		module-abi fn params=(p:String) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.path.dirname	6		module-abi fn params=(p:String) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.path.extension	6		module-abi fn params=(p:String) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.path.is_absolute	6		module-abi fn params=(p:String) ->Bool	missing				The compiled std:path module reaches fallback at method registration
+service.path.join	6		module-abi fn params=(a:String,b:String) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.path.join_all	6		module-abi fn params=(parts:Vector<String>) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.path.normalize	6		module-abi fn params=(p:String) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.path.relative	6		module-abi fn params=(from:String,to:String) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.path.stem	6		module-abi fn params=(p:String) ->String	missing				The compiled std:path module reaches fallback at method registration
+service.process.Output	13		module-abi struct fields=(code:Number,stdout:String,stderr:String)	missing				The compiled std:process module reaches fallback at process.args
+service.process.Output.inherent.ok	13		module-abi instance params=(self:_) ->Bool	missing				The compiled std:process module reaches fallback at process.args
+service.process.ProcessError	13		module-abi struct fields=(kind:String,command:String,description:String)	missing				The compiled std:process module reaches fallback at process.args
+service.process.ProcessError.Error.message	13		module-abi instance params=(self:_) ->String	missing				The compiled std:process module reaches fallback at process.args
+service.process.args	13		module-abi fn params=() ->Vector<String>	missing				The compiled std:process module reaches fallback at process.args
+service.process.cwd	13		module-abi fn params=() ->String	missing				The compiled std:process module reaches fallback at process.args
+service.process.env	13		module-abi fn params=() ->Map<String,String>	missing				The compiled std:process module reaches fallback at process.args
+service.process.env_get	13		module-abi fn params=(name:String) ->Option<String>	missing				The compiled std:process module reaches fallback at process.args
+service.process.env_remove	13		module-abi fn params=(name:String) ->_	missing				The compiled std:process module reaches fallback at process.args
+service.process.env_set	13		module-abi fn params=(name:String,value:String) ->_	missing				The compiled std:process module reaches fallback at process.args
+service.process.exit	13		module-abi fn params=(code?:Number) ->Never	missing				The compiled std:process module reaches fallback at process.args
+service.process.pid	13		module-abi fn params=() ->Number	missing				The compiled std:process module reaches fallback at process.args
+service.process.platform	13		module-abi fn params=() ->String	missing				The compiled std:process module reaches fallback at process.args
+service.process.run	13		module-abi fn params=(program:String,args?:Vector<String>,cwd?:Option<String>,env?:Option<Map<String,String>>,stdin?:String) ->Output!ProcessError	missing				The compiled std:process module reaches fallback at process.args
+service.process.shell	13		module-abi fn params=(command:String,cwd?:Option<String>,env?:Option<Map<String,String>>,stdin?:String) ->Output!ProcessError	missing				The compiled std:process module reaches fallback at process.args
+service.random.Rng	8		module-abi struct fields=(state:Vector<Number>)	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.choice	8		module-abi instance generics=T params=(self:_,items:Vector<T>) ->T	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.new	8		module-abi static params=(seed?:Unknown) ->Rng	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.randint	8		module-abi instance params=(self:_,lo:Number,hi:Number) ->Number	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.random	8		module-abi instance params=(self:_) ->Number	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.sample	8		module-abi instance generics=T params=(self:_,items:Vector<T>,k:Number) ->Vector<T>	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.shuffle	8		module-abi instance generics=T params=(self:_,items:Vector<T>) ->_	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.shuffled	8		module-abi instance generics=T params=(self:_,items:Vector<T>) ->Vector<T>	missing				The compiled std:random module reaches fallback at random.seed
+service.random.Rng.inherent.uniform	8		module-abi instance params=(self:_,lo:Number,hi:Number) ->Number	missing				The compiled std:random module reaches fallback at random.seed
+service.random.choice	8		module-abi fn generics=T params=(items:Vector<T>) ->T	missing				The compiled std:random module reaches fallback at random.seed
+service.random.randint	8		module-abi fn params=(lo:Number,hi:Number) ->Number	missing				The compiled std:random module reaches fallback at random.seed
+service.random.random	8		module-abi fn params=() ->Number	missing				The compiled std:random module reaches fallback at random.seed
+service.random.sample	8		module-abi fn generics=T params=(items:Vector<T>,k:Number) ->Vector<T>	missing				The compiled std:random module reaches fallback at random.seed
+service.random.seed	8		module-abi fn params=(n:Number) ->_	missing				The compiled std:random module reaches fallback at random.seed
+service.random.shuffle	8		module-abi fn generics=T params=(items:Vector<T>) ->_	missing				The compiled std:random module reaches fallback at random.seed
+service.random.shuffled	8		module-abi fn generics=T params=(items:Vector<T>) ->Vector<T>	missing				The compiled std:random module reaches fallback at random.seed
+service.random.uniform	8		module-abi fn params=(lo:Number,hi:Number) ->Number	missing				The compiled std:random module reaches fallback at random.seed
+service.reflect.Field	16		module-abi struct fields=(name:String,type:TypeRef,doc:String,decorators:Vector<Unknown>)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.FieldInfo	16		module-abi struct fields=(name:String,type:Type<Unknown>)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.FnInfo	16		module-abi struct fields=(name:String,function:Unknown)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.Method	16		module-abi struct fields=(name:String,function:Unknown,is_method:Bool,trait_name:Option<String>)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.Param	16		module-abi struct fields=(name:String,type:TypeRef,doc:String,has_default:Bool,default:Option<Unknown>,decorators:Vector<Unknown>)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.ParamInfo	16		module-abi struct fields=(name:String,index:Number,function:Unknown)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.ReflectError	16		module-abi struct fields=(message:String)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.ReflectError.Error.message	16		module-abi instance params=(self:_) ->String	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.Schema	16		module-abi enum variants=(Struct(type:Type<Unknown>,doc:String,type_params:Vector<String>,fields:Vector<Field>,decorators:Vector<Unknown>),Enum(type:Type<Unknown>,doc:String,type_params:Vector<String>,variants:Vector<Variant>,decorators:Vector<Unknown>))	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.Signature	16		module-abi struct fields=(name:String,doc:String,type_params:Vector<String>,params:Vector<Param>,returns:TypeRef,throws:Option<Vector<TypeRef>>,decorators:Vector<Unknown>,rest:Option<Param>,kwrest:Option<Param>)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.TypeInfo	16		module-abi struct fields=(type:Type<Unknown>)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.TypeRef	16		module-abi enum variants=(Unknown(),Named(type:Type<Unknown>,args:Vector<TypeRef>),Fn(params:Vector<TypeRef>,returns:TypeRef,throws:Option<Vector<TypeRef>>),Param(name:String),SelfType(),Never(),Trait(name:String,args:Vector<TypeRef>))	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.Variant	16		module-abi struct fields=(name:String,doc:String,fields:Vector<Field>,decorators:Vector<Unknown>)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapField	16		module-abi trait methods=(set)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapField.set	16		module-abi trait-required params=(self:_,value:Unknown,info:FieldInfo) ->Unknown	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapFn	16		module-abi trait methods=(wrap)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapFn.wrap	16		module-abi trait-required params=(self:_,f:Unknown,info:FnInfo) ->Unknown	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapParam	16		module-abi trait methods=(transform)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapParam.transform	16		module-abi trait-required params=(self:_,value:Unknown,info:ParamInfo) ->Unknown	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapStruct	16		module-abi trait methods=(construct)	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.WrapStruct.construct	16		module-abi trait-required params=(self:_,value:Unknown,info:TypeInfo) ->Unknown	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.call	16		module-abi fn params=(f:Unknown,args?:Vector<Unknown>,kwargs?:Map<String,Unknown>) ->Unknown	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.construct	16		module-abi fn params=(t:Type<Unknown>,fields:Map<String,Unknown>) ->Unknown!ReflectError	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.construct_variant	16		module-abi fn params=(t:Type<Unknown>,variant:String,fields:Map<String,Unknown>) ->Unknown!ReflectError	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.fields	16		module-abi fn params=(value:Unknown) ->Unknown	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.find	16		module-abi fn params=(decorators:Vector<Unknown>,target:Unknown) ->Option<Unknown>	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.implements	16		module-abi fn params=(t:Type<Unknown>,trait_name:String) ->Bool	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.methods	16		module-abi fn params=(t:Type<Unknown>) ->Vector<Method>	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.schema	16		module-abi fn params=(t:Type<Unknown>) ->Option<Schema>	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.signature	16		module-abi fn params=(f:Unknown) ->Signature	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.type_of	16		module-abi fn params=(value:Unknown) ->Type<Unknown>	missing				The compiled std:reflect module reaches fallback at value.fields
+service.reflect.variant	16		module-abi fn params=(value:Unknown) ->Unknown	missing				The compiled std:reflect module reaches fallback at value.fields
+service.regex.Match	9		module-abi struct fields=(text:String,start:Number,end:Number,groups:Vector<Unknown>,names:Map<String,Number>)	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Match.Printable.to_string	9		module-abi instance params=(self:_) ->_	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Match.inherent.group	9		module-abi instance params=(self:_,key:Unknown) ->Unknown	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex	9		module-abi struct fields=(pattern:String,flags:String,source:String,groups:Number,names:Map<String,Number>)	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex.Printable.to_string	9		module-abi instance params=(self:_) ->_	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex.inherent.find	9		module-abi instance params=(self:_,text:String) ->Option<Match>	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex.inherent.find_all	9		module-abi instance params=(self:_,text:String) ->Vector<Match>	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex.inherent.is_match	9		module-abi instance params=(self:_,text:String) ->Bool	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex.inherent.replace	9		module-abi instance params=(self:_,text:String,with:Unknown) ->String	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex.inherent.replace_all	9		module-abi instance params=(self:_,text:String,with:Unknown) ->String	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.Regex.inherent.split	9		module-abi instance params=(self:_,text:String,limit?:Unknown) ->Vector<String>	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.RegexError	9		module-abi struct fields=(message:String,pattern:String,position:Number)	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.RegexError.Error.message	9		module-abi instance params=(self:_) ->String	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.compile	9		module-abi fn params=(pattern:String,flags?:String) ->Regex!RegexError	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.escape	9		module-abi fn params=(text:String) ->String	missing				The compiled std:regex module reaches fallback at exception handlers
+service.regex.must_compile	9		module-abi fn params=(pattern:String,flags?:String) ->Regex	missing				The compiled std:regex module reaches fallback at exception handlers
+service.socket.Listener	20		module-abi struct fields=(id:Number,host:String,port:Number)	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Listener.Printable.to_string	20		module-abi instance params=(self:_) ->_	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Listener.inherent.accept	20		module-abi instance params=(self:_,timeout?:Unknown) ->Socket!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Listener.inherent.close	20		module-abi instance params=(self:_) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket	20		module-abi struct fields=(id:Number,peer_host:String,peer_port:Number,local_port:Number,buffer:Bytes)	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.Printable.to_string	20		module-abi instance params=(self:_) ->_	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.address	20		module-abi instance params=(self:_) ->String	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.close	20		module-abi instance params=(self:_) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.read_line	20		module-abi instance params=(self:_,timeout?:Unknown) ->Unknown!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.recv	20		module-abi instance params=(self:_,max?:Number,timeout?:Unknown) ->Bytes!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.recv_exactly	20		module-abi instance params=(self:_,n:Number,timeout?:Unknown) ->Bytes!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.send	20		module-abi instance params=(self:_,data:Bytes) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.send_text	20		module-abi instance params=(self:_,text:String) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.shutdown	20		module-abi instance params=(self:_) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.start_tls	20		module-abi instance params=(self:_,server_name:String,timeout?:Unknown) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.Socket.inherent.start_tls_server	20		module-abi instance params=(self:_,config:TlsServerConfig,timeout?:Unknown) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.SocketError	20		module-abi struct fields=(kind:String,op:String,address:String,description:String)	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.SocketError.Error.message	20		module-abi instance params=(self:_) ->String	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.TlsServerConfig	20		module-abi struct fields=(id:Number,cert_path:String,key_path:String)	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.TlsServerConfig.Printable.to_string	20		module-abi instance params=(self:_) ->_	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.TlsServerConfig.inherent.close	20		module-abi instance params=(self:_) ->_!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.connect	20		module-abi fn params=(host:String,port:Number,timeout?:Unknown) ->Socket!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.connect_tls	20		module-abi fn params=(host:String,port:Number,timeout?:Unknown) ->Socket!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.listen	20		module-abi fn params=(port:Number,host?:String,backlog?:Number) ->Listener!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.socket.tls_server_config	20		module-abi fn params=(cert_path:String,key_path:String) ->TlsServerConfig!SocketError	missing				The compiled std:socket module reaches fallback at exception handlers
+service.test.AssertionError	4		module-abi struct fields=(message:String)	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.AssertionError.Error.message	4		module-abi instance params=(self:_) ->_	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.SkipTest	4		module-abi struct fields=(reason:String)	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.SkipTest.Error.message	4		module-abi instance params=(self:_) ->_	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.assert	4		module-abi fn params=(cond:Unknown,message?:String) ->_	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.assert_eq	4		module-abi fn generics=T params=(actual:T,expected:T,message?:String) ->_	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.assert_ne	4		module-abi fn generics=T params=(a:T,b:T,message?:String) ->_	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.assert_throws	4		module-abi fn params=(f:fn()->Unknown) ->Unknown	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.fail	4		module-abi fn params=(message:String) ->_	missing				The compiled std:test module reaches fallback at exception handlers
+service.test.skip	4		module-abi fn params=(reason?:String) ->_	missing				The compiled std:test module reaches fallback at exception handlers
+service.thread.Channel	22		module-abi struct fields=(id:Number,capacity:Unknown)	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.Iterable.iter	22		module-abi instance params=(self:_) ->_	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.Printable.to_string	22		module-abi instance params=(self:_) ->_	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.inherent.close	22		module-abi instance params=(self:_) ->_	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.inherent.closed	22		module-abi instance params=(self:_) ->Bool	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.inherent.len	22		module-abi instance params=(self:_) ->Number	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.inherent.recv	22		module-abi instance params=(self:_) ->Unknown!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.inherent.send	22		module-abi instance params=(self:_,value:Unknown) ->_!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Channel.inherent.try_recv	22		module-abi instance params=(self:_) ->Option<Unknown>	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Ref	22		module-abi struct generics=T fields=(token:Unknown)	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Ref.Printable.to_string	22		module-abi instance params=(self:_) ->String	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Ref.inherent.get	22		module-abi instance params=(self:_) ->T!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Ref.inherent.set	22		module-abi instance params=(self:_,value:T) ->_!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Semaphore	22		module-abi struct fields=(id:Number,permits:Number)	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Semaphore.Printable.to_string	22		module-abi instance params=(self:_) ->_	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Semaphore.inherent.acquire	22		module-abi instance params=(self:_) ->_	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Semaphore.inherent.available	22		module-abi instance params=(self:_) ->Number	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Semaphore.inherent.release	22		module-abi instance params=(self:_) ->_!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Semaphore.inherent.try_acquire	22		module-abi instance params=(self:_) ->Bool	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Thread	22		module-abi struct fields=(id:Number,name:String,workers:Number,capacity:Unknown)	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Thread.Printable.to_string	22		module-abi instance params=(self:_) ->_	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Thread.inherent.close	22		module-abi instance params=(self:_,cancel?:Bool) ->_	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Thread.inherent.join	22		module-abi instance params=(self:_) ->_!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Thread.inherent.pending	22		module-abi instance params=(self:_) ->Number	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.Thread.inherent.run	22		module-abi instance params=(self:_,f:Unknown,...args:Vector<Unknown>) ->Promise<Unknown>!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.channel	22		module-abi fn params=(capacity?:Unknown) ->Channel	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.cores	22		module-abi fn params=() ->Number	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.id	22		module-abi fn params=() ->Number	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.name	22		module-abi fn params=() ->String	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.ref	22		module-abi fn generics=T params=(value:T) ->Ref<T>!ThreadError	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.semaphore	22		module-abi fn params=(permits:Number) ->Semaphore	missing				The compiled std:thread module reaches fallback at exception handlers
+service.thread.spawn	22		module-abi fn params=(name?:Unknown,workers?:Number,capacity?:Unknown) ->Thread	missing				The compiled std:thread module reaches fallback at exception handlers
+service.time.DateTime	11		module-abi struct fields=(year:Number,month:Number,day:Number,hour:Number,minute:Number,second:Number,millisecond:Number)	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.DateTime.Printable.to_string	11		module-abi instance params=(self:_) ->_	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.DateTime.inherent.day_of_year	11		module-abi instance params=(self:_) ->Number	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.DateTime.inherent.timestamp	11		module-abi instance params=(self:_) ->Number	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.DateTime.inherent.weekday	11		module-abi instance params=(self:_) ->Number	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.TimeError	11		module-abi struct fields=(message:String)	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.TimeError.Error.message	11		module-abi instance params=(self:_) ->String	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.date	11		module-abi fn params=(year:Number,month:Number,day:Number,hour?:Number,minute?:Number,second?:Number,millisecond?:Number) ->DateTime!TimeError	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.duration_text	11		module-abi fn params=(seconds:Number) ->String	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.format	11		module-abi fn params=(dt:DateTime,pattern:String) ->String	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.iso	11		module-abi fn params=(dt:DateTime) ->String	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.monotonic	11		module-abi fn params=() ->Number	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.now	11		module-abi fn params=() ->Number	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.parse	11		module-abi fn params=(text:String,pattern:String) ->DateTime!TimeError	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.parse_iso	11		module-abi fn params=(text:String) ->DateTime!TimeError	missing				The compiled std:time module reaches fallback at time.now_ms
+service.time.utc	11		module-abi fn params=(timestamp:Number) ->DateTime	missing				The compiled std:time module reaches fallback at time.now_ms
+service.url.Url	17		module-abi struct fields=(scheme:String,username:String,password:String,host:String,port:Unknown,path:String,query:Unknown,fragment:Unknown)	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.Printable.to_string	17		module-abi instance params=(self:_) ->_	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.inherent.authority	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.inherent.effective_port	17		module-abi instance params=(self:_) ->Unknown	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.inherent.origin	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.inherent.query_pairs	17		module-abi instance params=(self:_) ->Vector<Vector<String>>!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.inherent.request_target	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.inherent.resolve	17		module-abi instance params=(self:_,reference:String) ->Url!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url.inherent.with_query	17		module-abi instance params=(self:_,params:Unknown) ->Url	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.UrlError	17		module-abi struct fields=(kind:String,text:String,description:String)	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.UrlError.Error.message	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.decode	17		module-abi fn params=(text:String) ->String!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.default_port	17		module-abi fn params=(scheme:String) ->Unknown	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.encode	17		module-abi fn params=(text:String,safe?:String) ->String	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.encode_query	17		module-abi fn params=(params:Unknown) ->String	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.is_valid	17		module-abi fn params=(text:String) ->Bool	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.parse	17		module-abi fn params=(text:String) ->Url!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.parse_query	17		module-abi fn params=(query:String) ->Vector<Vector<String>>!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
