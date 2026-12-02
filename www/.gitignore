@@ -2,6 +2,9 @@ node_modules
 
 # Output
 .output
+.tanstack
+.vite
+dist
 .vercel
 .netlify
 .wrangler
