@@ -328,11 +328,14 @@ independent reference backends and keep their behavior unchanged.
 | P13.4 Remove interpreter fallback | Delete the `MAH_VM_FALLBACK` execution path, `mah-vm` subprocess invocation, embedded Rust VM payload, fallback-only bundle startup and `test` delegation. Replace fallback profiling with coverage diagnostics that make unsupported behavior a test failure. AOT build and launch depend only on the documented LLVM toolchain and platform runtime libraries. | Build and run with `mah-vm` absent from PATH and with `MAH_VM_FALLBACK` set to a program that fails if executed. Run, build, self-contained launch, tests and error cases all succeed without invoking it. Inspect the executable and link dependencies to confirm it contains no VM fallback. |
 | P13.5 Release conformance gate | Run the full compatibility corpus against all reference VMs, include old supported artifacts, randomized bytecode-valid programs and standard-library integration coverage, then publish the inventory with release artifacts. | Every inventory row is complete, the full differential and native suites pass, and CI asserts zero fallback attempts. Any coverage gap blocks the LLVM runtime release. |
 
-P13.1 is in progress. `mah-llvm coverage FILE` classifies each instruction
-present in an artifact, and its exhaustive match requires new decoded
-instructions to receive an initial status. This remains a structural
-inventory: the all-native catalog, builtins, services, error paths, and
-scheduler and thread surfaces are not yet inventoried.
+P13.1 is in progress. The [runtime catalog](../runtime-llvm/inventory.tsv)
+records all 23 supported MAHC version headers and 68 wire opcodes.
+`make check-llvm-inventory` checks the catalog against the Python format
+tables and Rust decoder. `python3 runtime-llvm/inventory.py --json` emits
+the catalog, including recorded parity evidence. `mah-llvm coverage FILE`
+continues to report instruction counts for a single artifact. Opcode
+semantics, builtins, natives, services, errors, and concurrency still
+require inventory work.
 
 P13.2 is in progress. LLVM lowers signed negation, integer arithmetic and
 comparisons, logical not, jumps, and optional-parameter checks. Division,

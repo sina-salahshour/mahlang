@@ -14,6 +14,8 @@ MAH_VM_FALLBACK="$PWD/runtime/target/release/mah-vm" \
   runtime-llvm/target/release/mah-llvm run --stats program.mahc
 runtime-llvm/target/release/mah-llvm coverage program.mahc
 python3 runtime-llvm/tests/smoke.py
+make check-llvm-inventory
+python3 runtime-llvm/inventory.py --json
 ```
 
 `coverage` lists every decoded instruction, including those absent from the
@@ -22,6 +24,13 @@ native declarations present in the artifact. The instruction match is
 exhaustive, so adding a bytecode instruction requires assigning it a coverage
 status before this runtime builds. This structural report does not claim
 semantic or workload coverage.
+
+The [runtime inventory](inventory.tsv) records support for all MAHC headers
+and wire opcodes. Run `python3 runtime-llvm/inventory.py` for status totals
+or pass `--json` for the versioned report with per-row details.
+`make check-llvm-inventory` checks the catalog against the Python format
+tables and Rust decoder. The smoke suite exercises a scalar call on every
+supported minor against both references, using JIT and, when built, AOT.
 
 The executable shares the decoder and decimal code with the existing
 runtime crate. LLVM verifies and compiles eligible functions through

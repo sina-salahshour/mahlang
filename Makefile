@@ -45,6 +45,10 @@ llvm:
 	cd runtime-llvm && $(CARGO) build --locked --release
 	cd runtime-llvm && $(CARGO) build --locked --release --no-default-features --features aot-runner --target-dir target/aot
 
+check-llvm-inventory:
+	$(PYTHON) runtime-llvm/inventory.py
+	$(CARGO) test --locked --manifest-path runtime/Cargo.toml --lib llvm_inventory_matches_wire_opcodes_and_versions
+
 bench: vm
 	$(PYTHON) benchmarks/run.py $(BENCH_ARGS)
 
@@ -150,7 +154,7 @@ uninstall-lsp-nvim: uninstall-nvim
 lsp-uninstall: uninstall-nvim
 lsp-remove: uninstall-nvim
 
-.PHONY: lang test test-rust vm llvm bench install install-all uninstall uninstall-all \
+.PHONY: lang test test-rust vm llvm check-llvm-inventory bench install install-all uninstall uninstall-all \
 	install-mah uninstall-mah install-nvim uninstall-nvim build-vscode \
 	install-cli install-cli-mah cli-install uninstall-cli cli-uninstall remove-cli \
 	install-syntax nvim-install install-lsp install-lsp-nvim lsp-install nvim-lsp \

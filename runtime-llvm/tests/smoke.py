@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from mah.bytecode.encode import encode
-from mah.bytecode.format import TAG_DEC, TAG_FALSE, TAG_INT, TAG_NONE, TAG_STR, TAG_TRUE
+from mah.bytecode.format import MAJOR, MINOR, TAG_DEC, TAG_FALSE, TAG_INT, TAG_NONE, TAG_STR, TAG_TRUE
 from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program, TypeDecl
 from mah.compiler.driver import compile_to_bytes
 
@@ -991,7 +992,7 @@ print(work(true, 1))
         )
         self.assertEqual(result.stdout, b"true\n")
 
-    def test_bytecode_1_0_runs_natively(self):
+    def test_bytecode_versions_run_without_fallback(self):
         program = Program(
             strings=["io.print"], constants=[Const(TAG_INT, 42)], types=[], natives=[NativeRef(0, 1)],
             functions=[FunctionDecl(0, 2, 0), FunctionDecl(5, 1, 0)],
@@ -1004,12 +1005,47 @@ print(work(true, 1))
                 Instr("loadk", (0, (0, 0))),
                 Instr("ret", ((0, 0),)),
             ],
-            minor=0,
         )
-        result = self.compare(
-            encode(program), stats=b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n", no_fallback=True,
-        )
-        self.assertEqual(result.stdout, b"42\n")
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            path = work / "case.mahc"
+            obj = work / "program.o"
+            image = work / "program.so"
+            launcher = work / "mah-llvm"
+            if AOT_RUNNER.is_file():
+                shutil.copy2(AOT_RUNNER, launcher)
+            env = {**os.environ, "MAH_VM_FALLBACK": str(work / "missing")}
+            for minor in range(MINOR + 1):
+                with self.subTest(version=f"{MAJOR}.{minor}"):
+                    program.minor = minor
+                    path.write_bytes(encode(program))
+                    commands = {
+                        "Python": [sys.executable, "-m", "mah", "runc", "--vm", "python", path],
+                        "Rust": [RUST_VM, "run", path],
+                        "JIT": [LLVM_VM, "run", "--stats", path],
+                    }
+                    if launcher.is_file():
+                        subprocess.run(
+                            [LLVM_VM, "emit-object", path, obj],
+                            check=True, capture_output=True, timeout=30,
+                        )
+                        subprocess.run(
+                            ["cc", "-shared", "-nostdlib", "-Wl,--no-undefined", "-o", image, obj],
+                            check=True, capture_output=True, timeout=30,
+                        )
+                        commands["AOT"] = [launcher, "run", "--stats", path]
+                    expected_stderr = {
+                        "JIT": b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n",
+                        "AOT": b"LLVM AOT: 1 function(s) compiled, 1 native call(s)\n",
+                    }
+                    for backend, command in commands.items():
+                        with self.subTest(backend=backend):
+                            result = subprocess.run(
+                                command, cwd=ROOT, env=env, capture_output=True, timeout=30,
+                            )
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                            self.assertEqual(result.stdout, b"42\n")
+                            self.assertEqual(result.stderr, expected_stderr.get(backend, b""))
 
     def test_managed_strings_cross_the_native_call_boundary(self):
         source = """

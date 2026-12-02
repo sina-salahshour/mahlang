@@ -1,0 +1,92 @@
+id	since_minor	encoding	operands	status	llvm	fixture	dynamic_coverage	reason
+version.1.0	0		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.1	1		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.2	2		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.3	3		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.4	4		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.5	5		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.6	6		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.7	7		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.8	8		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.9	9		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.10	10		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.11	11		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.12	12		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.13	13		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.14	14		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.15	15		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.16	16		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.17	17		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.18	18		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.19	19		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.20	20		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.21	21		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.22	22		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+opcode.halt	0	0x00		partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Direct execution is bounded by the main driver limits
+opcode.move	0	0x01	A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_native_loop_resumes_at_overflow_after_completed_updates	Frame-local counted loop and overflow continuation in JIT	Lexical addresses beyond the current frame are unsupported
+opcode.loadk	0	0x02	K A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Constant representation and address handling vary by execution path
+opcode.jmp	0	0x03	L	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_native_loop_resumes_at_overflow_after_completed_updates	Frame-local counted loop and overflow continuation in JIT	Direct execution has driver and function eligibility limits
+opcode.jmpf	0	0x04	A L	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_native_loop_resumes_at_overflow_after_completed_updates	Frame-local counted loop and overflow continuation in JIT	Value truthiness and control flow vary by execution path
+opcode.jmpset	1	0x05	A L	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_optional_parameters_use_native_set_jumps	Default and supplied parameter in JIT	Parameter binding is limited to eligible local calls
+opcode.not	2	0x0f	A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_native_calls_with_current_debug_and_release_bytecode	Boolean and none conditions in JIT	Value truthiness and address handling vary by execution path
+opcode.add	0	0x10	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_native_loop_resumes_at_overflow_after_completed_updates	Integer and overflow arithmetic in a JIT loop	Operand kinds, address forms and error behavior are only partly supported
+opcode.sub	0	0x11	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend			Operand kinds, address forms and error behavior are only partly supported
+opcode.mul	0	0x12	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_native_loop_resumes_at_overflow_after_completed_updates	Integer and overflow arithmetic in a JIT loop	Operand kinds, address forms and error behavior are only partly supported
+opcode.div	0	0x13	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_scalar_binary_operations_without_vm_fallback	Selected scalar inputs in the JIT driver	Operand kinds, address forms and error behavior are only partly supported
+opcode.idiv	0	0x14	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_scalar_binary_operations_without_vm_fallback	Selected scalar inputs in the JIT driver	Operand kinds, address forms and error behavior are only partly supported
+opcode.mod	0	0x15	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_scalar_binary_operations_without_vm_fallback	Selected scalar inputs in the JIT driver	Operand kinds, address forms and error behavior are only partly supported
+opcode.pow	0	0x16	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_scalar_binary_operations_without_vm_fallback	Selected scalar inputs in the JIT driver	Operand kinds, address forms and error behavior are only partly supported
+opcode.eq	0	0x17	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_scalar_binary_operations_without_vm_fallback	Selected scalar inputs in the JIT driver	Operand kinds, address forms and error behavior are only partly supported
+opcode.neq	0	0x18	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend			Operand kinds, address forms and error behavior are only partly supported
+opcode.lt	0	0x19	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_scalar_binary_operations_without_vm_fallback	Selected scalar inputs in the JIT driver	Operand kinds, address forms and error behavior are only partly supported
+opcode.gt	0	0x1a	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend			Operand kinds, address forms and error behavior are only partly supported
+opcode.and	0	0x1b	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_logical_operators_resume_with_managed_truthiness	Managed truthiness in JIT	Operand kinds, address forms and error behavior are only partly supported
+opcode.or	0	0x1c	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_logical_operators_resume_with_managed_truthiness	Managed truthiness in JIT	Operand kinds, address forms and error behavior are only partly supported
+opcode.neg	0	0x1d	A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_numeric_negation_stays_native_and_resumes_for_decimal_constants	Integer and Decimal negation in JIT	Some operand types require continuation or fallback
+opcode.le	2	0x1e	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend			Operand kinds, address forms and error behavior are only partly supported
+opcode.ge	2	0x1f	A A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend			Operand kinds, address forms and error behavior are only partly supported
+opcode.closure	0	0x20	F A	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Captured lexical frames and escaping closures are unsupported
+opcode.call	0	0x21	A A*	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Callable values and parameter binding are only partly supported
+opcode.ret	0	0x22	A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Return unwinding and lexical addresses are unsupported
+opcode.retval	0	0x23	A	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Only implemented call result paths are available
+opcode.callmethod	0	0x24	A S A* S?	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_driver_dispatches_string_methods_without_vm_fallback	Selected String methods in the JIT driver	Method resolution supports a subset of methods and traits
+opcode.defmethod	0	0x25	A S S? S B	missing				No direct LLVM implementation
+opcode.callkw	1	0x26	A A* S*	missing				No direct LLVM implementation
+opcode.callmethodkw	1	0x27	A S A* S* S?	missing				No direct LLVM implementation
+opcode.detach	0	0x28	A A* A	missing				No direct LLVM implementation
+opcode.detachmethod	0	0x29	A S A* S? A	missing				No direct LLVM implementation
+opcode.await	0	0x2a	A A	missing				No direct LLVM implementation
+opcode.detachkw	1	0x2b	A A* S* A	missing				No direct LLVM implementation
+opcode.detachmethodkw	1	0x2c	A S A* S* S? A	missing				No direct LLVM implementation
+opcode.callspread	14	0x2d	A A A	missing				No direct LLVM implementation
+opcode.callmethodspread	14	0x2e	A S A A S?	missing				No direct LLVM implementation
+opcode.struct	0	0x30	T A* A	partial	runtime-llvm/src/main.rs::run	test_struct_aliases_survive_calls	Struct field reads and writes across calls in JIT	Only supported fields and addresses can be represented directly
+opcode.enum	0	0x31	T N A* A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_enum_fields_and_variant_matching_resume_locally	Enum construction and matching across calls in JIT	Only supported fields and addresses can be represented directly
+opcode.getfield	0	0x32	A S A	partial	runtime-llvm/src/main.rs::run	test_struct_aliases_survive_calls	Struct field reads and writes across calls in JIT	Field lookup and failure behavior are only partly supported
+opcode.setfield	0	0x33	A S A	partial	runtime-llvm/src/main.rs::run	test_struct_aliases_survive_calls	Struct field reads and writes across calls in JIT	Field mutation and failure behavior are only partly supported
+opcode.matchstruct	0	0x34	A T A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend			Matching is limited to supported objects and addresses
+opcode.matchenum	0	0x35	A T N A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_enum_fields_and_variant_matching_resume_locally	Enum construction and matching across calls in JIT	Matching is limited to supported objects and addresses
+opcode.matchfail	0	0x36		missing				No direct LLVM implementation
+opcode.matchrange	2	0x37	A A? A? B A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_match_range_opcode_runs_in_the_llvm_driver_without_prelude	Range bounds in the JIT driver	Only supported value and bound kinds are available
+opcode.vector	3	0x38	A* A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_vector_and_map_values_are_managed_and_traceable	Managed collection construction and truthiness in the JIT driver	Element representation and address handling are limited
+opcode.map	3	0x39	A* A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_vector_and_map_values_are_managed_and_traceable	Managed collection construction and truthiness in the JIT driver	Key and value semantics are only partly supported
+opcode.matchtype	4	0x3a	A T A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_match_type_uses_managed_enum_type_identity	Managed enum type identity in JIT	Only types represented by the standalone runtime are available
+opcode.loadtype	14	0x3b	N N A	missing				No direct LLVM implementation
+opcode.spread	14	0x3c	A A B	missing				No direct LLVM implementation
+opcode.decorate	15	0x3d	N N N A*	missing				No direct LLVM implementation
+opcode.paramhooks	16	0x3e	N N A	missing				No direct LLVM implementation
+opcode.deferpush	0	0x40		missing				No direct LLVM implementation
+opcode.deferadd	0	0x41	A	missing				No direct LLVM implementation
+opcode.deferpeek	0	0x42	A	missing				No direct LLVM implementation
+opcode.deferpop	0	0x43	A	missing				No direct LLVM implementation
+opcode.deferscopepop	0	0x44		missing				No direct LLVM implementation
+opcode.deferdepth	4	0x45	A	missing				No direct LLVM implementation
+opcode.deferabove	4	0x46	A A	missing				No direct LLVM implementation
+opcode.native	0	0x50	X A* A?	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Only selected I/O natives are implemented
+opcode.throw	4	0x60	A	missing				No direct LLVM implementation
+opcode.sharedget	21	0x70	N S N A	missing				No direct LLVM implementation
+opcode.sharedset	21	0x71	N S A	missing				No direct LLVM implementation
+opcode.atomicbegin	21	0x74		missing				No direct LLVM implementation
+opcode.atomicend	21	0x75		missing				No direct LLVM implementation
+opcode.atomicabort	21	0x76		missing				No direct LLVM implementation
+opcode.retry	21	0x77		missing				No direct LLVM implementation

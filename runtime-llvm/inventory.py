@@ -1,0 +1,101 @@
+"""Report and check the checked-in LLVM coverage inventory."""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from mah.bytecode.format import MAJOR, MINOR, OPCODES, OPCODE_SINCE_MINOR
+
+CATALOG = Path(__file__).with_name("inventory.tsv")
+
+
+def load_catalog():
+    with CATALOG.open(encoding="utf-8", newline="") as file:
+        entries = list(csv.DictReader(file, delimiter="\t"))
+    rows = []
+    for entry in entries:
+        category, _ = entry["id"].split(".", 1)
+        since = int(entry["since_minor"])
+        rows.append({
+            "id": entry["id"],
+            "supported_versions": {"major": MAJOR, "first_minor": since,
+                                   "last_minor": since if category == "version" else MINOR},
+            "encoding": int(entry["encoding"], 16) if entry["encoding"] else None,
+            "operand_shape": entry["operands"].split(),
+            "reference": {
+                "version": ["mah/bytecode/decode.py", "runtime/src/decode.rs"],
+                "opcode": ["mah/code_interpreter.py", "runtime/src/vm/exec.rs"],
+            }[category],
+            "llvm": entry["llvm"] or None,
+            "parity_fixture": (
+                f"runtime-llvm/tests/smoke.py::BackendSmokeTests.{entry['fixture']}"
+                if entry["fixture"] else None
+            ),
+            "dynamic_coverage": entry["dynamic_coverage"] or None,
+            "status": entry["status"],
+            "reason": entry["reason"] or None,
+            "owner": "runtime-llvm",
+        })
+    return rows
+
+
+def check_catalog(rows):
+    expected = {
+        f"version.{MAJOR}.{minor}": (minor, None, ("MAHC", "u16", "u16"))
+        for minor in range(MINOR + 1)
+    }
+    expected.update({
+        f"opcode.{name}": (OPCODE_SINCE_MINOR.get(name, 0), encoding, operands)
+        for name, (encoding, operands) in OPCODES.items()
+    })
+    for row in rows:
+        identity = row["id"]
+        declared = expected.pop(identity, None)
+        if declared is None:
+            raise ValueError(f"{identity}: duplicate or absent from the format tables")
+        shape = (row["supported_versions"]["first_minor"], row["encoding"],
+                 tuple(row["operand_shape"]))
+        if shape != declared:
+            raise ValueError(f"{identity}: declared format is {declared}, catalog has {shape}")
+        if row["status"] not in {"missing", "partial", "complete"}:
+            raise ValueError(f"{identity}: invalid status {row['status']!r}")
+        if row["status"] == "partial" and not row["reason"]:
+            raise ValueError(f"{identity}: partial coverage requires a reason")
+        if row["status"] == "complete" and not (
+            row["llvm"] and row["parity_fixture"] and row["dynamic_coverage"]
+        ):
+            raise ValueError(f"{identity}: complete coverage requires implementation and parity evidence")
+        if bool(row["parity_fixture"]) != bool(row["dynamic_coverage"]):
+            raise ValueError(f"{identity}: a named fixture and its coverage must be recorded together")
+    if expected:
+        raise ValueError(f"unclassified format entries: {', '.join(sorted(expected))}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="emit the versioned JSON report")
+    args = parser.parse_args()
+    try:
+        rows = load_catalog()
+        check_catalog(rows)
+    except ValueError as error:
+        parser.exit(1, f"LLVM inventory: {error}\n")
+    if args.json:
+        print(json.dumps({"schema_version": 1, "rows": rows}, indent=2))
+    else:
+        print("LLVM runtime inventory")
+        for category in ("version", "opcode"):
+            statuses = [row["status"] for row in rows if row["id"].startswith(f"{category}.")]
+            print(f"{category}: {len(statuses)} rows (" + ", ".join(
+                f"{statuses.count(status)} {status}" for status in ("complete", "partial", "missing")
+            ) + ")")
+        print("Scope: MAHC headers and opcode encodings. See P13.1 for remaining runtime surfaces.")
+
+
+if __name__ == "__main__":
+    main()

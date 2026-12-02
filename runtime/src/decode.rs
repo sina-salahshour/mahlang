@@ -1919,6 +1919,37 @@ pub fn decode(data: &[u8]) -> FResult<Program> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn llvm_inventory_matches_wire_opcodes_and_versions() {
+        let catalog = include_str!("../../runtime-llvm/inventory.tsv");
+        let mut versions = std::collections::BTreeSet::new();
+        let mut opcodes = std::collections::BTreeMap::new();
+        for row in catalog.lines().skip(1) {
+            let mut fields = row.split('\t');
+            let id = fields.next().unwrap();
+            let minor: u16 = fields.next().unwrap().parse().unwrap();
+            if let Some(version) = id.strip_prefix("version.") {
+                assert_eq!(version, format!("{MAJOR}.{minor}"));
+                assert!(versions.insert(minor), "duplicate version {id}");
+            } else if let Some(name) = id.strip_prefix("opcode.") {
+                let encoding = fields.next().unwrap().strip_prefix("0x").unwrap();
+                let code = u8::from_str_radix(encoding, 16).unwrap();
+                assert!(
+                    opcodes.insert(code, (name, minor)).is_none(),
+                    "duplicate opcode 0x{code:02x}"
+                );
+            }
+        }
+        assert_eq!(versions, (0..=MINOR).collect());
+        for code in u8::MIN..=u8::MAX {
+            assert_eq!(
+                opcodes.get(&code).copied(),
+                opcode_info(code).map(|(name, gate)| (name, gate.unwrap_or(0))),
+                "opcode 0x{code:02x}"
+            );
+        }
+    }
+
     fn minimal_file(minor: u16) -> Vec<u8> {
         // MAGIC, major=1, minor, then STRINGS(empty), CONSTANTS(empty),
         // TYPES(empty), NATIVES(empty), FUNCTIONS(one: main), [PARAMS], CODE(halt).
