@@ -273,6 +273,15 @@ impl Heap {
                 let position = usize::try_from(index.to_i64()?).ok()?;
                 text.chars().nth(position)?.to_string()
             }
+            ("replace" | "replace_all", [from, to]) => {
+                let from = self.string(from.small()?)?.to_owned();
+                let to = self.string(to.small()?)?.to_owned();
+                if name == "replace" {
+                    text.replacen(&from, &to, 1)
+                } else {
+                    text.replace(&from, &to)
+                }
+            }
             ("to_upper", []) => text.chars().flat_map(char::to_uppercase).collect(),
             ("to_lower", []) => text.chars().flat_map(char::to_lowercase).collect(),
             ("trim", []) => text.trim().to_owned(),

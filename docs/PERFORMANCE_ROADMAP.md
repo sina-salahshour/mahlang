@@ -353,6 +353,7 @@ keys retain their first position and final assigned value. Equality preserves
 managed container identity and compares supported scalar values by value.
 The direct String method subset is `len`, `char_at`, `starts_with`,
 `ends_with`, `contains`, `repeat`, case conversion, and trimming.
+Single and global string replacement are also supported.
 These operations are still partial: closure captures, invalid-key and
 out-of-range assignment diagnostics, collection methods beyond `len`,
 `push`, `push_start`, `pop`, `pop_start`, `has`, `remove`, `keys`, and
