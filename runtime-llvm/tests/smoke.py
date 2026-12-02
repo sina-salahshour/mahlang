@@ -81,6 +81,18 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
+    def test_optional_parameters_use_native_set_jumps(self):
+        source = """
+fn value(n = 4) { n }
+print(value(), value(9))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n",
+            no_fallback=True,
+        )
+        self.assertEqual(result.stdout, b"4 9\n")
+
     def test_numeric_negation_stays_native_and_resumes_for_decimal_constants(self):
         source = """
 fn negate(value) { -value }

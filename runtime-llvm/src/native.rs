@@ -65,6 +65,10 @@ enum Instruction {
         cond: usize,
         target: usize,
     },
+    JumpIfSet {
+        param: usize,
+        target: usize,
+    },
     Closure {
         function: usize,
         dest: usize,
@@ -169,7 +173,7 @@ fn region(program: &Program, entry: usize, slots: usize) -> Option<BTreeMap<usiz
         match decoded {
             Instruction::Return { .. } => {}
             Instruction::Jump { target } => pending.push(target),
-            Instruction::JumpFalse { target, .. } => {
+            Instruction::JumpFalse { target, .. } | Instruction::JumpIfSet { target, .. } => {
                 pending.push(target);
                 pending.push(pc + 1);
             }
@@ -215,6 +219,10 @@ fn decode_instruction(
         RawInstr::Jmp { target } => Instruction::Jump { target: *target },
         RawInstr::Jmpf { cond, target } => Instruction::JumpFalse {
             cond: slot(*cond)?,
+            target: *target,
+        },
+        RawInstr::Jmpset { param, target } => Instruction::JumpIfSet {
+            param: slot(*param)?,
             target: *target,
         },
         RawInstr::BinOp { op, a, b, dest } => Instruction::Binary {
@@ -337,6 +345,15 @@ fn resume(
                 continue;
             }
             Instruction::JumpFalse { .. } => {}
+            Instruction::JumpIfSet { param, target }
+                if frame[param]
+                    .small()
+                    .is_none_or(|value| value.tag != abi::UNSET_TAG) =>
+            {
+                pc = target;
+                continue;
+            }
+            Instruction::JumpIfSet { .. } => {}
             Instruction::Closure { function, dest } => {
                 frame[dest] = ScalarValue::LocalFunction(function);
             }
@@ -525,6 +542,17 @@ fn emit_ir(
                 .unwrap();
                 emit_backedge(&mut ir, pc, target, frame_count);
             }
+            Instruction::JumpIfSet { param, target } => {
+                writeln!(ir, "  %set_value{pc} = load {{i64, i64}}, ptr %s{param}\n  %set_tag{pc} = extractvalue {{i64, i64}} %set_value{pc}, 1\n  %is_set{pc} = icmp ne i64 %set_tag{pc}, {}", abi::UNSET_TAG).unwrap();
+                let target_edge = if target <= pc { "back" } else { "pc" };
+                let target_label = if target <= pc { pc } else { target };
+                writeln!(
+                    ir,
+                    "  br i1 %is_set{pc}, label %{target_edge}{target_label}, label %pc{next}"
+                )
+                .unwrap();
+                emit_backedge(&mut ir, pc, target, frame_count);
+            }
             Instruction::StringMethod { op, recv, arg } => {
                 let operation = op.operation();
                 let arg = arg.unwrap_or(slots);
@@ -681,15 +709,34 @@ impl Backend {
     ) -> Option<ScalarValue> {
         let func = program.functions.get(index)?;
         let slots = usize::try_from(func.slot_count).ok()?;
+        let param_count = usize::try_from(func.param_count).ok()?;
+        let required = func
+            .params
+            .as_ref()
+            .map(|params| {
+                params
+                    .iter()
+                    .filter(|(_, has_default)| !has_default)
+                    .count()
+            })
+            .unwrap_or(param_count);
         if depth >= 64
             || index == 0
             || func.rest != 0
-            || func.param_count != frame.len() as u64
+            || frame.len() < required
+            || frame.len() > param_count
             || frame.len() > slots
             || slots > SLOT_LIMIT
         {
             return None;
         }
+        frame.resize(
+            param_count,
+            Scalar {
+                payload: 0,
+                tag: abi::UNSET_TAG,
+            },
+        );
         let entry = match self.compiled.get(&index) {
             Some(&entry) => entry,
             None => {
