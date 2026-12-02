@@ -56,8 +56,8 @@ indexing/mutation, selected equality and matching, and direct string and
 collection methods. Recent direct method coverage includes string
 replacement, number parsing, padding, search, splitting, line extraction,
 and vector joining. Decimal arguments and constants cross the native ABI
-as runtime-owned handles. Decimal arithmetic can still enter the local
-continuation at a guard. See
+as runtime-owned handles. Exact arithmetic returns through ABI helpers to
+the compiled instruction stream. See
 `docs/PERFORMANCE_ROADMAP.md` P13 for the maintained implementation notes.
 
 ## P13.1 — Runtime contract and coverage inventory
@@ -161,12 +161,14 @@ registration, method defaults, keywords, and spreads with fallback
 unavailable. Native method variants, custom `Printable` formatting,
 and dispatch errors remain partial.
 
-Native ABI version 4 carries fractional and large Decimal arguments,
+The native ABI carries fractional and large Decimal arguments,
 constants, and returns through JIT and AOT entries. The standalone
 four-runner fixture verifies these paths without guard exits. Nested
-callees also enter native code when passed a Decimal. Decimal
-arithmetic and nested call instructions still need direct lowering or
-ABI helpers that can continue in the calling machine code.
+callees also enter native code when passed a Decimal. ABI version 5
+handles exact arithmetic, comparisons, and eager Boolean operations
+without unwinding the compiled frame on success. A counted loop
+that overflows a compact integer continues in native code with a Decimal.
+Direct error diagnostics and compiled lowering of nested calls remain open.
 
 ### Decoder and instruction execution
 
@@ -174,8 +176,7 @@ ABI helpers that can continue in the calling machine code.
   supported MAHC versions, including uncommon forms and older artifacts.
 - [ ] Move every currently local-only continuation operation into LLVM
   machine code or a documented direct runtime ABI call. In particular,
-  lower Decimal arithmetic and keep nested call instructions in the
-  caller's compiled code.
+  keep nested calls and captured operands in the compiled instruction stream.
 - [ ] Implement complete call semantics: recursion, fresh activation frames,
   returns, argument evaluation order, optional and named arguments,
   variadics, dynamic dispatch, trait dispatch, method overrides, and

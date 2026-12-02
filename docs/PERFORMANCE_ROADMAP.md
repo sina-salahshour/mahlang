@@ -338,15 +338,17 @@ track direct implementation and parity. `make check-llvm-inventory` runs
 the CI gate and `python3 runtime-llvm/inventory.py --json` emits the report.
 
 P13.2 is in progress. LLVM lowers signed negation, integer arithmetic and
-comparisons, logical not, jumps, and optional-parameter checks. Division,
-integer division, remainder, exponentiation, managed string operations,
-aggregate creation and matching use local continuation code. The top-level
+comparisons, logical not, jumps, and optional-parameter checks. Exact
+Decimal arithmetic, general comparisons, eager Boolean operators, and
+supported string binary operations use runtime helpers. Aggregate creation
+and matching still use local continuation code. The top-level
 driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in
 managed handles. A fractional argument enters compiled code even in a
-nested call. Arithmetic can still enter the local continuation at the
-first guard that requires a general Decimal operation.
+nested call. A counted loop that overflows a compact integer can carry
+on in compiled code with exact Decimal results. Arithmetic errors still
+require direct diagnostics.
 Smoke tests compare behavior with the reference VM while setting
 `MAH_VM_FALLBACK` to an unavailable executable. This does not establish full
 instruction, value, or error-path parity.

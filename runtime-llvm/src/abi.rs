@@ -2,15 +2,18 @@
 
 use std::ffi::c_void;
 
-use mah_vm::decode::Program;
+use mah_vm::decode::{Program, RawInstr};
 
 use crate::heap::{Heap, ManagedString};
+use crate::native::Binary;
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 4;
+pub(crate) const VERSION: u64 = 5;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
+pub(crate) const BINARY: usize = 7;
+pub(crate) const NEGATE: usize = 8;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
 
 #[derive(Clone, Copy)]
@@ -128,6 +131,21 @@ pub(crate) unsafe extern "C" fn helper(
                 return None;
             };
             *slots.get_mut(aux)? = ctx.heap.allocate_decimal(value, slots.iter().copied())?;
+            Some(())
+        })(),
+        BINARY | NEGATE => (|| {
+            let left = ScalarValue::from_native(*slots.get(argument)?, ctx.heap);
+            let value = match (operation, ctx.program.code.get(pc)?) {
+                (BINARY, RawInstr::BinOp { op, .. }) => {
+                    let right = ScalarValue::from_native(*slots.get(aux)?, ctx.heap);
+                    Binary::decode(op)?.evaluate(&left, &right, ctx.heap, slots)?
+                }
+                (NEGATE, RawInstr::Neg { .. }) => {
+                    ScalarValue::from_number(left.number()?.neg().ok()?)
+                }
+                _ => return None,
+            };
+            *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
             Some(())
         })(),
         _ => (|| {

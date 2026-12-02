@@ -76,6 +76,17 @@ impl ScalarValue {
             .map_or(Self::Small(value), |num| Self::Decimal(num.clone()))
     }
 
+    pub(crate) fn into_native(
+        self,
+        heap: &mut crate::heap::Heap,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        match self {
+            Self::Small(value) => Some(value),
+            Self::Decimal(value) => heap.allocate_decimal(value, roots),
+        }
+    }
+
     pub(crate) fn from_const(value: &Const, strings: &[String]) -> Option<Self> {
         if let Some(value) = Scalar::from_const(value, strings) {
             return Some(Self::Small(value));

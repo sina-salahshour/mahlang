@@ -99,17 +99,14 @@ print(choose(false, 23), choose(true, 23), choose(none, -9223372036854775808))
                 )
                 self.assertEqual(result.stdout, b"23 -17 -9223372036854775808\n")
 
-    def test_native_loop_resumes_at_overflow_after_completed_updates(self):
-        stats = (
-            b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n"
-            b"LLVM: 1 guard exit(s) resumed locally\n"
-        )
+    def test_native_loop_continues_after_overflow(self):
         for target in ("debug", "release"):
             with self.subTest(target=target):
-                result = self.compare(
-                    compile_to_bytes(text=OVERFLOW_LOOP, target=target), stats=stats, no_fallback=True
+                self.compare_direct_runners(
+                    compile_to_bytes(text=OVERFLOW_LOOP, target=target),
+                    b"165\n9223372036854775932\n",
+                    native=(1, 2),
                 )
-                self.assertEqual(result.stdout, b"165\n9223372036854775932\n")
 
     def test_driver_runs_bounded_top_level_loops_without_vm_fallback(self):
         source = """
@@ -146,7 +143,7 @@ print(outer(9223372036854775808))
         result = self.compare(
             compile_to_bytes(text=source),
             stats=(b"LLVM JIT: 2 function(s) compiled, 2 native call(s)\n"
-                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+                   b"LLVM: 1 guard exit(s) resumed locally\n"),
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"9223372036854775809\n")
@@ -182,46 +179,43 @@ print(radius(c), circle(c), circle(e))
         )
         self.assertEqual(result.stdout, b"true 7 true\n")
 
-    def test_decimal_arguments_enter_native_code_before_the_arithmetic_guard(self):
+    def test_decimal_arguments_stay_native_through_arithmetic(self):
         source = """
 fn add(a, b) { a + b }
 print(add(9223372036854775808, 1))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n"
-                   b"LLVM: 1 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"9223372036854775809\n")
 
-    def test_string_concatenation_resumes_with_managed_allocation(self):
+    def test_string_concatenation_helper_allocates_managed_result(self):
         source = """
 fn cat(a, b) { a + b }
 print(cat("hello, ", "world"))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n"
-                   b"LLVM: 1 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"hello, world\n")
 
-    def test_ordered_comparisons_resume_for_managed_strings(self):
+    def test_ordered_comparison_helpers_compare_managed_strings(self):
         source = """
 fn less(a, b) { a < b }
 print(less("a", "b"), less("b", "a"), less(2, 3))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 1 function(s) compiled, 3 native call(s)\n"
-                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 1 function(s) compiled, 3 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"true false true\n")
 
-    def test_logical_operators_resume_with_managed_truthiness(self):
+    def test_logical_helpers_use_managed_truthiness(self):
         source = """
 fn both(a, b) { a & b }
 fn either(a, b) { a | b }
@@ -229,21 +223,19 @@ print(both("yes", "ok"), both("yes", none), either(none, "ok"), either(none, non
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 2 function(s) compiled, 4 native call(s)\n"
-                   b"LLVM: 4 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 2 function(s) compiled, 4 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"true false true false\n")
 
-    def test_equality_uses_native_numbers_and_local_managed_strings(self):
+    def test_equality_helpers_compare_managed_strings(self):
         source = """
 fn equal(a, b) { a == b }
 print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 1 function(s) compiled, 4 native call(s)\n"
-                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 1 function(s) compiled, 4 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"true false true false\n")
@@ -741,21 +733,26 @@ print(equal("same", "same"), equal("same", "other"), equal(3, 3), equal(4, 5))
         result = self.compare(encode(program), no_fallback=True)
         self.assertEqual(result.stdout, b"10,20\n")
 
-    def test_decimal_arithmetic_resumes_locally(self):
+    def test_decimal_arithmetic_helpers_keep_control_in_native_code(self):
         source = """
 fn divide(a, b) { a / b }
 fn idiv(a, b) { a // b }
 fn rem(a, b) { a % b }
 fn power(a, b) { a ** b }
-print(divide(7, 2), idiv(7, 2), rem(7, 2), power(7, 2))
+fn sequence(x) {
+    let i = 0
+    while i < 6 {
+        x = x + 0.125
+        i = i + 1
+    }
+    (x * 2) / 3
+}
+print(divide(7, 2), idiv(7, 2), rem(7, 2), power(7, 2), sequence(0.75))
 """
-        result = self.compare(
-            compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 4 function(s) compiled, 4 native call(s)\n"
-                   b"LLVM: 4 guard exit(s) resumed locally\n"),
-            no_fallback=True,
-        )
-        self.assertEqual(result.stdout, b"3.5 3 1 49\n")
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                bytecode = compile_to_bytes(text=source, target=target)
+                self.compare_direct_runners(bytecode, b"3.5 3 1 49 1\n", native=(5, 5))
 
     def test_optional_parameters_use_native_set_jumps(self):
         source = """
@@ -783,7 +780,7 @@ print(negate(17), negate(-9), negate_minimum())
         self.assertEqual(result.stdout, b"-17 9 9223372036854775808\n")
 
     @unittest.skipUnless(AOT_RUNNER.is_file(), "build the AOT launcher with make llvm")
-    def test_bundled_loop_resumes_locally(self):
+    def test_bundled_loop_continues_after_overflow(self):
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
             source = work / "loop.mh"
@@ -815,7 +812,7 @@ print(label())
             )
             self.assertEqual(result.stdout, b"165\n9223372036854775932\nmanaged\n")
             self.assertIn(b"4 native call(s)\n", result.stderr)
-            self.assertIn(b"2 guard exit(s) resumed locally\n", result.stderr)
+            self.assertIn(b"1 guard exit(s) resumed locally\n", result.stderr)
 
     @unittest.skipUnless(AOT_RUNNER.is_file(), "build the AOT launcher with make llvm")
     def test_bundle_skips_the_llvm_launcher_for_unsupported_programs(self):

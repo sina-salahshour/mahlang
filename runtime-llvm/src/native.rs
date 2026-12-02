@@ -958,20 +958,24 @@ fn emit_ir(
             Instruction::Neg { src, dest } => {
                 let number = Scalar::NUMBER_TAG;
                 writeln!(ir,
-                    "  %value{pc} = load {{i64, i64}}, ptr %s{src}\n  %tag{pc} = extractvalue {{i64, i64}} %value{pc}, 1\n  %is_number{pc} = icmp eq i64 %tag{pc}, {number}\n  br i1 %is_number{pc}, label %neg{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nneg{pc}:\n  %payload{pc} = extractvalue {{i64, i64}} %value{pc}, 0\n  %checked{pc} = call {{i64, i1}} @llvm.ssub.with.overflow.i64(i64 0, i64 %payload{pc})\n  %overflow{pc} = extractvalue {{i64, i1}} %checked{pc}, 1\n  br i1 %overflow{pc}, label %guard{pc}, label %store{pc}\nstore{pc}:\n  %result{pc} = extractvalue {{i64, i1}} %checked{pc}, 0\n  %pair{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {number}}}, i64 %result{pc}, 0\n  store {{i64, i64}} %pair{pc}, ptr %s{dest}\n  br label %pc{}", GUARD_EXIT | pc, pc + 1
+                    "  %value{pc} = load {{i64, i64}}, ptr %s{src}\n  %tag{pc} = extractvalue {{i64, i64}} %value{pc}, 1\n  %is_number{pc} = icmp eq i64 %tag{pc}, {number}\n  br i1 %is_number{pc}, label %neg{pc}, label %guard{pc}\nneg{pc}:\n  %payload{pc} = extractvalue {{i64, i64}} %value{pc}, 0\n  %checked{pc} = call {{i64, i1}} @llvm.ssub.with.overflow.i64(i64 0, i64 %payload{pc})\n  %overflow{pc} = extractvalue {{i64, i1}} %checked{pc}, 1\n  br i1 %overflow{pc}, label %guard{pc}, label %store{pc}\nstore{pc}:\n  %result{pc} = extractvalue {{i64, i1}} %checked{pc}, 0\n  %pair{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {number}}}, i64 %result{pc}, 0\n  store {{i64, i64}} %pair{pc}, ptr %s{dest}\n  br label %pc{}", pc + 1
                 ).unwrap();
+                writeln!(ir, "guard{pc}:").unwrap();
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::NEGATE, src, 0, dest);
             }
             Instruction::Binary {
                 op:
                     Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow | Binary::And | Binary::Or,
-                ..
+                a,
+                b,
+                dest,
             } => {
-                writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::BINARY, a, b, dest);
             }
             Instruction::Binary { op, a, b, dest } => {
                 let number = Scalar::NUMBER_TAG;
                 writeln!(ir,
-                    "  %a{pc} = load {{i64, i64}}, ptr %s{a}\n  %b{pc} = load {{i64, i64}}, ptr %s{b}\n  %at{pc} = extractvalue {{i64, i64}} %a{pc}, 1\n  %bt{pc} = extractvalue {{i64, i64}} %b{pc}, 1\n  %an{pc} = icmp eq i64 %at{pc}, {number}\n  %bn{pc} = icmp eq i64 %bt{pc}, {number}\n  %num{pc} = and i1 %an{pc}, %bn{pc}\n  br i1 %num{pc}, label %op{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nop{pc}:\n  %av{pc} = extractvalue {{i64, i64}} %a{pc}, 0\n  %bv{pc} = extractvalue {{i64, i64}} %b{pc}, 0", GUARD_EXIT | pc
+                    "  %a{pc} = load {{i64, i64}}, ptr %s{a}\n  %b{pc} = load {{i64, i64}}, ptr %s{b}\n  %at{pc} = extractvalue {{i64, i64}} %a{pc}, 1\n  %bt{pc} = extractvalue {{i64, i64}} %b{pc}, 1\n  %an{pc} = icmp eq i64 %at{pc}, {number}\n  %bn{pc} = icmp eq i64 %bt{pc}, {number}\n  %num{pc} = and i1 %an{pc}, %bn{pc}\n  br i1 %num{pc}, label %op{pc}, label %guard{pc}\nop{pc}:\n  %av{pc} = extractvalue {{i64, i64}} %a{pc}, 0\n  %bv{pc} = extractvalue {{i64, i64}} %b{pc}, 0"
                 ).unwrap();
                 let (tag, op_name) = match op {
                     Binary::Add => (number, "sadd"),
@@ -992,6 +996,8 @@ fn emit_ir(
                     writeln!(ir, "  %pred{pc} = icmp {op_name} i64 %av{pc}, %bv{pc}\n  %r{pc} = zext i1 %pred{pc} to i64").unwrap();
                 }
                 writeln!(ir, "  %result{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {tag}}}, i64 %r{pc}, 0\n  store {{i64, i64}} %result{pc}, ptr %s{dest}\n  br label %pc{next}").unwrap();
+                writeln!(ir, "guard{pc}:").unwrap();
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::BINARY, a, b, dest);
             }
             Instruction::Jump { target } => {
                 let edge = if target <= pc { "back" } else { "pc" };
@@ -1046,6 +1052,20 @@ fn emit_ir(
     }
     ir.push_str("}\n");
     ir
+}
+
+#[cfg(feature = "jit")]
+fn emit_scalar_helper(
+    ir: &mut String,
+    pc: usize,
+    frame_count: usize,
+    operation: usize,
+    a: usize,
+    b: usize,
+    dest: usize,
+) {
+    writeln!(ir, "  %handled{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {a}, i64 {b}, i64 {dest})").unwrap();
+    writeln!(ir, "  %helper_ok{pc} = icmp ne i8 %handled{pc}, 0\n  br i1 %helper_ok{pc}, label %pc{}, label %unsupported{pc}\nunsupported{pc}:\n  ret i64 {}", pc + 1, GUARD_EXIT | pc).unwrap();
 }
 
 #[cfg(feature = "jit")]
