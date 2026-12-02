@@ -200,6 +200,13 @@ describe("code and mermaid", () => {
     expect(html).toContain("--shiki-dark:");
     expect(html).toMatch(/<pre class="shiki[^"]*"[^>]*data-language="text"/);
   });
+
+  it("highlights Mahlang code fences", async () => {
+    const { html } = await render('```mah\nfn greet(name: String) -> String { "Hi " + name }\n```');
+    expect(html).toMatch(/<pre class="shiki[^"]*"[^>]*data-language="mah"/);
+    expect(html).toContain("--shiki-light:");
+    expect(html.match(/<span style="--shiki-light:/g)?.length).toBeGreaterThan(3);
+  });
 });
 
 describe("inline syntax", () => {

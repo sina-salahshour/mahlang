@@ -1,5 +1,10 @@
+import { useState } from "react";
 import type { PostMeta } from "~/content/types";
 import { PostBody } from "~/components/post/PostBody";
+import { MobileToc } from "~/components/post/Toc";
+import { Close, ListIcon } from "~/components/ui/icons";
+import { Overlay } from "~/components/ui/Overlay";
+import { useActiveHeading } from "~/lib/hooks";
 
 const config = {
   docs: {
@@ -125,8 +130,26 @@ export function CollectionArticle({
   all: PostMeta[];
 }) {
   const slug = sectionSlug(section, entry.slug);
-  const nav = all.filter((e) => e.sectionName === entry.sectionName);
+  const isChangelog = section === "blog" && entry.tags.includes("changelog");
+  const nav =
+    section === "blog"
+      ? all.filter((post) => post.tags.includes("changelog") === isChangelog)
+      : all.filter((e) => e.sectionName === entry.sectionName);
+  const navTitle =
+    section === "blog"
+      ? isChangelog
+        ? "More changelog posts"
+        : "More from the blog"
+      : (entry.sectionName ?? "Reference");
+  const navLabel =
+    section === "blog"
+      ? isChangelog
+        ? "Changelog navigation"
+        : "Blog navigation"
+      : `${config[section].title} navigation`;
   const headings = entry.headings.filter((h) => h.depth <= 3);
+  const activeHeading = useActiveHeading(headings.map((heading) => heading.id));
+  const [navOpen, setNavOpen] = useState(false);
   return (
     <main id="main" className="container-page py-8 sm:py-12">
       <div className="mb-8 text-sm text-muted">
@@ -136,29 +159,79 @@ export function CollectionArticle({
         <span className="mx-2">/</span>
         <span>{entry.sectionName ?? "Reference"}</span>
       </div>
-      <nav
-        aria-label={`${config[section].title} pages`}
-        className="mb-8 flex gap-2 overflow-x-auto pb-2 xl:hidden"
-      >
-        {nav.map((item) => (
-          <a
-            key={item.slug}
-            href={hrefFor(section, item.slug)}
-            aria-current={item.slug === entry.slug ? "page" : undefined}
-            className="shrink-0 rounded-full border border-line px-3 py-2 text-sm text-muted aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:text-fg"
+      {section === "blog" ? (
+        <div className="mb-8 xl:hidden">
+          <button
+            type="button"
+            onClick={() => setNavOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={navOpen}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-muted hover:border-accent hover:text-fg"
           >
-            {item.title}
-          </a>
-        ))}
-      </nav>
+            <ListIcon size={16} />
+            {isChangelog ? "Browse changelog" : "Browse blog"}
+          </button>
+          <Overlay
+            open={navOpen}
+            onClose={() => setNavOpen(false)}
+            label={navTitle}
+            className="flex items-start justify-center p-4 pt-[calc(var(--header-h)+0.75rem)]"
+          >
+            <section className="pointer-events-auto flex max-h-[calc(100dvh-var(--header-h)-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[var(--shadow-lg)]">
+              <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
+                <h2 className="font-medium">{navTitle}</h2>
+                <button
+                  type="button"
+                  onClick={() => setNavOpen(false)}
+                  aria-label="Close navigation"
+                  className="inline-flex size-9 items-center justify-center rounded-full text-muted hover:bg-sunken hover:text-fg"
+                >
+                  <Close size={18} />
+                </button>
+              </header>
+              <nav aria-label={navLabel} className="scrollbar-thin overflow-y-auto p-2">
+                <ul className="space-y-1">
+                  {nav.map((item) => (
+                    <li key={item.slug}>
+                      <a
+                        href={hrefFor(section, item.slug)}
+                        aria-current={item.slug === entry.slug ? "page" : undefined}
+                        className="block rounded-lg px-3 py-2 text-sm text-muted hover:bg-sunken hover:text-fg aria-[current=page]:bg-accent-soft aria-[current=page]:font-medium aria-[current=page]:text-fg"
+                      >
+                        {item.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </section>
+          </Overlay>
+        </div>
+      ) : (
+        <nav
+          aria-label={`${config[section].title} pages`}
+          className="mb-8 flex gap-2 overflow-x-auto pb-2 xl:hidden"
+        >
+          {nav.map((item) => (
+            <a
+              key={item.slug}
+              href={hrefFor(section, item.slug)}
+              aria-current={item.slug === entry.slug ? "page" : undefined}
+              className="shrink-0 rounded-full border border-line px-3 py-2 text-sm text-muted aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:text-fg"
+            >
+              {item.title}
+            </a>
+          ))}
+        </nav>
+      )}
       <div className="grid gap-10 xl:grid-cols-[15rem_minmax(0,68ch)_13rem] xl:justify-between">
         <aside className="hidden xl:block">
           <nav
-            aria-label={`${config[section].title} navigation`}
+            aria-label={navLabel}
             className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pr-3"
           >
             <p className="mb-3 text-xs font-semibold tracking-wider text-subtle uppercase">
-              {entry.sectionName ?? "On this page"}
+              {navTitle}
             </p>
             <ul className="space-y-1">
               {nav.map((item) => (
@@ -192,21 +265,31 @@ export function CollectionArticle({
             <p className="mb-3 text-xs font-semibold tracking-wider text-subtle uppercase">
               On this page
             </p>
-            <ul className="space-y-1 border-l border-line">
-              {headings.map((h) => (
-                <li key={h.id}>
-                  <a
-                    href={`#${h.id}`}
-                    className={`block py-1 text-sm leading-5 text-muted hover:text-fg ${h.depth === 2 ? "pl-3" : "pl-6"}`}
-                  >
-                    {h.text}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <div className="scrollbar-thin max-h-[calc(100dvh-var(--header-h)-8rem)] overflow-y-auto overscroll-contain pr-1">
+              <ul className="relative space-y-1 border-l border-line">
+                {headings.map((h) => (
+                  <li key={h.id} className="relative">
+                    {h.id === activeHeading && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-1 -left-px w-0.5 rounded-full bg-accent"
+                      />
+                    )}
+                    <a
+                      href={`#${h.id}`}
+                      aria-current={h.id === activeHeading ? "location" : undefined}
+                      className={`block rounded-r-md py-1 text-sm leading-5 transition-colors ${h.depth === 2 ? "pl-3" : "pl-6"} ${h.id === activeHeading ? "font-medium text-fg" : "text-muted hover:text-fg"}`}
+                    >
+                      {h.text}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </nav>
         </aside>
       </div>
+      <MobileToc headings={headings} className="xl:hidden" />
     </main>
   );
 }

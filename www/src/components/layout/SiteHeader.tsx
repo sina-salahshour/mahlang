@@ -13,9 +13,7 @@ const links = [
 
 export function Logo({ className = "" }: { className?: string }) {
   return (
-    <span aria-hidden="true" className={`font-mono font-bold text-accent ${className}`}>
-      λ
-    </span>
+    <img src="/favicon.png" alt="" aria-hidden="true" className={`size-7 shrink-0 ${className}`} />
   );
 }
 

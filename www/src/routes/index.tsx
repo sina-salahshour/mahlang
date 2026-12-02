@@ -94,7 +94,7 @@ function Home() {
             <li key={entry.slug}>
               <a
                 href={`/docs/${entry.slug.replace(/^docs\//, "")}`}
-                className="block rounded-xl border border-line bg-surface p-4 hover:border-accent"
+                className="block h-full min-h-28 rounded-xl border border-line bg-surface p-4 hover:border-accent"
               >
                 <h3 className="font-medium">{entry.title}</h3>
                 <p className="mt-1 text-sm leading-6 text-muted">

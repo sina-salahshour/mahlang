@@ -133,9 +133,11 @@ export function Toc({
 export function MobileToc({
   headings,
   autoScroll,
+  className,
 }: {
   headings: Heading[];
-  autoScroll: ReadingAutoScroll;
+  autoScroll?: ReadingAutoScroll;
+  className?: string;
 }) {
   const items = visible(headings);
   const active = useActiveHeading(items.map((h) => h.id));
@@ -170,9 +172,9 @@ export function MobileToc({
   const current = items.length >= 2 ? (items.find((h) => h.id === active) ?? items[0]) : undefined;
 
   return (
-    <div className="no-print lg:hidden">
+    <div className={cn("no-print", className ?? "lg:hidden")}>
       <AnimatePresence>
-        {(show || autoScroll.started) && !open && (
+        {(show || autoScroll?.started) && !open && (
           <motion.div
             initial={{ opacity: 0, y: 16, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -185,7 +187,7 @@ export function MobileToc({
                 ref={openerRef}
                 type="button"
                 onClick={() => {
-                  autoScroll.pause();
+                  autoScroll?.pause();
                   setOpen(true);
                 }}
                 aria-haspopup="dialog"
@@ -237,7 +239,9 @@ export function MobileToc({
                 <ChevronDown size={14} className="shrink-0 rotate-180 text-subtle" />
               </motion.button>
             )}
-            <ReadingAutoScrollButton controls={autoScroll} className={mobileIslandSurface} />
+            {autoScroll && (
+              <ReadingAutoScrollButton controls={autoScroll} className={mobileIslandSurface} />
+            )}
           </motion.div>
         )}
       </AnimatePresence>
