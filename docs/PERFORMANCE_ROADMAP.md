@@ -354,8 +354,9 @@ compiled functions when the operand is a managed value.
 ABI version 12 supports captured operands for moves, returns, and aggregate
 construction. The compiled function follows the defining frame's lexical
 links and keeps the environment rooted while allocating.
-The top-level
-driver handles scalar binary operations, string methods, bounded loops,
+ABI version 13 adds captured operands for arithmetic, field access,
+pattern checks, and built-in indexing.
+The top-level driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in
 managed handles. A fractional argument enters compiled code even in a
@@ -376,10 +377,10 @@ in both build profiles. Argument errors still require direct parity.
 
 Closures hold heap-managed lexical frames with static links. Captured
 slots are shared across nested activation frames and remain live after
-the defining function returns. Captured operands outside moves, returns,
-and aggregate construction still enter the local continuation. JIT and AOT fixtures cover
-escaping closures, shared mutation, recursive calls, and tracing of live
-captures while unreachable frame cycles are reclaimed.
+the defining function returns. Unsupported captured operand forms enter
+the local continuation. JIT and AOT fixtures cover escaping closures,
+shared mutation, recursive calls, and tracing of live captures while
+unreachable frame cycles are reclaimed.
 
 LLVM executes `defmethod` registrations and dispatches inherent,
 trait-qualified, and function-item methods. Callable fields use the same

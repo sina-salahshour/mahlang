@@ -1635,6 +1635,38 @@ print(update(2.5), read())
                     compile_to_bytes(text=source, target=target), expected, native=(2, 4),
                 )
 
+    def test_arithmetic_indexing_and_matching_use_live_captured_values(self):
+        source = """
+struct Sample { amount }
+let sample = Sample { amount: 0 }
+let items = [0]
+let key = -1
+let amount = 1.25
+let option = some(false)
+fn apply(next) {
+    let negated = -amount
+    amount = next + amount
+    sample.amount = amount
+    items[key] = sample.amount
+    let range = match amount { 2..=4 => { "within" } _ => { "outside" } }
+    let flag = match option { some(value) => { value } none => { true } }
+    let field = match sample { Sample { amount: value } => { value } _ => { 0 } }
+    [negated, range, flag, field, items[key]]
+}
+print(apply(1.25), items)
+print(apply(9223372036854775808), sample)
+"""
+        expected = (
+            b"[-1.25, within, false, 2.5, 2.5] [2.5]\n"
+            b"[-2.5, outside, false, 9223372036854775810.5, 9223372036854775810.5] "
+            b"Sample { amount: 9223372036854775810.5 }\n"
+        )
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(1, 2),
+                )
+
     def test_collection_construction_stays_compiled_across_collection(self):
         source = """
 fn build(key, alternate, value) {

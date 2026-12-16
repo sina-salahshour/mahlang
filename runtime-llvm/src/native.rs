@@ -1026,13 +1026,31 @@ fn emit_ir(
         if captured {
             match instr {
                 Instruction::Copy { .. } => {
-                    emit_scalar_helper(&mut ir, pc, frame_count, abi::COPY_CAPTURED, 0, 0, 0);
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::COPY_CAPTURED, 0);
+                }
+                Instruction::Binary { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::BINARY, 0);
+                }
+                Instruction::Neg { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::NEGATE, 0);
+                }
+                Instruction::GetField { .. }
+                | Instruction::SetField { .. }
+                | Instruction::MatchStruct { .. }
+                | Instruction::MatchEnum { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::RECORD, 0);
+                }
+                Instruction::MatchRange { .. } | Instruction::MatchType { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::MATCH_VALUE, 0);
+                }
+                Instruction::IndexMethod => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::INDEX_METHOD, slots);
                 }
                 Instruction::Struct { .. }
                 | Instruction::Enum { .. }
                 | Instruction::Vector { .. }
                 | Instruction::Map { .. } => {
-                    emit_scalar_helper(&mut ir, pc, frame_count, abi::ALLOCATE_AGGREGATE, 0, 0, 0);
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::ALLOCATE_AGGREGATE, 0);
                 }
                 Instruction::Return { .. } => {
                     let operation = abi::COPY_CAPTURED;
@@ -1073,22 +1091,20 @@ fn emit_ir(
                 writeln!(ir, "  %loaded{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {index}, i64 {dest}, i64 0)").unwrap();
                 writeln!(ir, "  %ok{pc} = icmp ne i8 %loaded{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
-            Instruction::GetField { recv, dest, .. }
-            | Instruction::MatchStruct { recv, dest, .. }
-            | Instruction::MatchEnum { recv, dest, .. } => {
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, 0, dest);
+            Instruction::GetField { .. }
+            | Instruction::SetField { .. }
+            | Instruction::MatchStruct { .. }
+            | Instruction::MatchEnum { .. } => {
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::RECORD, 0);
             }
-            Instruction::MatchRange { dest, .. } | Instruction::MatchType { dest, .. } => {
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::MATCH_VALUE, 0, 0, dest);
-            }
-            Instruction::SetField { recv, src, .. } => {
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, src, 0);
+            Instruction::MatchRange { .. } | Instruction::MatchType { .. } => {
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::MATCH_VALUE, 0);
             }
             Instruction::Struct { .. }
             | Instruction::Enum { .. }
             | Instruction::Vector { .. }
             | Instruction::Map { .. } => {
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::ALLOCATE_AGGREGATE, 0, 0, 0);
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::ALLOCATE_AGGREGATE, 0);
             }
             Instruction::Not { src, dest } => {
                 emit_truthiness(&mut ir, pc, src, frame_count);
@@ -1116,16 +1132,14 @@ fn emit_ir(
                     "  %value{pc} = load {{i64, i64}}, ptr %s{src}\n  %tag{pc} = extractvalue {{i64, i64}} %value{pc}, 1\n  %is_number{pc} = icmp eq i64 %tag{pc}, {number}\n  br i1 %is_number{pc}, label %neg{pc}, label %guard{pc}\nneg{pc}:\n  %payload{pc} = extractvalue {{i64, i64}} %value{pc}, 0\n  %checked{pc} = call {{i64, i1}} @llvm.ssub.with.overflow.i64(i64 0, i64 %payload{pc})\n  %overflow{pc} = extractvalue {{i64, i1}} %checked{pc}, 1\n  br i1 %overflow{pc}, label %guard{pc}, label %store{pc}\nstore{pc}:\n  %result{pc} = extractvalue {{i64, i1}} %checked{pc}, 0\n  %pair{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {number}}}, i64 %result{pc}, 0\n  store {{i64, i64}} %pair{pc}, ptr %s{dest}\n  br label %pc{}", pc + 1
                 ).unwrap();
                 writeln!(ir, "guard{pc}:").unwrap();
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::NEGATE, src, 0, dest);
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::NEGATE, 0);
             }
             Instruction::Binary {
                 op:
                     Binary::Div | Binary::Idiv | Binary::Mod | Binary::Pow | Binary::And | Binary::Or,
-                a,
-                b,
-                dest,
+                ..
             } => {
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::BINARY, a, b, dest);
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::BINARY, 0);
             }
             Instruction::Binary { op, a, b, dest } => {
                 let number = Scalar::NUMBER_TAG;
@@ -1152,7 +1166,7 @@ fn emit_ir(
                 }
                 writeln!(ir, "  %result{pc} = insertvalue {{i64, i64}} {{i64 0, i64 {tag}}}, i64 %r{pc}, 0\n  store {{i64, i64}} %result{pc}, ptr %s{dest}\n  br label %pc{next}").unwrap();
                 writeln!(ir, "guard{pc}:").unwrap();
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::BINARY, a, b, dest);
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::BINARY, 0);
             }
             Instruction::Jump { target } => {
                 let edge = if target <= pc { "back" } else { "pc" };
@@ -1189,7 +1203,7 @@ fn emit_ir(
                 writeln!(ir, "  %ok{pc} = icmp ne i8 %called{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::IndexMethod => {
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::INDEX_METHOD, 0, 0, slots);
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::INDEX_METHOD, slots);
             }
             Instruction::ReturnValue { dest } => {
                 writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
@@ -1209,16 +1223,14 @@ fn emit_ir(
 }
 
 #[cfg(feature = "jit")]
-fn emit_scalar_helper(
+fn emit_instruction_helper(
     ir: &mut String,
     pc: usize,
     frame_count: usize,
     operation: usize,
-    a: usize,
-    b: usize,
     dest: usize,
 ) {
-    writeln!(ir, "  %handled{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {a}, i64 {b}, i64 {dest})").unwrap();
+    writeln!(ir, "  %handled{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 0, i64 0, i64 {dest})").unwrap();
     writeln!(ir, "  %helper_ok{pc} = icmp ne i8 %handled{pc}, 0\n  br i1 %helper_ok{pc}, label %pc{}, label %unsupported{pc}\nunsupported{pc}:\n  ret i64 {}", pc + 1, GUARD_EXIT | pc).unwrap();
 }
 

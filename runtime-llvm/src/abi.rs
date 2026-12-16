@@ -9,7 +9,7 @@ use crate::method::{self, MethodCall, Target};
 use crate::native::{Binary, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 12;
+pub(crate) const VERSION: u64 = 13;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -104,10 +104,10 @@ pub(crate) struct Context<'a> {
 
 impl Context<'_> {
     fn read(&self, slots: &[Scalar], (depth, slot): Addr) -> Option<ScalarValue> {
-        if depth == 0 {
-            return read_local(slots, self.heap, (depth, slot));
-        }
         let index = usize::try_from(slot).ok()?;
+        if depth == 0 {
+            return Some(ScalarValue::from_native(*slots.get(index)?, self.heap));
+        }
         self.heap
             .lexical_slots(self.parent?, depth)?
             .get(index)
@@ -176,52 +176,66 @@ pub(crate) unsafe extern "C" fn helper(
             Some(())
         })(),
         BINARY | NEGATE => (|| {
-            let left = ScalarValue::from_native(*slots.get(argument)?, ctx.heap);
-            let value = match (operation, ctx.program.code.get(pc)?) {
-                (BINARY, RawInstr::BinOp { op, .. }) => {
-                    let right = ScalarValue::from_native(*slots.get(aux)?, ctx.heap);
-                    Binary::decode(op)?.evaluate(
-                        ctx.program,
-                        &left,
-                        &right,
-                        ctx.heap,
-                        roots(slots, ctx.parent),
-                        pc,
-                    )?
+            let (value, dest) = match (operation, ctx.program.code.get(pc)?) {
+                (BINARY, RawInstr::BinOp { op, a, b, dest }) => {
+                    let left = ctx.read(slots, *a)?;
+                    let right = ctx.read(slots, *b)?;
+                    let value = Binary::decode(op)?
+                        .evaluate(
+                            ctx.program,
+                            &left,
+                            &right,
+                            ctx.heap,
+                            roots(slots, ctx.parent),
+                            pc,
+                        )?
+                        .ok()?;
+                    (value, *dest)
                 }
-                (NEGATE, RawInstr::Neg { .. }) => negate(ctx.program, ctx.heap, &left, pc)?,
-                _ => return None,
-            }
-            .ok()?;
-            *slots.get_mut(dest)? = value.into_native(ctx.heap, roots(slots, ctx.parent))?;
-            Some(())
-        })(),
-        RECORD => (|| {
-            let recv = *slots.get(argument)?;
-            let value = match ctx.program.code.get(pc)? {
-                RawInstr::GetField { field, .. } => {
-                    ctx.heap.get_field(ctx.program, recv, *field)?
+                (NEGATE, RawInstr::Neg { a, dest }) => {
+                    let src = ctx.read(slots, *a)?;
+                    (negate(ctx.program, ctx.heap, &src, pc)?.ok()?, *dest)
                 }
-                RawInstr::SetField { field, .. } => {
-                    let value = ScalarValue::from_native(*slots.get(aux)?, ctx.heap);
-                    return ctx.heap.set_field(ctx.program, recv, *field, value);
-                }
-                RawInstr::MatchStruct { type_idx, .. } => ScalarValue::boolean(
-                    ctx.heap
-                        .matches_struct(ctx.program, &ScalarValue::Small(recv), *type_idx)?,
-                ),
-                RawInstr::MatchEnum {
-                    type_idx, variant, ..
-                } => ScalarValue::boolean(ctx.heap.matches_enum(
-                    ctx.program,
-                    &ScalarValue::Small(recv),
-                    *type_idx,
-                    *variant,
-                )?),
                 _ => return None,
             };
-            *slots.get_mut(dest)? = value.into_native(ctx.heap, roots(slots, ctx.parent))?;
-            Some(())
+            ctx.write(slots, dest, value)
+        })(),
+        RECORD => (|| {
+            let read = |addr| ctx.read(slots, addr);
+            let (value, dest) = match ctx.program.code.get(pc)? {
+                RawInstr::GetField { obj, field, dest } => {
+                    let recv = read(*obj)?.small()?;
+                    (ctx.heap.get_field(ctx.program, recv, *field)?, *dest)
+                }
+                RawInstr::SetField { obj, field, src } => {
+                    let recv = read(*obj)?.small()?;
+                    let value = read(*src)?;
+                    return ctx.heap.set_field(ctx.program, recv, *field, value);
+                }
+                RawInstr::MatchStruct {
+                    value,
+                    type_idx,
+                    dest,
+                } => {
+                    let matched =
+                        ctx.heap
+                            .matches_struct(ctx.program, &read(*value)?, *type_idx)?;
+                    (ScalarValue::boolean(matched), *dest)
+                }
+                RawInstr::MatchEnum {
+                    value,
+                    type_idx,
+                    variant,
+                    dest,
+                } => {
+                    let matched =
+                        ctx.heap
+                            .matches_enum(ctx.program, &read(*value)?, *type_idx, *variant)?;
+                    (ScalarValue::boolean(matched), *dest)
+                }
+                _ => return None,
+            };
+            ctx.write(slots, dest, value)
         })(),
         ALLOCATE_AGGREGATE => (|| {
             // Source values and their lexical environment stay rooted until
@@ -275,7 +289,7 @@ pub(crate) unsafe extern "C" fn helper(
         INDEX_METHOD => (|| {
             let instruction = ctx.program.code.get(pc)?;
             let call = MethodCall::read(ctx.program, instruction, ctx.heap, |addr| {
-                read_local(slots, ctx.heap, addr)
+                ctx.read(slots, addr)
             })?;
             // A registered method must run through the normal call path.
             let Target::Native(qualifier @ Some("Index" | "IndexAssign")) =
@@ -292,18 +306,17 @@ pub(crate) unsafe extern "C" fn helper(
                 roots(slots, ctx.parent),
             )?
             .ok()?;
-            *slots.get_mut(dest)? = value.into_native(ctx.heap, roots(slots, ctx.parent))?;
-            Some(())
+            ctx.write(slots, (0, u64::try_from(dest).ok()?), value)
         })(),
         MATCH_VALUE => (|| {
-            let read = |addr| read_local(slots, ctx.heap, addr);
-            let matched = match ctx.program.code.get(pc)? {
+            let read = |addr| ctx.read(slots, addr);
+            let (matched, dest) = match ctx.program.code.get(pc)? {
                 RawInstr::MatchRange {
                     value,
                     lo,
                     hi,
                     inclusive,
-                    ..
+                    dest,
                 } => {
                     let value = read(*value)?;
                     let lo = match lo {
@@ -314,17 +327,23 @@ pub(crate) unsafe extern "C" fn helper(
                         Some(addr) => Some(read(*addr)?),
                         None => None,
                     };
-                    matches_range(&value, lo.as_ref(), hi.as_ref(), *inclusive, ctx.heap)
+                    (
+                        matches_range(&value, lo.as_ref(), hi.as_ref(), *inclusive, ctx.heap),
+                        *dest,
+                    )
                 }
                 RawInstr::MatchType {
-                    value, type_idx, ..
-                } => ctx
-                    .heap
-                    .matches_type(ctx.program, &read(*value)?, *type_idx)?,
+                    value,
+                    type_idx,
+                    dest,
+                } => (
+                    ctx.heap
+                        .matches_type(ctx.program, &read(*value)?, *type_idx)?,
+                    *dest,
+                ),
                 _ => return None,
             };
-            *slots.get_mut(dest)? = Scalar::boolean(matched);
-            Some(())
+            ctx.write(slots, dest, ScalarValue::boolean(matched))
         })(),
         TRUTHINESS => {
             return match slots
@@ -362,12 +381,4 @@ pub(crate) unsafe extern "C" fn helper(
         })(),
     };
     u8::from(result.is_some())
-}
-
-fn read_local(slots: &[Scalar], heap: &Heap, (depth, slot): Addr) -> Option<ScalarValue> {
-    if depth != 0 {
-        return None;
-    }
-    let value = *slots.get(usize::try_from(slot).ok()?)?;
-    Some(ScalarValue::from_native(value, heap))
 }

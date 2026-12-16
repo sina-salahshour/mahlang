@@ -219,6 +219,11 @@ aggregate construction in compiled functions. Both LLVM runners verify
 that sibling closures share live Decimal slots and preserve values in
 records, options, vectors, and maps without guard exits.
 
+ABI version 13 extends compiled capture access to arithmetic, field
+reads and writes, pattern tests, and built-in indexing. JIT and AOT
+fixtures verify that these operations observe the latest shared value
+and preserve exact Decimal results.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all
