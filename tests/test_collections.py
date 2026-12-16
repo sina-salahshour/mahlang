@@ -176,6 +176,15 @@ class SliceTests(unittest.TestCase):
         self._check("x[..=-1]", "[0, 1, 2, 3, 4, 5]")
         self._check("x[-3..-1]", "[3, 4]")
 
+    def test_integer_slice_bounds_beyond_machine_positions_are_clamped(self):
+        source = """
+let x = [1, 2]
+print(x[..=9223372036854775807], x[..9223372036854775808])
+print(x[-9223372036854775809..], x[1000000000000000000000000000000..])
+print("🌿B"[-9223372036854775809..], "🌿B"[..=1000000000000000000000000000000])
+"""
+        self.assertEqual(run_source(source), "[1, 2] [1, 2]\n[1, 2] []\n🌿B 🌿B\n")
+
     def test_slice_is_a_copy(self):
         src = self.SRC + "let s = x[1..3]\ns[0] = 99\ns.push(7)\nprint(x, s)"
         self.assertEqual(run_source(src), "[0, 1, 2, 3, 4, 5] [99, 2, 7]\n")

@@ -423,6 +423,28 @@ impl Decimal {
         self.is_zero() || self.exp >= 0
     }
 
+    /// Normalize an integer slice bound using the sequence length. Values
+    /// larger than a machine-sized length clamp without expanding the exponent.
+    pub fn slice_bound(&self, length: usize, inclusive: bool) -> Option<usize> {
+        if !self.is_integer() {
+            return None;
+        }
+        let magnitude = match self.coeff {
+            Coeff::Small(coeff) if self.exp < 20 => coeff.checked_mul(10_u64.pow(self.exp as u32)),
+            _ => None,
+        };
+        let Some(magnitude) = magnitude else {
+            return Some(if self.neg { 0 } else { length });
+        };
+        let length = length as i128;
+        let bound = if self.neg {
+            length - i128::from(magnitude)
+        } else {
+            i128::from(magnitude)
+        };
+        Some((bound + i128::from(inclusive)).clamp(0, length) as usize)
+    }
+
     /// Python `int(d)` (truncates toward zero) when it fits an `i64`.
     pub fn to_i64(&self) -> Option<i64> {
         if self.is_zero() {

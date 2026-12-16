@@ -160,52 +160,37 @@ pub(super) fn is_range(v: &Value) -> Option<Rc<RefCell<StructData>>> {
     None
 }
 
-fn slice_bound(v: &Value, type_label: &str, names: &BuiltinTypeNames) -> RResult<i64> {
-    match v {
-        Value::Number(n) if n.is_integer() => n.to_i64().ok_or_else(|| {
-            RuntimeError::with_kind(
-                format!("{type_label} slice bounds must be integer Numbers, got {}", n.format()),
-                ErrorKind::TypeMismatch,
-            )
-        }),
-        Value::Number(n) => Err(RuntimeError::with_kind(
-            format!("{type_label} slice bounds must be integer Numbers, got {}", n.format()),
-            ErrorKind::TypeMismatch,
-        )),
-        other => Err(RuntimeError::with_kind(
-            format!("{type_label} slice bounds must be integer Numbers, got {}", type_name_of(other, names)),
-            ErrorKind::TypeMismatch,
-        )),
-    }
+fn slice_bound(
+    v: &Value, length: usize, inclusive: bool, type_label: &str, names: &BuiltinTypeNames,
+) -> RResult<usize> {
+    let shown = match v {
+        Value::Number(n) => {
+            if let Some(bound) = n.slice_bound(length, inclusive) {
+                return Ok(bound);
+            }
+            n.format()
+        }
+        other => type_name_of(other, names).to_string(),
+    };
+    Err(RuntimeError::with_kind(
+        format!("{type_label} slice bounds must be integer Numbers, got {shown}"),
+        ErrorKind::TypeMismatch,
+    ))
 }
 
 /// `x[a..b]` and friends -- docs/MAHC_FORMAT.md #6.9: negative bounds count
 /// from the end, then both are clamped into `0..n` (never an error).
 pub(super) fn slice_bounds(n: usize, r: &StructData, type_label: &str, names: &BuiltinTypeNames) -> RResult<(usize, usize)> {
-    let n = n as i64;
-    let mut start = match r.get("start") {
-        Some(v) => slice_bound(v, type_label, names)?,
+    let start = match r.get("start") {
+        Some(v) => slice_bound(v, n, false, type_label, names)?,
         None => 0,
     };
-    if start < 0 {
-        start += n;
-    }
-    let mut stop = match r.get("end") {
-        Some(v) => {
-            let mut e = slice_bound(v, type_label, names)?;
-            if e < 0 {
-                e += n;
-            }
-            if matches!(r.get("inclusive"), Some(Value::Bool(true))) {
-                e += 1;
-            }
-            e
-        }
+    let inclusive = matches!(r.get("inclusive"), Some(Value::Bool(true)));
+    let stop = match r.get("end") {
+        Some(v) => slice_bound(v, n, inclusive, type_label, names)?,
         None => n,
     };
-    start = start.clamp(0, n);
-    stop = stop.clamp(0, n);
-    Ok((start as usize, stop as usize))
+    Ok((start, stop))
 }
 
 pub fn vector_index(vec: &VectorRef, i: &Value, names: &BuiltinTypeNames) -> RResult<Value> {
