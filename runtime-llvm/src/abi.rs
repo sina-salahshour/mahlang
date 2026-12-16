@@ -8,12 +8,13 @@ use crate::heap::{Heap, ManagedString};
 use crate::native::Binary;
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 5;
+pub(crate) const VERSION: u64 = 6;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
 pub(crate) const BINARY: usize = 7;
 pub(crate) const NEGATE: usize = 8;
+pub(crate) const RECORD: usize = 9;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
 
 #[derive(Clone, Copy)]
@@ -143,6 +144,33 @@ pub(crate) unsafe extern "C" fn helper(
                 (NEGATE, RawInstr::Neg { .. }) => {
                     ScalarValue::from_number(left.number()?.neg().ok()?)
                 }
+                _ => return None,
+            };
+            *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
+            Some(())
+        })(),
+        RECORD => (|| {
+            let recv = *slots.get(argument)?;
+            let value = match ctx.program.code.get(pc)? {
+                RawInstr::GetField { field, .. } => {
+                    ctx.heap.get_field(ctx.program, recv, *field)?
+                }
+                RawInstr::SetField { field, .. } => {
+                    let value = ScalarValue::from_native(*slots.get(aux)?, ctx.heap);
+                    return ctx.heap.set_field(ctx.program, recv, *field, value);
+                }
+                RawInstr::MatchStruct { type_idx, .. } => ScalarValue::boolean(
+                    ctx.heap
+                        .matches_struct(ctx.program, &ScalarValue::Small(recv), *type_idx)?,
+                ),
+                RawInstr::MatchEnum {
+                    type_idx, variant, ..
+                } => ScalarValue::boolean(ctx.heap.matches_enum(
+                    ctx.program,
+                    &ScalarValue::Small(recv),
+                    *type_idx,
+                    *variant,
+                )?),
                 _ => return None,
             };
             *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;

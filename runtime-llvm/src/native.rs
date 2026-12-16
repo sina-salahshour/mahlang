@@ -785,7 +785,7 @@ fn resume(
                 type_index,
                 dest,
             } => {
-                let matched = heap.matches_struct(program, read!(recv).small()?, type_index)?;
+                let matched = heap.matches_struct(program, &read!(recv), type_index)?;
                 write!(dest, ScalarValue::boolean(matched));
             }
             Instruction::MatchEnum {
@@ -794,8 +794,7 @@ fn resume(
                 variant,
                 dest,
             } => {
-                let matched =
-                    heap.matches_enum(program, read!(recv).small()?, type_index, variant)?;
+                let matched = heap.matches_enum(program, &read!(recv), type_index, variant)?;
                 write!(dest, ScalarValue::boolean(matched));
             }
             Instruction::MatchFail => return None,
@@ -920,8 +919,6 @@ fn emit_ir(
                 .unwrap();
             }
             Instruction::Enum { .. }
-            | Instruction::MatchStruct { .. }
-            | Instruction::MatchEnum { .. }
             | Instruction::MatchFail
             | Instruction::MatchRange { .. }
             | Instruction::MatchType { .. }
@@ -938,6 +935,14 @@ fn emit_ir(
                 };
                 writeln!(ir, "  %loaded{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {index}, i64 {dest}, i64 0)").unwrap();
                 writeln!(ir, "  %ok{pc} = icmp ne i8 %loaded{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            }
+            Instruction::GetField { recv, dest, .. }
+            | Instruction::MatchStruct { recv, dest, .. }
+            | Instruction::MatchEnum { recv, dest, .. } => {
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, 0, dest);
+            }
+            Instruction::SetField { recv, src, .. } => {
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, src, 0);
             }
             Instruction::Not { src, dest } => {
                 emit_truthiness(&mut ir, pc, src);
@@ -1046,9 +1051,7 @@ fn emit_ir(
             | Instruction::MethodCall
             | Instruction::RegisterMethod
             | Instruction::Spread { .. }
-            | Instruction::Struct { .. }
-            | Instruction::GetField { .. }
-            | Instruction::SetField { .. } => {
+            | Instruction::Struct { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),

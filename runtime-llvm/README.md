@@ -68,7 +68,8 @@ call counts or fallback. Use `--profile` for compile timing or the
 site where execution delegated.
 
 The native ABI carries managed strings, Decimals, and aggregates as
-runtime-owned handles.
+runtime-owned handles. ABI version 6 adds a helper for field access,
+mutation, and struct and enum pattern checks in compiled functions.
 Allocation helpers and enabled loop polls expose frame roots and the
 current bytecode PC. A nonmoving mark-and-sweep collector traces the active
 and suspended frames and follows struct fields. Use `--profile` to see

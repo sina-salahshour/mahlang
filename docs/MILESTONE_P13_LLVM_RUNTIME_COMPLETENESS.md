@@ -173,8 +173,11 @@ Direct error diagnostics and compiled lowering of nested calls remain open.
 Struct and enum fields preserve exact Decimals and callable values through
 mutation and aliasing. Both LLVM runners have parity fixtures for default
 structural formatting and for construction and matching of implicit
-`Option` variants. Field-operation diagnostics, cyclic formatting, and
-custom `Printable` behavior still need direct coverage.
+`Option` variants. ABI version 6 keeps field reads, field writes, and
+struct and enum pattern checks in the compiled function. Debug and release
+fixtures verify those paths without guard exits. Field-operation
+diagnostics, cyclic formatting, and custom `Printable` behavior still
+need direct coverage.
 
 ### Decoder and instruction execution
 

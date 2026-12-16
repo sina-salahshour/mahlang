@@ -340,8 +340,10 @@ the CI gate and `python3 runtime-llvm/inventory.py --json` emits the report.
 P13.2 is in progress. LLVM lowers signed negation, integer arithmetic and
 comparisons, logical not, jumps, and optional-parameter checks. Exact
 Decimal arithmetic, general comparisons, eager Boolean operators, and
-supported string binary operations use runtime helpers. Aggregate creation
-and matching still use local continuation code. The top-level
+supported string binary operations use runtime helpers. ABI version 6
+also handles field access, mutation, and struct and enum pattern checks
+while the compiled function stays active. Aggregate creation still uses
+local continuation code. The top-level
 driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in

@@ -148,7 +148,7 @@ print(outer(9223372036854775808))
         )
         self.assertEqual(result.stdout, b"9223372036854775809\n")
 
-    def test_enum_fields_and_variant_matching_resume_locally(self):
+    def test_enum_fields_and_variant_matching_stay_compiled(self):
         source = """
 enum Shape { Circle { r }, Square { s }, Empty }
 fn radius(shape) { shape.r }
@@ -162,13 +162,9 @@ let c = Shape.Circle { r: 5 }
 let e = Shape.Empty
 print(radius(c), circle(c), circle(e))
 """
-        result = self.compare(
-            compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 2 function(s) compiled, 3 native call(s)\n"
-                   b"LLVM: 3 guard exit(s) resumed locally\n"),
-            no_fallback=True,
+        self.compare_direct_runners(
+            compile_to_bytes(text=source), b"5 true false\n", native=(2, 3),
         )
-        self.assertEqual(result.stdout, b"5 true false\n")
 
     def test_driver_dispatches_string_methods_without_vm_fallback(self):
         source = 'print("Mahlang".starts_with("Mah"), "Mahlang".len(), "compiler".contains("pil"))\n'
@@ -1462,10 +1458,42 @@ print(update(node, "after"), alias.value)
         result = self.compare(
             compile_to_bytes(text=source),
             stats=(b"LLVM JIT: 2 function(s) compiled, 2 native call(s)\n"
-                   b"LLVM: 2 guard exit(s) resumed locally\n"),
+                   b"LLVM: 1 guard exit(s) resumed locally\n"),
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"after after\n")
+
+    def test_record_field_access_and_matching_stay_compiled(self):
+        source = """
+struct Sample { amount }
+fn update(sample, amount) {
+    sample.amount = amount
+    sample.amount
+}
+fn read_sample(value) {
+    match value {
+        Sample { amount } => { amount }
+        _ => { -1 }
+    }
+}
+fn unwrap(value) {
+    match value {
+        some(amount) => { amount }
+        none => { 0 }
+        _ => { -1 }
+    }
+}
+let sample = Sample { amount: 0 }
+let alias = sample
+print(update(sample, 9223372036854775808), read_sample(alias), read_sample(1.25))
+print(update(sample, 1.25), alias.amount, unwrap(some(1.25)), unwrap(none), unwrap(1.25))
+"""
+        expected = b"9223372036854775808 9223372036854775808 -1\n1.25 1.25 1.25 0 -1\n"
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(3, 7),
+                )
 
     def test_records_preserve_decimal_and_callable_fields_and_print_structurally(self):
         source = """

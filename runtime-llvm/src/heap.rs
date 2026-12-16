@@ -1029,26 +1029,34 @@ impl Heap {
     pub(crate) fn matches_struct(
         &self,
         program: &Program,
-        recv: Scalar,
+        recv: &ScalarValue,
         type_index: usize,
     ) -> Option<bool> {
         let Some(Object::Struct {
             type_index: actual, ..
-        }) = self.object(recv)
+        }) = recv.small().and_then(|recv| self.object(recv))
         else {
             return Some(false);
         };
-        Some(program.declared_type(*actual)?.name == program.declared_type(type_index)?.name)
+        Some(
+            program.strings.get(program.declared_type(*actual)?.name)?
+                == program
+                    .strings
+                    .get(program.declared_type(type_index)?.name)?,
+        )
     }
 
     pub(crate) fn matches_enum(
         &self,
         program: &Program,
-        recv: Scalar,
+        recv: &ScalarValue,
         type_index: usize,
         variant: usize,
     ) -> Option<bool> {
         let target = enum_variant_name(program, type_index, variant)?;
+        let Some(recv) = recv.small() else {
+            return Some(false);
+        };
         if recv.tag == Scalar::NONE.tag && recv.payload == Scalar::NONE.payload {
             return Some(target == ("Option", "none"));
         }
@@ -1074,7 +1082,9 @@ impl Heap {
         }
         let expected = program.declared_type(type_index)?;
         match &expected.body {
-            TypeBody::Struct(_) => self.matches_struct(program, recv, type_index),
+            TypeBody::Struct(_) => {
+                self.matches_struct(program, &ScalarValue::Small(recv), type_index)
+            }
             TypeBody::Enum(_) => {
                 if recv.tag == Scalar::NONE.tag && recv.payload == Scalar::NONE.payload {
                     return Some(program.strings.get(expected.name)? == "Option");

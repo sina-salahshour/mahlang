@@ -96,8 +96,8 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::Await { .. } => ("await", Unsupported),
         RawInstr::Struct { .. } => ("struct", Driver),
         RawInstr::Enum { .. } => ("enum", Partial),
-        RawInstr::GetField { .. } => ("getfield", Driver),
-        RawInstr::SetField { .. } => ("setfield", Driver),
+        RawInstr::GetField { .. } => ("getfield", Partial),
+        RawInstr::SetField { .. } => ("setfield", Partial),
         RawInstr::MatchStruct { .. } => ("matchstruct", Partial),
         RawInstr::MatchEnum { .. } => ("matchenum", Partial),
         RawInstr::MatchFail => ("matchfail", Unsupported),
@@ -503,8 +503,7 @@ fn run(
                 type_idx,
                 dest,
             } => {
-                let matched =
-                    heap.matches_struct(program, frame.get(slot(*value)?)?.small()?, *type_idx)?;
+                let matched = heap.matches_struct(program, frame.get(slot(*value)?)?, *type_idx)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
             RawInstr::MatchEnum {
@@ -513,12 +512,8 @@ fn run(
                 variant,
                 dest,
             } => {
-                let matched = heap.matches_enum(
-                    program,
-                    frame.get(slot(*value)?)?.small()?,
-                    *type_idx,
-                    *variant,
-                )?;
+                let matched =
+                    heap.matches_enum(program, frame.get(slot(*value)?)?, *type_idx, *variant)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
             RawInstr::MatchRange {
