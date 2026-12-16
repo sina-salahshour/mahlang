@@ -46,7 +46,7 @@ use crate::decode::{self, FormatError};
 /// committed.
 pub const VM_STACK_SIZE: usize = 1 << 30;
 
-/// M44 (docs/contracts/M44_threads.md #6.3): set by the first way out of the
+/// M44 (docs/_archive/contracts/M44_threads.md #6.3): set by the first way out of the
 /// process, so only one thread ever runs `std::process::exit`.
 static EXITING: AtomicBool = AtomicBool::new(false);
 

@@ -1,5 +1,5 @@
 # A readable tour of traits, impl blocks, and method calls -- see the M12
-# milestone in docs/V2_DESIGN.md.
+# milestone in docs/_archive/V2_DESIGN.md.
 
 # `Shape` declares one required method (`area`, no body) and one default
 # method (`describe`, has a body) -- implementers must supply `area` but

@@ -15,13 +15,13 @@ LIB_DIR := $(PREFIX)/lib/mah
 BIN_DIR := $(PREFIX)/bin
 BIN_LINK := $(BIN_DIR)/mah
 
-# `compiler/` is hand-written as of docs/V2_DESIGN.md's M0 milestone --
+# `compiler/` is hand-written as of docs/_archive/V2_DESIGN.md's M0 milestone --
 # mah.lang/compiler-generator are kept only as a historical reference to
-# v1's grammar-DSL pipeline (see docs/GRAMMAR_DSL.md) and are no longer
+# v1's grammar-DSL pipeline (see docs/_archive/GRAMMAR_DSL.md) and are no longer
 # regenerated. This target is intentionally a no-op so a stray `make lang`
 # can't clobber the hand-written compiler/ files.
 lang:
-	@echo "compiler/ is hand-written now (see docs/V2_DESIGN.md) -- 'make lang' does nothing."
+	@echo "compiler/ is hand-written now (see docs/_archive/V2_DESIGN.md) -- 'make lang' does nothing."
 
 # Run the automated test suite (stdlib unittest, no extra dependencies --
 # see docs/TESTING.md for the testing policy this enforces).
@@ -41,9 +41,22 @@ vm:
 	cd runtime && $(CARGO) build --release
 
 # Standalone LLVM bytecode runtime (runtime-llvm/; requires LLVM 23.1).
-llvm:
+llvm: llvm-jit llvm-aot
+
+llvm-jit:
 	cd runtime-llvm && $(CARGO) build --locked --release
+
+llvm-aot:
 	cd runtime-llvm && $(CARGO) build --locked --release --no-default-features --features aot-runner --target-dir target/aot
+
+# Pass space-separated method names from BackendSmokeTests to focus a run.
+test-llvm-parity: vm llvm
+	$(PYTHON) runtime-llvm/tests/smoke.py $(addprefix BackendSmokeTests.,$(LLVM_TESTS))
+
+test-llvm: vm llvm check-llvm-inventory
+	$(PYTHON) runtime-llvm/tests/smoke.py
+	$(PYTHON) runtime-llvm/tests/wire.py
+	$(CARGO) test --locked --manifest-path runtime-llvm/Cargo.toml
 
 check-llvm-inventory:
 	$(PYTHON) runtime-llvm/inventory.py
@@ -155,7 +168,8 @@ uninstall-lsp-nvim: uninstall-nvim
 lsp-uninstall: uninstall-nvim
 lsp-remove: uninstall-nvim
 
-.PHONY: lang test test-rust vm llvm check-llvm-inventory bench install install-all uninstall uninstall-all \
+.PHONY: lang test test-rust vm llvm llvm-jit llvm-aot test-llvm-parity test-llvm check-llvm-inventory \
+	bench install install-all uninstall uninstall-all \
 	install-mah uninstall-mah install-nvim uninstall-nvim build-vscode \
 	install-cli install-cli-mah cli-install uninstall-cli cli-uninstall remove-cli \
 	install-syntax nvim-install install-lsp install-lsp-nvim lsp-install nvim-lsp \

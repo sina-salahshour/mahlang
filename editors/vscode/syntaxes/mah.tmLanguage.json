@@ -260,7 +260,7 @@
       ]
     },
     "await-field": {
-      "comment": "M10 (async): `.await` is a postfix pseudo-field (ordinary field-access grammar, `\"await\"` special-cased at codegen time -- see docs/V2_DESIGN.md's M10 milestone), not a real keyword token -- highlighted positionally, mirroring how `#function-calls` above recognizes call sites by shape rather than by a dedicated grammar rule.",
+      "comment": "M10 (async): `.await` is a postfix pseudo-field (ordinary field-access grammar, `\"await\"` special-cased at codegen time -- see docs/_archive/V2_DESIGN.md's M10 milestone), not a real keyword token -- highlighted positionally, mirroring how `#function-calls` above recognizes call sites by shape rather than by a dedicated grammar rule.",
       "match": "(\\.)(await)\\b",
       "captures": {
         "1": { "name": "punctuation.accessor.mah" },

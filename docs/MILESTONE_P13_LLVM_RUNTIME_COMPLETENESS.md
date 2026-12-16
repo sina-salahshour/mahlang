@@ -328,6 +328,14 @@ Implement the complete native and standard-library contract from P13.1.
 Keep operating-system and network behavior behind documented direct helpers;
 helpers may not invoke either reference VM.
 
+Use the Mahtab application benchmark below to guide the first application
+slice across P13.2 and P13.3. Extract reusable Rust-backed services behind
+interfaces that take explicit inputs and can be called from either runtime.
+Keep interpreter frames, values, and task state behind each runtime's own
+adapter. Start with the operations required for offline rendering and
+OpenAPI generation. Use live HTTP, sockets, and TLS as later integration
+checks. [Selective AOT linking](PERFORMANCE_ROADMAP.md#p14-tree-shaking-and-lean-aot-bundles)
+
 ### Native and standard-library surfaces
 
 - [ ] I/O: print/write/input/read-line, stream behavior, EOF, encoding, and
@@ -444,7 +452,76 @@ unclassified row blocks the LLVM runtime release.
 5. Remove fallback only after no-fallback tests cover every complete row;
    then run P13.5 as the release gate.
 
-Update the progress sheet and the P13 section in
-`docs/PERFORMANCE_ROADMAP.md` whenever a phase estimate changes. A phase
-percentage should be based on completed inventory rows and exit checks,
-not commits, lines of code, or the number of smoke tests.
+## Development workflow
+
+1. Pick one observable blocker from the Mahtab benchmark or the next
+   unchecked phase item. Record the workload, the failure or parity gap,
+   and what the slice needs to prove. Group changes that share a runtime
+   invariant, such as rooting caller values across a nested call.
+2. Select the smallest fixture that reproduces the gap. Run
+   `make -j3 test-llvm-parity LLVM_TESTS=<test_method>` after changes.
+   The build precedes execution, so the fixture uses JIT and AOT runners
+   from the same source. Read the focused diagnostic first and consult the
+   full log when it adds evidence.
+3. Check observable behavior with fallback disabled. Assert exact guard
+   counts when they prove the path stays compiled. For a test of resuming
+   a continuation, check that it resumed and produced the expected result.
+4. At the end of the slice, run `make -j3 test-llvm`. Update the affected
+   inventory rows with the fixture and remaining coverage gaps. Record
+   the milestone change here, including the next Mahtab blocker when the
+   slice moves that benchmark forward.
+
+To find the current application blocker, compile fresh release bytecode
+from the demo source and profile the offline render with a missing fallback.
+
+```sh
+scratch=$(mktemp -d)
+make -j3 llvm
+python3 -m mah build ../demo-mahtab/src/main.mh --target release -o "$scratch/night-shelf.mahc"
+MAH_VM_FALLBACK="$scratch/missing" runtime-llvm/target/release/mah-llvm \
+  run --profile "$scratch/night-shelf.mahc" --render /
+```
+
+## Application benchmark — Mahtab and Night Shelf
+
+Use the real Night Shelf source at `../demo-mahtab/src/main.mh`, with its
+embedded templates and installed `pkg:mahtab` dependency. Record the
+Mahlang, demo, and locked dependency revisions for each run. Benchmark
+`--render /` and `--openapi` first. They exercise the framework and its
+standard-library dependencies without opening a network listener.
+
+- [ ] Run both commands directly on LLVM with a fallback executable that
+  fails if launched. Compare exit status and output with Python and Rust.
+  Compare OpenAPI output byte-for-byte. Normalize only the elapsed time in
+  the rendered page.
+- [ ] Record compile time, bytecode bytes by section, instruction and
+  native declaration counts, AOT code and launcher sizes, compressed
+  bundle size, and packaged native features. Measure process startup plus
+  workload time separately for an empty extraction cache and a populated
+  one. Label fallback runs explicitly and publish the sample count and
+  variation with the median.
+- [ ] Add a live loopback HTTP request benchmark after socket support lands.
+  Keep server startup and steady-state request timings separate.
+
+Baseline from December 16, 2026 on Linux x86-64, Intel i7-13620H.
+Mahlang `2f98fb3`, demo `4b3e07c`, and Mahtab dependency `26b6545`.
+
+| Build | Bytecode bytes | Instructions |
+|---|---:|---:|
+| Debug | 268,841 | 21,789 |
+| Release | 197,048 | 21,789 |
+| Release with SSA disabled | 197,053 | 21,790 |
+| Release with optimization disabled | 210,510 | 24,472 |
+
+The optimized release artifact declares 619 functions, 125 exception
+handlers, and 68 native declarations. The current LLVM driver rejects
+the program at the handler check. Its 2,012,378-byte bundle contains
+the compressed Rust fallback, and the standalone Rust bundle is
+4,197,671 bytes. The LLVM-packaged fallback took about 28 ms warm and
+58 ms cold to render the home page, and 41 ms warm and 75 ms cold for
+OpenAPI. These are whole-process fallback timings. Direct Rust execution
+of the same release bytecode took about 15 ms and 36 ms respectively.
+
+Keep the current phase estimates and exit-gate status in the progress
+sheet at the top of this checklist. Use completed inventory rows and exit
+checks as the basis for estimates.

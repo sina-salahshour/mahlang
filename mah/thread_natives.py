@@ -1,4 +1,4 @@
-"""M44 (docs/contracts/M44_threads.md #7.2): the `thread.*` natives behind
+"""M44 (docs/_archive/contracts/M44_threads.md #7.2): the `thread.*` natives behind
 std:thread. Each delegates to the calling VM's `VmThreads` (`ctx.thread`)
 and the process-wide `ThreadRuntime` (`ctx.thread.rt`, mah/thread_runtime.py).
 The std:thread wrapper validates argument values before calling these."""

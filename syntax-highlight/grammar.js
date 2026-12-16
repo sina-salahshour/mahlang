@@ -52,7 +52,7 @@ module.exports = grammar({
     // e.g. `while flag { ... }`, where `flag` must NOT swallow the loop
     // body as if it were struct fields). compiler/parser.py resolves this
     // with a stateful flag (`_struct_literal_allowed`, disabled specifically
-    // in condition/subject position -- see docs/V2_DESIGN.md's M2
+    // in condition/subject position -- see docs/_archive/V2_DESIGN.md's M2
     // milestone) that a context-free GLR grammar can't cheaply replicate
     // (see this milestone's scope note). Declaring the conflict here
     // instead lets GLR fork both interpretations at parse time and keep
@@ -239,7 +239,7 @@ module.exports = grammar({
     _type: ($) => choice($.named_type, $.function_type, seq("(", $._type, ")")),
 
     // M41s: a namespaced import's type is `lib.Point` (the preprocessor
-    // rewrites it; see docs/V2_DESIGN.md's M41s milestone).
+    // rewrites it; see docs/_archive/V2_DESIGN.md's M41s milestone).
     named_type: ($) =>
       prec.right(
         seq(
@@ -453,7 +453,7 @@ module.exports = grammar({
     block: ($) => seq("{", repeat($._stmt), "}"),
 
     // A bare, named `fn` declaration used as a statement (sugar for
-    // `let NAME = fn NAME(...) { ... }` -- see docs/V2_DESIGN.md's M1
+    // `let NAME = fn NAME(...) { ... }` -- see docs/_archive/V2_DESIGN.md's M1
     // milestone). Also the form `export fn ...` wraps.
     fn_stmt: ($) =>
       seq(

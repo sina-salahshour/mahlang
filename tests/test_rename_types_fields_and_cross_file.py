@@ -11,7 +11,7 @@ since M7) to cover:
     access (`p.x`), which stays deliberately refused (unsound without a
     real type system).
 
-See docs/V2_DESIGN.md's M11 milestone, `compiler/resolve.py`'s
+See docs/_archive/V2_DESIGN.md's M11 milestone, `compiler/resolve.py`'s
 `field_position_index`/`type_position_index` docstrings, and
 `lsp/analysis.py`'s `get_rename_edits`/`_rename_variable_cross_file`.
 

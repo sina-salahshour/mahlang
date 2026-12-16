@@ -155,8 +155,8 @@ the usual disassembly of the bytecode part.
 
 ## Threads
 
-M44 (docs/contracts/M44_threads.md, docs/MAHC_FORMAT.md §6.11), with M45's
-transactions (docs/contracts/M45_atomic.md), runs jobs on
+M44 (docs/_archive/contracts/M44_threads.md, docs/MAHC_FORMAT.md §6.11), with M45's
+transactions (docs/_archive/contracts/M45_atomic.md), runs jobs on
 real OS threads, so on this VM they run **in parallel** (the Python VM has
 the same semantics under the GIL). The design keeps every Mah heap
 single-threaded: values are `Rc`/`RefCell` and never cross threads; only

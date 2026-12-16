@@ -1,5 +1,5 @@
 """M43: packages from GitHub repositories (docs/PACKAGES.md,
-docs/contracts/M43_packages.md section 13). Everything here runs without
+docs/_archive/contracts/M43_packages.md section 13). Everything here runs without
 network: `mah install` is tested with real git against local bare
 repositories served over `file://` (`FakeGitHub`), and the compile-time
 tests install packages by hand (`fake_install`)."""

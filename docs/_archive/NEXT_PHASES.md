@@ -1,6 +1,8 @@
 # Mah: phases after M9
 
 Status: **historical design notes with shipped milestones and deferred work.**
+See [the current milestones](../NEXT_MILESTONES.md) for active follow-ups.
+
 Companion to [`V2_DESIGN.md`](V2_DESIGN.md) (milestones M0–M9: AST pipeline,
 heap frames/closures, structs, enums, pattern matching, expression-blocks,
 forgiving errors, LSP rename). Nothing here blocks M0–M9 starting, but each
@@ -14,11 +16,11 @@ something to bolt onto M7 itself.
 
 ## Milestone audit
 
-The [performance roadmap](PERFORMANCE_ROADMAP.md) records the current
+The [performance roadmap](../PERFORMANCE_ROADMAP.md) records the current
 LLVM runtime, its collector for strings and structs, and bytecode size
-work. The [package guide](PACKAGES.md) covers the library scaffold and
+work. The [package guide](../PACKAGES.md) covers the library scaffold and
 install locking. The checker now requires exported functions in
-`explicit` projects to declare inferred errors in [ERRORS.md](ERRORS.md).
+`explicit` projects to declare inferred errors in [ERRORS.md](../ERRORS.md).
 The editor grammars cover statement-position `retry`.
 
 The remaining groups below need their own implementation and acceptance
@@ -27,21 +29,21 @@ checks. The detailed sections and contracts retain the smaller follow-ups.
 | Area | Remaining work |
 |---|---|
 | Language and tooling | Collection patterns, runtime type tests and narrowing, and rename for resolved field accesses. |
-| Errors and reflection | Typing errors from iterator and formatting adapters, written Promise error parameters, remaining decorator and hook forms. See [ERRORS.md](ERRORS.md) and [REFLECTION.md](REFLECTION.md#not-in-scope-later). |
-| Packages | Dependency editing commands, additional sources, version solving and registries, shared cache, and signature verification. See [PACKAGES.md](PACKAGES.md#out-of-scope). |
+| Errors and reflection | Typing errors from iterator and formatting adapters, written Promise error parameters, remaining decorator and hook forms. See [ERRORS.md](../ERRORS.md) and [REFLECTION.md](../REFLECTION.md#not-in-scope-later). |
+| Packages | Dependency editing commands, additional sources, version solving and registries, shared cache, and signature verification. See [PACKAGES.md](../PACKAGES.md#out-of-scope). |
 | HTTP | The HTTP/2, streaming, upgrade, TLS, and response feature backlog in the [server contract](contracts/M42_http_server.md#7-deferred-and-what-the-framework-repository-gets). |
 | Framework | [Mahtab](https://github.com/sina-salahshour/mahtab) and [Night Shelf](https://github.com/sina-salahshour/demo-mahtab) have shipped in separate repositories. Their follow-up work is tracked there. |
 | Threads and transactions | The channel and semaphore extensions, stronger deadlock detection, nested rollback, diagnostics, and scheduler work listed below. |
 
 ## Match guards
 
-Landed as M20 -- see docs/V2_DESIGN.md's M20 entry. As sketched here, a
+Landed as M20 -- see docs/_archive/V2_DESIGN.md's M20 entry. As sketched here, a
 guard is one more failable check after the pattern's own, jumping to the
 next arm when it's falsy.
 
 ## Arrays / lists
 
-Landed as M19's `Vector` (and `Map`) -- see `docs/V2_DESIGN.md`'s M19 entry
+Landed as M19's `Vector` (and `Map`) -- see `docs/_archive/V2_DESIGN.md`'s M19 entry
 and `docs/MAHC_FORMAT.md` §6.9. What's still open from this sketch is
 pattern matching over them (the last bullet). The original sketch:
 
@@ -94,7 +96,7 @@ a note for whichever future phase tackles it.
 ## Traits / interfaces
 
 Landed as M12 — see `docs/TRAITS.md` for the design and
-`docs/V2_DESIGN.md`'s M12 entry for what changed. The earlier sketch here
+`docs/_archive/V2_DESIGN.md`'s M12 entry for what changed. The earlier sketch here
 proposed purely *structural* traits checked by the future type system; M12
 went **nominal** instead (Rust-style `trait` / `impl Tr for T` / inherent
 `impl T`, with runtime method dispatch), because method dispatch and the
@@ -107,7 +109,7 @@ the planned `for` desugaring.
 
 ## The type system
 
-**Superseded (2026-09-25) by [`TYPES.md`](TYPES.md)**, a static design:
+**Superseded (2026-09-25) by [`TYPES.md`](../TYPES.md)**, a static design:
 optional annotations, inference, generics, and three strictness levels.
 The runtime-types-as-values idea below is kept for a later narrowing/
 `match`-on-type phase.
@@ -204,46 +206,46 @@ phase isn't blocked or requiring rework later:
 
 ## Async: `detach` / `.await`
 
-Landed as M10 -- see docs/V2_DESIGN.md's M10 milestone for what shipped
-and docs/prototypes/async_model.py for the original validated spike this
+Landed as M10 -- see docs/_archive/V2_DESIGN.md's M10 milestone for what shipped
+and docs/_archive/prototypes/async_model.py for the original validated spike this
 is based on.
 
 ## `detach` on any expression
 
-Landed as M20 -- see docs/V2_DESIGN.md's M20 entry. The open question was
+Landed as M20 -- see docs/_archive/V2_DESIGN.md's M20 entry. The open question was
 settled as "stays a `Promise`": `detach { ... }` gives a Promise you
 `.await`, with no implicit awaiting when a Promise is used.
 
 ## Cross-file rename
 
-Landed as M11 -- see docs/V2_DESIGN.md's M11 milestone for what shipped
+Landed as M11 -- see docs/_archive/V2_DESIGN.md's M11 milestone for what shipped
 (a workspace-wide reverse-import-graph search, built on the preprocessor's
 own tolerant scanner, feeding a real `Parser`/`Resolver` pass per relevant
 file).
 
 ## Struct/enum/field rename
 
-Landed as M11, see docs/V2_DESIGN.md -- struct/enum type-name, enum
+Landed as M11, see docs/_archive/V2_DESIGN.md -- struct/enum type-name, enum
 variant-name, and struct/enum field-name rename in declarations/literals/
 explicit patterns. Type-name rename was single-file until M41s made types
 exportable; it is now cross-file the way function rename is (see
-docs/V2_DESIGN.md's M41s milestone), while variant and field rename stay
+docs/_archive/V2_DESIGN.md's M41s milestone), while variant and field rename stay
 single-file. Field-*access* rename (`p.x`) remains
 deliberately refused, unsound without a real type system -- still waits
-on `docs/NEXT_PHASES.md`'s own "The type system" section above.
+on `docs/_archive/NEXT_PHASES.md`'s own "The type system" section above.
 
 ## Errors and the standard library
 
 Designed 2026-09-28: typed, checked, inferred errors (`throw` /
-`try ... catch`) in [`ERRORS.md`](ERRORS.md), then the `std:` standard
+`try ... catch`) in [`ERRORS.md`](../ERRORS.md), then the `std:` standard
 library (json, csv, fs, process, random, math, path, time, async, regex,
-collections, socket, http) in [`STDLIB.md`](STDLIB.md). **M25 landed the
+collections, socket, http) in [`STDLIB.md`](../STDLIB.md). **M25 landed the
 errors design's syntax + runtime** (both VMs), and **M26 the static
 checker's error sets** (inference, `throws` checking, unhandled-error
 diagnostics; `ERRORS.md`'s "M26: what landed" lists what's still open).
 **M27 started the standard library**: `std:` imports, `extern fn`,
 native table versioning, and `std:math`; **M28 added `std:test` and
-`mah test`** ([`MAH_TEST.md`](MAH_TEST.md)), and **M29 the String
+`mah test`** ([`MAH_TEST.md`](../MAH_TEST.md)), and **M29 the String
 methods**, **M30 `std:path`, `std:json` and `std:csv`**, and **M31
 `std:random` (on a PRNG shared by both VMs) and `std:collections`**, and
 **M32 `std:regex`**, which completes Phase 1, and **M33 an async `input`**
@@ -252,18 +254,18 @@ cancellable timers), and **M35 `std:fs`** (with handles), and **M36
 `std:process`** (arguments, environment, running programs, `exit`), and
 **M41a type values, `##` docs, spread calls, `std:reflect` and
 `json.decode`**, and **M41b decorators as metadata**, and **M41c hooks,
-function-item impls and rest parameters** ([`REFLECTION.md`](REFLECTION.md)),
+function-item impls and rest parameters** ([`REFLECTION.md`](../REFLECTION.md)),
 and **M37 the `Bytes` type** (with `std:bytes` and binary `std:fs`), and
 **M38 `std:socket`** (TCP), and **M39 TLS, `std:url` and the `std:http`
 client**. The roadmap after it, in order (recorded at the user's request),
 is the next four sections.
-`std:test` and the `mah test` runner ([`MAH_TEST.md`](MAH_TEST.md)) come
+`std:test` and the `mah test` runner ([`MAH_TEST.md`](../MAH_TEST.md)) come
 right after errors and `std:` resolution.
 
 ## The HTTP server
 
-✅ Landed as M42 -- see docs/V2_DESIGN.md's M42 entry and
-docs/contracts/M42_http_server.md. Deferred: HTTP/2, `Upgrade`/WebSockets/1xx
+✅ Landed as M42 -- see docs/_archive/V2_DESIGN.md's M42 entry and
+docs/_archive/contracts/M42_http_server.md. Deferred: HTTP/2, `Upgrade`/WebSockets/1xx
 replies, streaming request bodies (they are read whole), response
 compression, Range requests, static files, cookie helpers,
 write timeouts, client certificates, SNI/several certificates,
@@ -286,7 +288,7 @@ on parameters reaching hooks with enough information, and async hooks.
 
 ## Packages from GitHub repositories
 
-Landed as M43 -- see docs/V2_DESIGN.md's M43 entry and docs/PACKAGES.md.
+Landed as M43 -- see docs/_archive/V2_DESIGN.md's M43 entry and docs/PACKAGES.md.
 Deferred: `mah add`/`mah remove`, hosts other than GitHub and `git = "url"`
 sources, semver ranges and version solving, a download cache shared between
 projects, package registries, several versions of one name
@@ -303,15 +305,15 @@ each, so installs are reproducible; imports then resolve a package name to
 its installed root.
 
 `mah init --lib` now scaffolds the package's public library entry and a
-test. See [the package guide](PACKAGES.md#the-library-entry).
+test. See [the package guide](../PACKAGES.md#the-library-entry).
 
 ## Optional multithreading for `detach`ed expressions
 
 ✅ Landed as M44 (M44a threads and shared variables, M44b channels, bytecode
 1.21) and M45 (`atomic { }` transactions replacing M44's `lock`, in the same
-unreleased 1.21) -- see docs/V2_DESIGN.md's M44a/M44b/M45 entries, the
-contracts docs/contracts/M44_threads.md and docs/contracts/M45_atomic.md, and
-the discussion paper docs/contracts/M44_threads_options.md. A `std:thread` Thread is a queue of
+unreleased 1.21) -- see docs/_archive/V2_DESIGN.md's M44a/M44b/M45 entries, the
+contracts docs/_archive/contracts/M44_threads.md and docs/_archive/contracts/M45_atomic.md, and
+the discussion paper docs/_archive/contracts/M44_threads_options.md. A `std:thread` Thread is a queue of
 jobs; `detach(t) expr` and `t.run(f, ...args)` run work on it, in an isolated
 VM, on a copy of every global and of what it captures, taken when the job is
 queued. `thread.ref` creates shared cells whose identity survives those
@@ -322,10 +324,10 @@ process-wide.
 Deferred (follow-ups):
 
 - Extending Rust's selective scalar snapshots to more jobs. P8 in the
-  [performance roadmap](PERFORMANCE_ROADMAP.md#p8-closure-and-thread-snapshot-costs)
+  [performance roadmap](../PERFORMANCE_ROADMAP.md#p8-closure-and-thread-snapshot-costs)
   already avoids copying unused globals for eligible jobs.
 - Acquire timeouts; `select` over several channels; `WaitGroup`.
-- From M45 (docs/contracts/M45_atomic.md §16): `or_else` (it needs nested
+- From M45 (docs/_archive/contracts/M45_atomic.md §16): `or_else` (it needs nested
   rollback of the write set) and nested rollback of an inner `atomic` left
   by a throw; `retry` inside implicit runtime calls (`to_string`,
   `Error.message`); making `ch.len()`/`s.available()` transactional (or

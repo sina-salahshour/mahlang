@@ -36,9 +36,9 @@ So far there are `std:math`, `std:path`, `std:json`, `std:csv`,
 `std:random`, `std:collections`, `std:regex`, `std:time`, `std:async`,
 `std:fs`, `std:process`, `std:bytes`, `std:socket`, `std:url`, `std:http`,
 `std:reflect` and `std:thread` (and `std:test`, see [Testing](/docs/testing)).
-See [the reference](/stdlib) for each one. The rest of the plan (an HTTP
-server, then a web framework) is in
-`docs/STDLIB.md` and `docs/NEXT_PHASES.md` in the repository.
+See [the reference](/stdlib) for each one. The repository's
+`docs/STDLIB.md` describes the implementation and `docs/NEXT_MILESTONES.md`
+tracks remaining work.
 
 ## `std:math`
 

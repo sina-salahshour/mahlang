@@ -236,7 +236,7 @@ class HoverStructEnumTests(unittest.TestCase):
 
 class HoverFieldTests(unittest.TestCase):
     """M11: field-name hover in declarations/literals/explicit patterns
-    (never plain field access -- see docs/V2_DESIGN.md's M11 milestone)."""
+    (never plain field access -- see docs/_archive/V2_DESIGN.md's M11 milestone)."""
 
     STRUCT_SRC = (
         "struct Point { x, y }\n"

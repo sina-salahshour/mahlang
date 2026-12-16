@@ -1,4 +1,4 @@
-"""M39 (docs/contracts/M39_http.md): TLS (`socket.start_tls`), `std:url`
+"""M39 (docs/_archive/contracts/M39_http.md): TLS (`socket.start_tls`), `std:url`
 and `std:http` -- what the .test.mh files can't cover: HTTPS against a
 local TLS server with a throwaway certificate authority (SSL_CERT_FILE
 names it, on both VMs), the native's argument errors, the bytecode minor

@@ -1491,7 +1491,7 @@ fn blank_request(conn: socket.Socket, tls: Bool) -> Request {
     }
 }
 
-# Reads one request into `req` (§3.5 of docs/contracts/M42_http_server.md).
+# Reads one request into `req` (§3.5 of docs/_archive/contracts/M42_http_server.md).
 fn parse_request(
     state: ServerState,
     conn: socket.Socket,

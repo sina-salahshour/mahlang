@@ -1,5 +1,5 @@
 """End-to-end behavioral tests for M9: block-scoped `defer` -- see
-docs/TESTING.md and docs/V2_DESIGN.md's M9 milestone ("`defer`").
+docs/TESTING.md and docs/_archive/V2_DESIGN.md's M9 milestone ("`defer`").
 
 `defer <stmt>` schedules `<stmt>` to run when the block it's written in
 exits (fallthrough, or a `return`/`break`/`continue` that jumps out of

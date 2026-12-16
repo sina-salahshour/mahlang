@@ -1,5 +1,5 @@
 """M43: the language server and `pkg:` imports (docs/PACKAGES.md,
-docs/contracts/M43_packages.md section 13, tests 36-40). Packages are
+docs/_archive/contracts/M43_packages.md section 13, tests 36-40). Packages are
 installed by hand (`fake_install`), so nothing here needs git."""
 
 from __future__ import annotations

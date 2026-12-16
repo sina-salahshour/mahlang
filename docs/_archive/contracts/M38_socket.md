@@ -199,7 +199,7 @@ description]` into SocketError, Socket methods buffering through the `buffer` fi
   reporting.
 
 ### Agent D: documentation
-Owns `docs/MAHC_FORMAT.md`, `docs/STDLIB.md`, `docs/V2_DESIGN.md`, `docs/NEXT_PHASES.md`,
+Owns `docs/MAHC_FORMAT.md`, `docs/STDLIB.md`, `docs/_archive/V2_DESIGN.md`, `docs/_archive/NEXT_PHASES.md`,
 `README.md`, `docs/RUST_VM.md`, `mah/project/templates/docs/mah-language.md`,
 `mah/project/templates/AGENTS.md`.
 - MAHC_FORMAT: title 1.18, §3 minor rule, §4.4 rows for the seven natives plus a paragraph

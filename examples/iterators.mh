@@ -1,5 +1,5 @@
 # A tour of ranges, range patterns, and the Iterable/Iterator prelude --
-# see the M17 milestone in docs/V2_DESIGN.md and mah/std/prelude.mh.
+# see the M17 milestone in docs/_archive/V2_DESIGN.md and mah/std/prelude.mh.
 
 # Ranges are values: `a..b` (exclusive), `a..=b` (inclusive), `a..`
 # (counts up forever), `..b`/`..=b` (no start, for `match` only).

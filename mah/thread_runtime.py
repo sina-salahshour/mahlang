@@ -1,7 +1,7 @@
-"""M44 (docs/contracts/M44_threads.md): the process-wide thread runtime of
+"""M44 (docs/_archive/contracts/M44_threads.md): the process-wide thread runtime of
 the Python VM -- jobs on other threads, shared variables, semaphores,
 channels, the wait-for graph and the quiescence rule. M45
-(docs/contracts/M45_atomic.md): the shared variables' store with versions,
+(docs/_archive/contracts/M45_atomic.md): the shared variables' store with versions,
 `atomic { }` transactions (TL2-style validation under the one runtime
 mutex), `retry` waits and the exclusivity token.
 
@@ -48,7 +48,7 @@ from .runtime_values import (
 
 
 class NotSendable(Exception):
-    """A strict copy met a Promise (docs/contracts/M44_threads.md #4.2)."""
+    """A strict copy met a Promise (docs/_archive/contracts/M44_threads.md #4.2)."""
 
 
 class Abandoned(BaseException):
@@ -67,7 +67,7 @@ STUCK_MESSAGE = "the wait can never finish: every thread is waiting"
 JOB_STUCK_MESSAGE = "the job never finished: it waits on a Promise nothing will settle"
 AWAIT_DEADLOCK_MESSAGE = "deadlock: this await would never end (it waits, through threads, for itself)"
 
-# -- M45: transactions (docs/contracts/M45_atomic.md #5, #6) ------------------
+# -- M45: transactions (docs/_archive/contracts/M45_atomic.md #5, #6) ------------------
 
 # A transaction that failed this many attempts runs its next one exclusive.
 ATOMIC_ATTEMPTS = 8
@@ -124,7 +124,7 @@ def _failed(error) -> PromiseInstance:
 
 
 # ---------------------------------------------------------------------------
-# Copies (docs/contracts/M44_threads.md #4.2)
+# Copies (docs/_archive/contracts/M44_threads.md #4.2)
 # ---------------------------------------------------------------------------
 
 _IMMUTABLE = (bool, str, Decimal, int, float, TypeValue, RefToken, _Absent)
@@ -435,7 +435,7 @@ class _StdinReader:
 
 
 class LineBuffer:
-    """A VM's stdout line buffer (docs/contracts/M44_threads.md #6.3): only
+    """A VM's stdout line buffer (docs/_archive/contracts/M44_threads.md #6.3): only
     whole lines reach the shared stdout, except at flush points."""
 
     __slots__ = ("vt", "pieces")
@@ -510,7 +510,7 @@ class VmThreads:
             self.internal -= 1
         return entry
 
-    # -- shared variables and transactions (docs/contracts/M45_atomic.md #6.3)
+    # -- shared variables and transactions (docs/_archive/contracts/M45_atomic.md #6.3)
 
     def get(self, task, k: int | RefToken, name: str | None, mode: int):
         tx = task.tx
@@ -763,7 +763,7 @@ class ThreadRuntime:
             vt.edge_tasks.discard(task.id)
         task.awaits_edge = False
 
-    # -- shared variables and transactions (docs/contracts/M45_atomic.md #6) --
+    # -- shared variables and transactions (docs/_archive/contracts/M45_atomic.md #6) --
 
     def new_ref(self, value) -> RefToken:
         try:

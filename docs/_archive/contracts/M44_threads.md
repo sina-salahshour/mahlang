@@ -1,14 +1,14 @@
 # M44 contract: threads (`std:thread`, `detach(t)`), shared variables and `lock`, channels — bytecode 1.21
 
 > This contract describes bytecode 1.21. Current Mah source uses
-> `thread.ref` for shared state. See the [standard library reference](../STDLIB.md#stdthread)
-> and [bytecode 1.22](../MAHC_FORMAT.md#611-threads-jobs-shared-variables-and-transactions-121).
+> `thread.ref` for shared state. See the [standard library reference](../../STDLIB.md#stdthread)
+> and [bytecode 1.22](../../MAHC_FORMAT.md#611-threads-jobs-shared-variables-and-transactions-121).
 
 
-> **Superseded in part by M45.** The `lock` construct, its opcodes `sharedlock`/`sharedunlock`, lock deadlock detection and the lock rules of §5 were replaced, before 0.4.0 shipped, by M45's `atomic { }` blocks (software transactional memory): see `docs/contracts/M45_atomic.md`. The M44 state is preserved on the git branch `m44-lock-block`. Everything else here (threads, jobs, copies, `shared let`, semaphores, channels, quiescence) still holds.
+> **Superseded in part by M45.** The `lock` construct, its opcodes `sharedlock`/`sharedunlock`, lock deadlock detection and the lock rules of §5 were replaced, before 0.4.0 shipped, by M45's `atomic { }` blocks (software transactional memory): see `docs/_archive/contracts/M45_atomic.md`. The M44 state is preserved on the git branch `m44-lock-block`. Everything else here (threads, jobs, copies, `shared let`, semaphores, channels, quiescence) still holds.
 
-Written by the thinker (`docs/DEVELOPMENT_WORKFLOW.md`) from the discussion paper
-`docs/contracts/M44_threads_options.md` and the user's binding decisions. It is the only spec the
+Written by the thinker (`docs/_archive/DEVELOPMENT_WORKFLOW.md`) from the discussion paper
+`docs/_archive/contracts/M44_threads_options.md` and the user's binding decisions. It is the only spec the
 coders work from. Nothing here is open: where a choice was made by judgment it says so, and §15
 lists every such choice for the user.
 
@@ -2397,9 +2397,9 @@ Golden (`tests/test_examples.py::test_threads`, after `test_http_server`):
 | `mah/format/formatter.py`, `tests/test_format.py` | 3 | §11.4 |
 | `docs/MAHC_FORMAT.md` | 3 | header "version 1.21"; §3 minor rule "(1.21) writes 21 when the file uses a `shared*` opcode or lists a `thread.*` native (every program importing std:thread)"; §4.4 the 19 rows of §7.2 and a prose block (§2.3, §6.7, §6.8); §4.6 the four rows of §7.1; §6.4 "pending" widened (§6.9); new **§6.11 Threads, jobs and shared variables** (§2.3, §4, §5.2, §6.1–§6.6 condensed, normative); §7 a **1.21** entry |
 | `docs/STDLIB.md` | 3 | new "## Phase 5: threads" with "### `std:thread`" before "## `std:test` and `mah test`" (API, copy rules, shared/lock, semaphores, channels, ThreadError table, "bytecode 1.21", "parallel on the Rust VM, concurrent on the Python VM") |
-| `docs/V2_DESIGN.md` | 3 | entries **M44a** and **M44b** after M43 (the decisions of §1, files, the 1.21 bump, test changes, judgment calls of §15, the M44
+| `docs/_archive/V2_DESIGN.md` | 3 | entries **M44a** and **M44b** after M43 (the decisions of §1, files, the 1.21 bump, test changes, judgment calls of §15, the M44
 compatibility notes of §3.1 including the `ThreadError` prelude name) and the Status paragraph: "M0 through M41c, M37 to M39, M41s, M42, M43 and M44a/M44b", "(currently 1.21)", `std:thread` in the module list, "threads (`std:thread`, `detach(t)`, `shared`/`lock`, channels) landed with M44" and the NEXT_PHASES pointer without "multithreaded `detach`" |
-| `docs/NEXT_PHASES.md` | 3 | "Optional multithreading" marked landed (M44, pointing to this contract), plus §16's deferred items as the follow-ups |
+| `docs/_archive/NEXT_PHASES.md` | 3 | "Optional multithreading" marked landed (M44, pointing to this contract), plus §16's deferred items as the follow-ups |
 | `docs/ERRORS.md` | 3 | `ThreadError` (prelude), its kinds (incl. `stuck` and the await `deadlock`), the job/lock sources of errors, a failed write-back during a throw never replacing the error, unobserved failed job Promises (order nondeterministic with several), and the **M44 compatibility notes** of §3.1 (`detach (x) expr` on one line, the two new `detach(t)` compile errors, the new prelude name `ThreadError`) |
 | `docs/RUST_VM.md` | 3 | a "Threads" section: `ThreadRuntime`, per-worker linking, `SendGraph`, shared stdout/handle tables |
 | `docs/FORMAT.md` | 3 | `detach(t)` spacing, `shared let`, `lock` |
@@ -2409,7 +2409,7 @@ compatibility notes of §3.1 including the `ThreadError` prelude name) and the S
 | `www/src/content/docs/async.md`, `standard-library.md`, `errors.md` | 3 | `detach(t)` + a link to threads; `std:thread` row; `ThreadError` |
 | `www/src/content/blog/v0-4-0-threads.md` (new) | 3 | changelog post (`tags: [changelog]`, `version: "0.4.0"`) on M44 — including a "Compatibility" paragraph with the §3.1 notes (a program declaring its own `ThreadError` type now gets the "built-in name" error) and the "random numbers in jobs" note of §4.3 — with a short "also since 0.3.0" list naming M42 (HTTP server) and M43 (packages) |
 
-Nothing in `mah-todo-demo` or the backend framework is touched. `docs/contracts/M44_threads_options.md`
+Nothing in `mah-todo-demo` or the backend framework is touched. `docs/_archive/contracts/M44_threads_options.md`
 stays as is.
 
 Order: Part 1 lands (`make test` green; `make test-rust` may fail only on 1.21 programs). Parts 2

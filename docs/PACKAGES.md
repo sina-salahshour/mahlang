@@ -1,7 +1,7 @@
 # Packages from GitHub repositories
 
-Landed as M43 (see `docs/V2_DESIGN.md`'s M43 entry; the design contract is
-`docs/contracts/M43_packages.md`). This is the user and implementer reference:
+Landed as M43 (see `docs/_archive/V2_DESIGN.md`'s M43 entry; the design contract is
+`docs/_archive/contracts/M43_packages.md`). This is the user and implementer reference:
 the manifest syntax, `pkg:` imports, `mah install`, the lock file, what's in
 `.mah/`, and every error message.
 

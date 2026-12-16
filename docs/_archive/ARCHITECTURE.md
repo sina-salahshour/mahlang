@@ -1,15 +1,14 @@
 # Mah Architecture
 
-> **Historical, describes v1 (pre-M0).** `docs/V2_DESIGN.md`'s M0 milestone
+> **Historical, describes v1 (pre-M0).** `docs/_archive/V2_DESIGN.md`'s M0 milestone
 > has landed: `compiler/` is now a hand-written lexer/parser/AST/resolve/
 > codegen pipeline, not the grammar-DSL-generated one described below, and
 > `actions.py` is gone. This document (and `GRAMMAR_DSL.md`) are kept as an
 > accurate record of v1 and of the `.lang` meta-compiler
 > (`compiler-generator/`, still present but no longer used to build
 > `compiler/` — see the M0 section of `V2_DESIGN.md` and the `lang` target
-> in `Makefile`). `RUNTIME.md`'s IR/memory-model section still describes
-> the current system accurately (M0 deliberately kept the same IR shape);
-> only its "no AST" framing is now specific to v1.
+> in `Makefile`). [IR and runtime](RUNTIME.md) records the original
+> instruction and memory model.
 
 Mah is a from-scratch language: a hand-rolled grammar-description language
 generates the lexer/parser/IR-generator, a flat-memory interpreter executes
@@ -29,7 +28,7 @@ script's own directory):
 
 1. **`compiler-generator/compiler/`** — the *meta-compiler*. It was itself
    generated (by hand-bootstrapping once, then regenerating itself) from
-   [`compiler-generator/compiler.lang`](../compiler-generator/compiler.lang),
+   [`compiler-generator/compiler.lang`](../../compiler-generator/compiler.lang),
    the grammar that describes the `.lang` file format. `generate.py` lives
    next to it, so `import compiler` inside `generate.py` picks up this copy.
    Its job: parse a `.lang` grammar file (e.g. `mah.lang`) into a token list

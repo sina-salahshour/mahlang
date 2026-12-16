@@ -28,7 +28,7 @@ docs/MAHC_FORMAT.md #3's "fail fast" and `tests/test_bytecode.py`'s
 checks stdout is still empty).
 
 Frames/tasks/promises/defer/methods/the scheduler are otherwise a direct
-port of the pre-M14 interpreter (see git history / docs/V2_DESIGN.md's
+port of the pre-M14 interpreter (see git history / docs/_archive/V2_DESIGN.md's
 M1/M9/M10/M12/M13 milestones for the *design* rationale, unchanged here) --
 M14 only changes: opcode names/shapes (the bytecode ones instead of
 codegen.py's IR tuples), frame slots start filled with the real `none`
@@ -1130,7 +1130,7 @@ def _execute(linked: LinkedProgram, test_slot: int | None = None, deadline: floa
     io = _IoHub(args, runtime=rt)
     rt.root_done = io.done
     vt = VmThreads(rt, 0, io, None)
-    rt.vms[0] = vt  # the main VM is live for the whole run (docs/contracts/M44_threads.md #6.10)
+    rt.vms[0] = vt  # the main VM is live for the whole run (docs/_archive/contracts/M44_threads.md #6.10)
     try:
         return _execute_with(linked, io, test_slot, deadline, vt)
     finally:
@@ -1142,7 +1142,7 @@ def _execute(linked: LinkedProgram, test_slot: int | None = None, deadline: floa
 
 
 def run_job(linked: LinkedProgram, rt, pool, job, vt):
-    """M44 (docs/contracts/M44_threads.md #6.5): run one job in a fresh job
+    """M44 (docs/_archive/contracts/M44_threads.md #6.5): run one job in a fresh job
     VM on the calling (worker) thread; `(ok, copied value)`."""
     io = _IoHub(rt.args, env=job.env, runtime=rt, owns_tables=False, done=vt.done)
     vt.io = io
@@ -1162,7 +1162,7 @@ def _execute_with(
     closure the top-level code stored in that main-frame slot, afterwards,
     and return its `TestOutcome`; `deadline` (a `time.monotonic()` value)
     stops it with `_Timeout`. M44: `threads` is this VM's `VmThreads`; with
-    `job`, this is a job VM (docs/contracts/M44_threads.md #6.5) that runs
+    `job`, this is a job VM (docs/_archive/contracts/M44_threads.md #6.5) that runs
     the job instead of the program and returns `(ok, copied value)`."""
     from .thread_runtime import (
         NOT_SENDABLE_MESSAGE,
@@ -1312,7 +1312,7 @@ def _execute_with(
     out = threads.out
 
     def make_job(closure: Closure, values: list):
-        """docs/contracts/M44_threads.md #2.3 steps 2-3: bind the arguments
+        """docs/_archive/contracts/M44_threads.md #2.3 steps 2-3: bind the arguments
         here, then copy what the job needs (#4.1). May raise NotSendable."""
         label = f"'{closure.name}'" if closure.name else "function"
         bound = _bind_params(closure.param_count, closure.params, values, [], label, closure.rest)
@@ -1447,7 +1447,7 @@ def _execute_with(
         sub_task = Task(pc=closure.code_address, current_frame=frame)
         if stepping:
             # M44/M45: an implicit runtime call belongs to its caller's task
-            # (the same identity and transaction, docs/contracts/M45_atomic.md
+            # (the same identity and transaction, docs/_archive/contracts/M45_atomic.md
             # #6.2).
             sub_task.id = stepping[-1].id
             sub_task.tx = stepping[-1].tx
@@ -1516,7 +1516,7 @@ def _execute_with(
             else:
                 promise.resolve(payload)
             return
-        # M44 (docs/contracts/M44_threads.md #6.2): thread-runtime completions.
+        # M44 (docs/_archive/contracts/M44_threads.md #6.2): thread-runtime completions.
         if what == "stuck":
             for waiting in rt.take_stuck(threads):
                 waiting.fail(thread_error("stuck", STUCK_MESSAGE))
@@ -2246,7 +2246,7 @@ def _execute_with(
         return out
 
     def run_job_body():
-        """docs/contracts/M44_threads.md #6.5: the job's root task, then the
+        """docs/_archive/contracts/M44_threads.md #6.5: the job's root task, then the
         job's event loop; `(ok, copied value)`."""
         nonlocal main_task
         for type_name, method_name, trait, closure, is_method in job.methods:

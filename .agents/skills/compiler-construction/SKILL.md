@@ -5,16 +5,16 @@ description: Reference concepts and terminology for designing/implementing langu
 
 # Compiler construction concepts for Mah v2
 
-Grounded in Mah's actual gaps — see `docs/RUNTIME.md`'s "why this breaks
-recursion and closures" before anything here. This is a concept/vocabulary
-reference for the redesign, not a step-by-step workflow.
+This is a concepts reference for extending Mah's compiler or runtimes.
+Use `docs/MAHC_FORMAT.md` and the implementation for current behavior.
+The original flat-memory design is recorded in `docs/_archive/RUNTIME.md`.
 
 ## Activation records (stack frames)
 
-The fix for "every variable gets one address forever" (`docs/RUNTIME.md`):
+The fix for "every variable gets one address forever" (`docs/_archive/RUNTIME.md`):
 allocate a fresh **frame** per call, addressed relative to a **frame
-pointer (FP)** that changes every call, instead of Mah's current fixed
-global addresses. A frame typically holds: parameters, locals, saved return
+pointer (FP)** that changes every call, instead of the fixed
+global addresses used in Mah v1. A frame typically holds: parameters, locals, saved return
 address, and (see below) a way to reach enclosing frames.
 
 ## Static and dynamic chain pointers (SCP / DCP)
@@ -119,14 +119,14 @@ have whatever compiles the final expression-statement write into it instead
 of discarding it. `if`/`match` as expressions are the same idea one level up
 — every arm/branch writes into the same result slot before falling through
 to a shared join point. This composes directly with Mah's existing
-backpatching machinery (`docs/RUNTIME.md`); the new piece is *threading a
+backpatching machinery (`docs/_archive/RUNTIME.md`); the new piece is *threading a
 destination address into* block/arm compilation, not the jump patching
 itself.
 
 ## AST vs. direct syntax-directed translation
 
-Mah today has no AST at all (`docs/ARCHITECTURE.md`) — actions fire and
-emit code *while parsing*. Forgiving error recovery, rename, and multi-pass
+Mah v1 emitted code while parsing. The current pipeline uses an AST
+with separate resolution and code generation. Forgiving error recovery, rename, and multi-pass
 analysis (e.g. "resolve all enum/struct type names before compiling
 function bodies that reference them, regardless of declaration order") are
 all much easier with a real AST as an intermediate representation: parse
@@ -145,7 +145,7 @@ while implementing a specific feature.
 Needs, at minimum: an unambiguous mapping from "the symbol under the
 cursor" to **every token that refers to the same declaration**, including
 across files (Mah's module system renames on import — see
-`docs/ARCHITECTURE.md`'s preprocessor section — so a rename in an exported
+`docs/_archive/ARCHITECTURE.md`'s preprocessor section — so a rename in an exported
 declaration must also account for how importers reference it, not just
 occurrences in the declaring file). This is naturally the same scope-tree
 problem `_build_scopes` in `lsp/analysis.py` already solves for
@@ -153,5 +153,5 @@ go-to-definition — extending it to "find all references" is the
 incremental step; the harder part is making sure it agrees with whatever
 the v2 compiler's *own* (presumably now AST-based) scope resolution does,
 rather than being a third independent reimplementation of scoping (Mah
-already has two that can drift — see `docs/ARCHITECTURE.md`'s "Tooling"
+already has two that can drift — see `docs/_archive/ARCHITECTURE.md`'s "Tooling"
 section).

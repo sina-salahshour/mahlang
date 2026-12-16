@@ -8,7 +8,7 @@ version: "0.0.2"
 
 This release replaces the generated-parser prototype with a completely
 hand-written compiler pipeline, and lands the core of the language as it
-exists today (milestones M0 through M8 in `docs/V2_DESIGN.md`).
+exists today (milestones M0 through M8 in `docs/_archive/V2_DESIGN.md`).
 
 ## Hand-written lexer, parser, and a real calling convention
 

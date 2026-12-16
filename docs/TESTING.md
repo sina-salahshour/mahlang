@@ -42,9 +42,8 @@ useful while iterating on one area.
 
 ## The policy — read this before finishing any milestone
 
-**Every milestone in `docs/V2_DESIGN.md` (and anything in
-`docs/NEXT_PHASES.md` once scheduled) must land with tests, not just an
-`examples/*.mh` addition.** An example file is for a human to read and run
+**Every implementation milestone must land with tests.** An example file
+under `examples/` is for a human to read and run
 by hand; it is not checked by `make test` and will not catch a regression
 by itself. Concretely, when you add or change language behavior:
 
@@ -69,7 +68,7 @@ by itself. Concretely, when you add or change language behavior:
    subagent (see `.claude/skills/mah-add-feature/SKILL.md`) — the task
    handed to a subagent should explicitly say "add tests to
    tests/test_language.py" and list the scenarios, the same way you'd
-   list them for `examples/*.mh` today. `docs/V2_DESIGN.md`'s milestone
+   list them for `examples/*.mh` today. `docs/_archive/V2_DESIGN.md`'s milestone
    writeups already record which manual scenarios were checked for M0/M1
    (written before this policy existed) — from M2 onward those scenarios
    should be actual test functions, not just prose in the design doc.

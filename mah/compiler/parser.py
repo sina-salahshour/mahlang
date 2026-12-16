@@ -1,5 +1,5 @@
 """Hand-written recursive-descent parser for Mah (replaces the generated
-LL(1) table-driven parser -- see docs/V2_DESIGN.md's M0 milestone).
+LL(1) table-driven parser -- see docs/_archive/V2_DESIGN.md's M0 milestone).
 
 Produces the AST in ast_nodes.py; does not emit any code itself (that's
 resolve.py + codegen.py). Precedence chain matches v1's grammar exactly
@@ -149,7 +149,7 @@ _MULTIPLICATIVE_OPS = {
 # which only *accepts* strictly more valid-v1-equivalent programs.
 _EXPR_STOPPERS = {TokenType.SEMICOLON, TokenType.BRACE_CLOSE, TokenType.EOF}
 
-# M44 (docs/contracts/M44_threads.md #3.1): after `detach (x)`, a token of one
+# M44 (docs/_archive/contracts/M44_threads.md #3.1): after `detach (x)`, a token of one
 # of these types on the same line starts the operand of the thread form
 # `detach(t) expr` (BRACE_OPEN only where a struct literal is allowed).
 _DETACH_THREAD_OPERAND_START = {
@@ -239,7 +239,7 @@ class Parser:
         # end to tell `x[0]` (indexing) from `x` then a `[...]` literal
         # starting the next statement.
         self._prev: Token | None = None
-        # See docs/V2_DESIGN.md's M2 milestone: a bare struct literal is
+        # See docs/_archive/V2_DESIGN.md's M2 milestone: a bare struct literal is
         # disallowed directly in an `if`/`while` condition position (the
         # same restriction Rust and Go apply), since `if x { ... }` would
         # otherwise be ambiguous between "struct literal on x" and "if-body
@@ -253,7 +253,7 @@ class Parser:
         # M6: syntax errors collected during parsing instead of raised --
         # `(message, position)` per error, in the order encountered. Kept
         # separate from `Resolver`'s errors on purpose (resolve stays
-        # single-exception, stop-at-first-error -- see docs/V2_DESIGN.md's
+        # single-exception, stop-at-first-error -- see docs/_archive/V2_DESIGN.md's
         # M6 milestone for why forgiving-ness is parser-only).
         self.errors: list[tuple[str, int]] = []
 
@@ -297,7 +297,7 @@ class Parser:
 
     def _parse_block_items(self, end_type: TokenType) -> tuple:
         """Shared item-parsing loop for both a top-level program and a
-        `{ }` block -- see docs/V2_DESIGN.md's M5 milestone for the exact
+        `{ }` block -- see docs/_archive/V2_DESIGN.md's M5 milestone for the exact
         disambiguation rule this implements (matching Rust's): a
         block-shaped statement (`if`/`match`/bare `{ }`) needs no trailing
         `;` unless it's the last item in its enclosing block, in which case
@@ -434,7 +434,7 @@ class Parser:
                     # of the design doc's own worked examples). FieldAccess is
                     # exempted too, specifically for `.await` used as a bare
                     # statement (`sleep_async(ms).await` / `p.await` followed by
-                    # more code, no semicolon) -- see docs/NEXT_PHASES.md's
+                    # more code, no semicolon) -- see docs/_archive/NEXT_PHASES.md's
                     # "Async" section's own worked examples, none of which use
                     # semicolons.
                     #
@@ -459,7 +459,7 @@ class Parser:
                 # about to reject, so this is precise enough without the
                 # string-parsing round-trip. Recovery granularity is this
                 # whole item (e.g. one `let`, one `match`), never a
-                # sub-expression -- see docs/V2_DESIGN.md's M6 milestone.
+                # sub-expression -- see docs/_archive/V2_DESIGN.md's M6 milestone.
                 error_position = self.current.position
                 self.errors.append((str(exc), error_position))
                 stmts.append(
@@ -501,7 +501,7 @@ class Parser:
         return nxt.type is TokenType.LET and self._next_on_same_line(tok, nxt)
 
     def _at_atomic(self, tok: Token) -> bool:
-        """M45 (docs/contracts/M45_atomic.md #2.2): `tok` (the current ID
+        """M45 (docs/_archive/contracts/M45_atomic.md #2.2): `tok` (the current ID
         token) is the keyword `atomic` iff struct literals are allowed here,
         a `{` follows on the same line, and what follows the `{` is neither
         `}` nor `ID :` (those stay a struct literal of a struct `atomic`)."""
@@ -791,7 +791,7 @@ class Parser:
     def _parse_defer_stmt(self) -> DeferStmt:
         """M9: `defer <stmt>` desugars into pushing a synthesized, always-
         anonymous, zero-param `FnExpr` wrapping the deferred statement's
-        body -- see docs/V2_DESIGN.md's M9 milestone (whose grammar sketch
+        body -- see docs/_archive/V2_DESIGN.md's M9 milestone (whose grammar sketch
         is `defer_stmt := "defer" stmt`, a general statement). Surface
         forms: a `_STATEMENT_LEADING` statement (most commonly
         `defer print(...)`, but any of `let`/`return`/`break`/`continue`/
@@ -896,7 +896,7 @@ class Parser:
 
     def _parse_condition_expr(self):
         """Parse an `if`/`while`/`elif` condition with bare struct-literal
-        parsing disabled (see docs/V2_DESIGN.md's M2 milestone) -- the
+        parsing disabled (see docs/_archive/V2_DESIGN.md's M2 milestone) -- the
         classic `if x { ... }` ambiguity between a struct literal on `x`
         and the if-body block. Parenthesizing (`if (X { ... }.f) { ... }`)
         re-enables struct-literal parsing inside the parens."""
@@ -2097,7 +2097,7 @@ class Parser:
         desugaring `defer` uses for its body, so the whole expression runs
         in the new task and captures enclosing variables by reference.
 
-        M44 (docs/contracts/M44_threads.md #3.1): `detach(t) expr` runs `expr`
+        M44 (docs/_archive/contracts/M44_threads.md #3.1): `detach(t) expr` runs `expr`
         on the thread `t` -- the thread form, recognized when the `)` is
         followed, on the same line, by a token that starts an operand (see
         `_DETACH_THREAD_OPERAND_START`). Its operand is always wrapped in a

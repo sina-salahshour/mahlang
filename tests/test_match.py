@@ -1,6 +1,6 @@
 """End-to-end behavioral tests for M4: `match` statements and patterns
 (literal, wildcard, binding, struct, enum, `some`/`none`) -- see
-docs/TESTING.md and docs/V2_DESIGN.md's M4 milestone.
+docs/TESTING.md and docs/_archive/V2_DESIGN.md's M4 milestone.
 
 `match` is a statement in M4, not yet an expression (that's M5's "blocks as
 expressions" job) -- these tests only ever call `match` for its side

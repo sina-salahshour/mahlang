@@ -54,7 +54,7 @@ def generate_code(input_str: str, pp) -> CodeBuffer:
         # tool -- the LSP -- can report every syntax mistake in one pass),
         # but `mah build`/`run` still refuse outright to build/execute a
         # program with any parse error, collected or not -- see
-        # docs/V2_DESIGN.md's M6 milestone. Fold every collected error into
+        # docs/_archive/V2_DESIGN.md's M6 milestone. Fold every collected error into
         # one SyntaxError message (each position already substituted with
         # its real file#line:col label) so it composes with the single-
         # exception handling `main()`'s outer `except` block already does.

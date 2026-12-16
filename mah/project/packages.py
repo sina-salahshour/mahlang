@@ -1,4 +1,4 @@
-"""M43 (docs/PACKAGES.md, docs/contracts/M43_packages.md): packages from
+"""M43 (docs/PACKAGES.md, docs/_archive/contracts/M43_packages.md): packages from
 GitHub repositories -- the lock file `mah-lock.toml`, the installed state
 `.mah/installed.toml`, the content hash, and `PackageContext`, which
 resolves `pkg:` imports for the preprocessor and the LSP.

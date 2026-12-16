@@ -1,4 +1,4 @@
-"""M41s -- module-scoped type names (docs/V2_DESIGN.md's M41s milestone).
+"""M41s -- module-scoped type names (docs/_archive/V2_DESIGN.md's M41s milestone).
 
 An imported module's top-level `struct`/`enum`/`trait` names are renamed
 like its `fn`/`let` names (`__mah_m{idx}_{Name}`), exported with `export

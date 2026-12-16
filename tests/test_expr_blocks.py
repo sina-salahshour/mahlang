@@ -1,6 +1,6 @@
 """End-to-end behavioral tests for M5: `if`/`match`/bare `{ }` blocks as
 expressions, and the implicit-return-via-tail this gives function bodies --
-see docs/TESTING.md and docs/V2_DESIGN.md's M5 milestone.
+see docs/TESTING.md and docs/_archive/V2_DESIGN.md's M5 milestone.
 
 These are the scenarios manually verified while landing M5; see that
 milestone's write-up for the exact parsing algorithm (`_parse_block_items`)
@@ -101,7 +101,7 @@ class ImplicitReturnTests(unittest.TestCase):
 
 class RegressionTests(unittest.TestCase):
     """The exact pre-M5 statement styles that must keep working byte-for-
-    byte -- see docs/V2_DESIGN.md's M5 milestone for why this is safe."""
+    byte -- see docs/_archive/V2_DESIGN.md's M5 milestone for why this is safe."""
 
     def test_block_shaped_statement_not_last_needs_no_semicolon(self):
         src = """
@@ -141,7 +141,7 @@ class DeepCompositionTests(unittest.TestCase):
 
 class WideningTests(unittest.TestCase):
     """M5 deliberately widens accepted syntax in two ways -- see
-    docs/V2_DESIGN.md's M5 milestone. Neither breaks any pre-existing
+    docs/_archive/V2_DESIGN.md's M5 milestone. Neither breaks any pre-existing
     program; both simply fall out of unifying statement-parsing into the
     general expression grammar."""
 

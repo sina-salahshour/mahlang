@@ -4,7 +4,7 @@ go-to-definition (rebuilt on the resolver's own `Symbol`/`position_index`
 records instead of the old, independent token-scanning scope model) and
 rename (new).
 
-See docs/V2_DESIGN.md's M7 milestone. Scope, deliberately not covered here
+See docs/_archive/V2_DESIGN.md's M7 milestone. Scope, deliberately not covered here
 (both by this test file and by the feature itself, as of M7):
 
   - renaming a struct/enum type name or a struct/enum field name -- those
@@ -14,7 +14,7 @@ See docs/V2_DESIGN.md's M7 milestone. Scope, deliberately not covered here
 
 M11 note: scenario 8 below (`CrossFileRenameRefusalTests`) originally
 asserted that a symbol from an import refused rename outright -- M11 lifts
-that restriction (see docs/V2_DESIGN.md's M11 milestone and
+that restriction (see docs/_archive/V2_DESIGN.md's M11 milestone and
 `tests/test_rename_types_fields_and_cross_file.py` for full cross-file
 rename coverage), so this scenario now asserts the opposite: the rename
 succeeds and correctly spans both files. Kept here (renamed to

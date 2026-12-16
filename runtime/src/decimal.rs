@@ -55,7 +55,7 @@ enum Coeff {
 }
 
 /// See the module docs. The representation is private; see
-/// docs/RUNTIME.md for the design (small inline fast path,
+/// docs/_archive/RUNTIME.md for the design (small inline fast path,
 /// `bigint::BigUint` fallback).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Decimal {
@@ -570,7 +570,7 @@ impl Decimal {
         round_result(self.neg, r, e, false)
     }
 
-    /// Python `Decimal.__pow__`, correctly rounded -- see docs/RUNTIME.md.
+    /// Python `Decimal.__pow__`, correctly rounded -- see docs/_archive/RUNTIME.md.
     pub fn pow(&self, other: &Decimal) -> DecResult {
         let a = self;
         let b = other;

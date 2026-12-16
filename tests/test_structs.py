@@ -2,7 +2,7 @@
 literals, and field read/write (reference semantics, chained field access,
 the if/while struct-literal-ambiguity restriction, and compile-time
 literal validation vs. runtime access validation). See
-docs/TESTING.md and docs/V2_DESIGN.md's M2 milestone.
+docs/TESTING.md and docs/_archive/V2_DESIGN.md's M2 milestone.
 """
 
 import os

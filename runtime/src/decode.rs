@@ -319,7 +319,7 @@ pub enum RawInstr {
     /// M44 (1.21): assign a shared variable (in a transaction: its working
     /// value; else a plain atomic write)
     SharedSet { index: u64, name: usize, src: Addr },
-    /// M45 (1.21, redefined; docs/contracts/M45_atomic.md #6.3): begin or
+    /// M45 (1.21, redefined; docs/_archive/contracts/M45_atomic.md #6.3): begin or
     /// join a transaction
     AtomicBegin,
     /// M45: the body finished -- commit (outermost) or leave a joined block

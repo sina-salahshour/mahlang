@@ -1,7 +1,7 @@
 # M42 contract: the HTTP server (`std:http`'s server side) and server TLS, bytecode 1.20
 
-`docs/NEXT_PHASES.md`'s "The HTTP server", the next step after M39 (`docs/contracts/M39_http.md`).
-Written by the thinker (`docs/DEVELOPMENT_WORKFLOW.md`) for **two coders working in parallel**:
+`docs/_archive/NEXT_PHASES.md`'s "The HTTP server", the next step after M39 (`docs/_archive/contracts/M39_http.md`).
+Written by the thinker (`docs/_archive/DEVELOPMENT_WORKFLOW.md`) for **two coders working in parallel**:
 
 - **Part A, "server core"**: pure Mah in `mah/std/http.mh` (no new natives): the server API,
   request parsing, response writing, keep-alive, `Expect: 100-continue`, form and multipart
@@ -121,8 +121,8 @@ B writes it (§4.7, `HttpsServerTests`) guarded by a skip until Part A has lande
 | `tests/test_examples.py` | golden test `test_http_server` after `test_http_client` |
 | `tests/test_bytecode.py` | one line in the per-example minor map: `"http_server.mh": 20` (see §5) |
 | `docs/STDLIB.md` | the `### std:http` section only (§3.12) |
-| `docs/V2_DESIGN.md` | the new M42 entry and the Status paragraph (§3.12; includes Part B's text) |
-| `docs/NEXT_PHASES.md` | "The HTTP server" marked landed |
+| `docs/_archive/V2_DESIGN.md` | the new M42 entry and the Status paragraph (§3.12; includes Part B's text) |
+| `docs/_archive/NEXT_PHASES.md` | "The HTTP server" marked landed |
 | `mah/project/templates/docs/mah-language.md` | the `std:http` paragraph and the "Not available" bullet |
 | `www/src/content/std/http.md`, `www/src/content/docs/standard-library.md` (http part) | server section |
 
@@ -728,10 +728,10 @@ stopped with 0 connections
   error mapping and `on_error`, shutdown, concurrency, TLS via `socket.tls_server_config`). Change
   "One connection per request ... no keep-alive" to say it is the **client** that uses one
   connection per request.
-- `docs/V2_DESIGN.md`: a new item after M39's (`45. **M42 — the HTTP server and server TLS. ✅
+- `docs/_archive/V2_DESIGN.md`: a new item after M39's (`45. **M42 — the HTTP server and server TLS. ✅
   Landed.**`) in the style of M38/M39: design (Mah over std:socket, shared wire helpers), the
   surface, limits/statuses, shutdown, tests; **and these two bullets verbatim for Part B**:
-  - "**Server TLS** (`docs/contracts/M42_http_server.md` Part B), both VMs: `socket.
+  - "**Server TLS** (`docs/_archive/contracts/M42_http_server.md` Part B), both VMs: `socket.
     tls_server_config(cert_path, key_path)` loads a PEM chain and key once into the socket table
     (Python: an `ssl.SSLContext(PROTOCOL_TLS_SERVER)`, TLS 1.2+; Rust: an
     `Arc<rustls::ServerConfig>`, ring provider) and checks them, failing with kind `tls_config`;
@@ -744,8 +744,8 @@ stopped with 0 connections
     tests use 21, `sockets.mh`/`http_client.mh` expected minors 20."
   Status paragraph: add M42, "currently 1.20", and "the HTTP server" leaves the "what comes next"
   list (GitHub packages and multithreaded `detach` remain; the framework is a separate repository).
-- `docs/NEXT_PHASES.md` "The HTTP server": `Landed as M42 -- see docs/V2_DESIGN.md's M42 entry
-  and docs/contracts/M42_http_server.md.` plus one line on what was deferred (§7). In "A
+- `docs/_archive/NEXT_PHASES.md` "The HTTP server": `Landed as M42 -- see docs/_archive/V2_DESIGN.md's M42 entry
+  and docs/_archive/contracts/M42_http_server.md.` plus one line on what was deferred (§7). In "A
   NestJS/Hono-style web framework" add one sentence: it will live in a separate repository, built
   on `http.serve`'s `fn(Request) -> Reply` handlers.
 - `mah/project/templates/docs/mah-language.md`: a server paragraph and example under `std:http`;
@@ -767,7 +767,7 @@ stopped with 0 connections
 `docs/RUST_VM.md` (the rustls line), the template's `std:socket` paragraph,
 `www/src/content/std/socket.md`, the std:socket paragraph of `www/src/content/docs/standard-library.md`.
 
-Do **not** touch `mah/std/http.mh`, `examples/`, `docs/V2_DESIGN.md`, `docs/NEXT_PHASES.md`.
+Do **not** touch `mah/std/http.mh`, `examples/`, `docs/_archive/V2_DESIGN.md`, `docs/_archive/NEXT_PHASES.md`.
 
 ### 4.2 The natives (normative; MAHC_FORMAT §4.4 gets these rows)
 
@@ -982,7 +982,7 @@ file / `no certificate` / `encrypted` / `no private key` errors via std:fs temp 
 | file | Part A | Part B | rule |
 |---|---|---|---|
 | `docs/STDLIB.md` | `### std:http` | `### std:socket` | disjoint sections |
-| `docs/V2_DESIGN.md` | whole M42 entry + Status | — | A writes B's two bullets verbatim (§3.12) |
+| `docs/_archive/V2_DESIGN.md` | whole M42 entry + Status | — | A writes B's two bullets verbatim (§3.12) |
 | `docs/MAHC_FORMAT.md` | — | all | |
 | `runtime/tests/vm_diff.py` | case after `std_tls_url_http` | case after `std_socket` | disjoint hunks |
 | `tests/test_bytecode.py` | adds `"http_server.mh": 20` | `sockets.mh`/`http_client.mh` → 20, unsupported → 21 | whoever lands second keeps all three at 20; A writes 20 even if B isn't in yet (that one assertion fails only until B lands — note it in A's report) |

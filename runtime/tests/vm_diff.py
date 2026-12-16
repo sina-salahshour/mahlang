@@ -999,8 +999,8 @@ print(server.connections() >= 0)
 server.close()
 print(server.connections())
 """, b""),
-    # M44 (docs/contracts/M44_threads.md #12.2) / M45
-    # (docs/contracts/M45_atomic.md #12.2): threads, shared variables,
+    # M44 (docs/_archive/contracts/M44_threads.md #12.2) / M45
+    # (docs/_archive/contracts/M45_atomic.md #12.2): threads, shared variables,
     # `atomic { }` transactions and `retry`, semaphores and channels. No case
     # has more than one unobserved failing job (M44 #2.3).
     ("thread_scalar_snapshot", """
@@ -1702,7 +1702,7 @@ print(try { csv.parse("a\\n\\"b") } catch { e => { e.message() } })
 
 
 # Multi-file programs: {file name: source}; `main.mh` is the entry point.
-# M45 (docs/contracts/M45_atomic.md #12.2 `threads_modules`, T13b): a module's
+# M45 (docs/_archive/contracts/M45_atomic.md #12.2 `threads_modules`, T13b): a module's
 # `atomic {` and `retry` stay keywords although the module declares a
 # `struct atomic` / `fn retry` (the preprocessor must not mangle them).
 MODULE_PROGRAMS: list[tuple[str, dict[str, str], bytes]] = [

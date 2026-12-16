@@ -1,4 +1,4 @@
-"""M38 (docs/contracts/M38_socket.md): `std:socket` (TCP) -- the natives'
+"""M38 (docs/_archive/contracts/M38_socket.md): `std:socket` (TCP) -- the natives'
 argument errors, the checker's view of the module, the bytecode minor (1.18)
 and the "pending I/O keeps the program running" rule, on whichever VM
 `MAH_TEST_VM` selects. The behavior of every function is covered by

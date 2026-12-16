@@ -1,6 +1,6 @@
 """Unit tests for compiler/parser.py's AST shape -- these pin down the
 precedence/associativity chain and the `fn`-desugaring rule described in
-docs/V2_DESIGN.md's M1 milestone, independent of running any code (see
+docs/_archive/V2_DESIGN.md's M1 milestone, independent of running any code (see
 test_language.py for behavioral/end-to-end coverage of the same rules).
 """
 
@@ -109,7 +109,7 @@ def parse_match_stmt(source: str) -> MatchStmt:
     """Parse a program consisting of a single bare `match` and return its
     `MatchStmt` node. M5 note: since `match` now parses through the general
     expression grammar (so it can be used as an expression -- see
-    docs/V2_DESIGN.md's M5 milestone), a bare `match` that is the last (here
+    docs/_archive/V2_DESIGN.md's M5 milestone), a bare `match` that is the last (here
     the *only*) item in a block with no trailing `;` is that block's *tail*
     -- and `parse_program` folds a top-level program's tail into a
     discarded `ExprStmt`, since nothing consumes a program's value. So the
@@ -201,7 +201,7 @@ class ExprBlockParsingTests(unittest.TestCase):
     def test_bare_block_used_mid_block_needs_no_semicolon(self):
         # A block-shaped statement (if/match/bare block) not last in its
         # block is wrapped as ExprStmt(value=IfStmt(...)) -- see
-        # docs/V2_DESIGN.md's M5 milestone: it needs no semicolon here
+        # docs/_archive/V2_DESIGN.md's M5 milestone: it needs no semicolon here
         # (this is the critical pre-M5 regression check), it just isn't a
         # bare top-level IfStmt any more the way M0-M4 emitted it.
         (if_stmt, print_stmt) = parse('if true { print("a") }\nprint("b")')
@@ -228,7 +228,7 @@ class ExprBlockParsingTests(unittest.TestCase):
 
     def test_bare_expression_statement_requires_semicolon_unless_last(self):
         # M6 update (deliberate, not a bug being papered over -- see
-        # docs/V2_DESIGN.md's M6 milestone): `parse()` (a bare
+        # docs/_archive/V2_DESIGN.md's M6 milestone): `parse()` (a bare
         # `parse_program()` call) no longer *raises* on this mistake --
         # the parser is now forgiving, so a missing-semicolon error is
         # collected into `parser.errors` instead of aborting the parse.
@@ -266,7 +266,7 @@ class CallTests(unittest.TestCase):
 
 class DetachParsingTests(unittest.TestCase):
     """M10: `detach`'s operand must already be a call expression -- see
-    docs/V2_DESIGN.md's M10 milestone for why this is parsed by directly
+    docs/_archive/V2_DESIGN.md's M10 milestone for why this is parsed by directly
     consuming `ID ( args )` rather than through the general expression
     grammar."""
 
@@ -671,7 +671,7 @@ def _parse_with_parser(source: str):
 
 
 class ThreadSyntaxTests(unittest.TestCase):
-    """M44 (docs/contracts/M44_threads.md #3.1, #5.1)."""
+    """M44 (docs/_archive/contracts/M44_threads.md #3.1, #5.1)."""
 
     def parse(self, source: str):
         program, parser = _parse_with_parser(source)
@@ -761,7 +761,7 @@ class ThreadSyntaxTests(unittest.TestCase):
         self.assertIsInstance(node, LetStmt)
         self.assertEqual(node.name, "shared")
 
-    # -- M45 (docs/contracts/M45_atomic.md #2) ---------------------------------
+    # -- M45 (docs/_archive/contracts/M45_atomic.md #2) ---------------------------------
 
     def test_atomic(self):
         from mah.compiler.ast_nodes import AtomicExpr, FnExpr as _Fn, NumberLit

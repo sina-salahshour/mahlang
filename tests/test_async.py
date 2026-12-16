@@ -1,5 +1,5 @@
 """End-to-end behavioral tests for M10: async (`detach` / `.await` /
-`sleep_async`) -- see docs/TESTING.md and docs/V2_DESIGN.md's M10
+`sleep_async`) -- see docs/TESTING.md and docs/_archive/V2_DESIGN.md's M10
 milestone.
 
 Single-threaded cooperative concurrency: `detach <call>` starts the call

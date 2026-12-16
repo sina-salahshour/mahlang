@@ -907,7 +907,7 @@ class WholeProgramTests(_Base):
 
 
 class ThreadTypeTests(_Base):
-    """M44 (docs/contracts/M44_threads.md #8.6)."""
+    """M44 (docs/_archive/contracts/M44_threads.md #8.6)."""
 
     THREAD = 'import thread from "std:thread"\n'
     W1 = (

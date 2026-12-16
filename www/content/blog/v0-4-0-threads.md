@@ -274,7 +274,7 @@ message }`. The editor tooling knows the new syntax: `shared`, `atomic` and
 format` writes `detach(t) f(x)` without a space before the `(`.
 
 The full guide is [std:thread](/stdlib/thread); the design, with every rule, is in
-`docs/contracts/M44_threads.md` and `docs/contracts/M45_atomic.md` in the
+`docs/_archive/contracts/M44_threads.md` and `docs/_archive/contracts/M45_atomic.md` in the
 repository.
 
 ## Compatibility

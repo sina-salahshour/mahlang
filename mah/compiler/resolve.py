@@ -2,7 +2,7 @@
 within a frame level*, and resolves every identifier reference and call
 site to a `(depth, slot)` address -- replacing M0's flat, single
 shared-array addressing with the frame-level-aware scheme M1's heap
-`Frame`/`Closure` calling convention needs (see docs/V2_DESIGN.md's M1
+`Frame`/`Closure` calling convention needs (see docs/_archive/V2_DESIGN.md's M1
 milestone and the compiler-construction skill for the general technique).
 
 Frame levels vs lexical scopes: only a function body (`FnExpr`) starts a
@@ -118,14 +118,14 @@ straight to the `Symbol` declared or referenced there. `_declare`/`_lookup`
 populate both. This is the resolver's own authoritative record of "this
 identifier occurrence resolved to that declaration," which the LSP's
 go-to-definition and rename features (lsp/analysis.py) read directly --
-see docs/V2_DESIGN.md's M7 milestone. Struct/enum type names and field
+see docs/_archive/V2_DESIGN.md's M7 milestone. Struct/enum type names and field
 names are NOT part of this symbol table -- they live in the separate
 `struct_decls`/`enum_decls` registries above (M7 scoped rename to
 variables/functions only; M11 later adds `type_position_index`/
 `field_position_index`, parallel dedicated indexes for those two
 namespaces -- see their own docstrings below).
 
-M9 adds `DeferStmt` (see docs/V2_DESIGN.md's M9 milestone): its body is
+M9 adds `DeferStmt` (see docs/_archive/V2_DESIGN.md's M9 milestone): its body is
 already packaged by the parser as a synthesized, anonymous, zero-param
 `FnExpr`, so resolving it is just `resolve_expr(stmt.closure_expr)` --
 the existing `FnExpr` case creates a new frame level and resolves the
@@ -133,7 +133,7 @@ body, giving correct by-reference capture of enclosing variables with no
 new resolve logic at all.
 
 M12 adds `trait`/`impl` declarations and method calls (see
-docs/V2_DESIGN.md's M12 milestone). Top-level resolution becomes a THREE
+docs/_archive/V2_DESIGN.md's M12 milestone). Top-level resolution becomes a THREE
 PHASE process instead of one linear walk, because a method body must be
 able to reference ANY top-level name -- even one written later in the
 file -- and a struct/enum/trait/impl must be usable before its own
@@ -287,7 +287,7 @@ class Symbol:
     plus every position that resolved to it. Built directly into the normal
     resolve pass (`_declare`/`_lookup`) rather than as a second, independent
     scope-scanning implementation, so it can never drift from the compiler's
-    own actual scoping rules -- see docs/V2_DESIGN.md's M7 milestone and its
+    own actual scoping rules -- see docs/_archive/V2_DESIGN.md's M7 milestone and its
     "LSP rename" design section."""
 
     __slots__ = ("name", "decl_position", "kind", "references", "type_hint", "top_level_let")
@@ -355,7 +355,7 @@ class Resolver:
         # names live in a separate namespace from variable/function names
         # and are visible program-wide once declared, regardless of the
         # lexical nesting depth of the `struct` statement itself -- see
-        # docs/V2_DESIGN.md's M2 milestone.
+        # docs/_archive/V2_DESIGN.md's M2 milestone.
         self.struct_decls: dict = {}
         # enum type name -> {variant name -> declared field names};
         # []-field-list variants are unit variants. Flat/non-scoped, exactly
@@ -396,7 +396,7 @@ class Resolver:
         # declared or referenced a variable/parameter/function-binding/
         # match-binding name. Gives the LSP's go-to-definition/rename
         # features an O(1) "what symbol is at this exact position" lookup
-        # without re-walking the AST -- see docs/V2_DESIGN.md's M7
+        # without re-walking the AST -- see docs/_archive/V2_DESIGN.md's M7
         # milestone.
         self.position_index: dict = {}
         # LSP: parallel to position_index, but for the struct/enum/variant
@@ -427,7 +427,7 @@ class Resolver:
         # patterns only -- see StructPat/EnumPat's field_name_positions docstring
         # in ast_nodes.py for why shorthand pattern fields are deliberately
         # excluded. Field ACCESS (`p.x`) is never registered here at all -- it's
-        # not in scope (see docs/NEXT_PHASES.md's "Struct/enum/field rename"
+        # not in scope (see docs/_archive/NEXT_PHASES.md's "Struct/enum/field rename"
         # section: unsound without a real type system to know what struct shape
         # `p` holds).
         self.field_position_index: dict = {}
@@ -651,7 +651,7 @@ class Resolver:
         # with the impl's/trait's own type params before resolving each
         # method body.
         self._fn_type_param_stack: list = []
-        # M45 (docs/contracts/M45_atomic.md #8.5): whether the code being
+        # M45 (docs/_archive/contracts/M45_atomic.md #8.5): whether the code being
         # resolved is lexically inside an `atomic { }` body (same function; a
         # `defer` closure keeps it, a nested `fn`/`detach` closure doesn't),
         # and the frame depth of the outermost such body in the current
@@ -665,7 +665,7 @@ class Resolver:
         self, name: str, slot: int, position: int, kind: str = "let", allow_shadow: bool = False
     ) -> "Symbol":
         # M12: `Self`/`self` are reserved names -- see this module's
-        # docstring and docs/V2_DESIGN.md's M12 milestone. `self` is only
+        # docstring and docs/_archive/V2_DESIGN.md's M12 milestone. `self` is only
         # ever legitimately declared as a method's first parameter, which
         # `_resolve_fn_expr`'s own `allow_self` gate handles by calling
         # `_declare` with `kind="param"` for exactly that one case; any
@@ -1494,7 +1494,7 @@ class Resolver:
                 # would try to generate an address for `expr.obj` that was
                 # never resolved (enum-unit construction skips that), which
                 # fails with a confusing internal error instead of a clean
-                # one -- see docs/V2_DESIGN.md's M3 milestone.
+                # one -- see docs/_archive/V2_DESIGN.md's M3 milestone.
                 raise Exception(
                     f"Cannot assign to enum variant '{stmt.target.enum_unit_type}."
                     f"{stmt.target.field}' at position {stmt.position}"
@@ -1591,7 +1591,7 @@ class Resolver:
             # resolve_expr's existing FnExpr case gives it a new frame
             # level and correct by-reference capture of enclosing
             # variables for free, with zero new resolve logic. See
-            # docs/V2_DESIGN.md's M9 milestone.
+            # docs/_archive/V2_DESIGN.md's M9 milestone.
             # M45: a deferred block runs before the enclosing function
             # returns, so it stays inside an enclosing `atomic { }`.
             self._resolve_fn_expr(stmt.closure_expr, keep_atomic=True)
@@ -2387,7 +2387,7 @@ class Resolver:
             # compile time (e.g. a function parameter has no static type
             # annotation). Field names are validated at *runtime* instead,
             # in code_interpreter.py's `getfield`/`setfield` handlers. See
-            # docs/V2_DESIGN.md's M2 milestone.
+            # docs/_archive/V2_DESIGN.md's M2 milestone.
             expr.enum_unit_type = None
             self.resolve_expr(expr.obj)
             return

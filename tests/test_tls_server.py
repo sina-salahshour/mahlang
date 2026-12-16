@@ -1,4 +1,4 @@
-"""M42 part B (docs/contracts/M42_http_server.md #4): TLS servers --
+"""M42 part B (docs/_archive/contracts/M42_http_server.md #4): TLS servers --
 `socket.tls_server_config` and `Socket.start_tls_server`, with a throwaway
 certificate authority made by the `openssl` command (SSL_CERT_FILE names it
 while Mah clients run, on both VMs). Covers loading errors, Mah-to-Mah and

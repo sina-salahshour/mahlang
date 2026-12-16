@@ -1,4 +1,4 @@
-"""M45 (docs/contracts/M45_atomic.md §11.1, §11.2, §11.5): the editor and
+"""M45 (docs/_archive/contracts/M45_atomic.md §11.1, §11.2, §11.5): the editor and
 website highlighters know `atomic`/`retry` and no longer know `lock`.
 
 None of these grammars is run by the rest of the suite (tree-sitter and

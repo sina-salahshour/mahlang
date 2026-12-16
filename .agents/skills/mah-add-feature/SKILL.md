@@ -5,21 +5,15 @@ description: Add or change a Mah language construct (syntax, operator, statement
 
 # Adding a Mah language feature
 
-Read `docs/V2_DESIGN.md` (current design + landed-milestone writeups),
-`docs/NEXT_PHASES.md` (deferred work, and constraints already-landed code
-must respect for it), and `docs/TESTING.md` first if you haven't already.
-**Note:** `docs/ARCHITECTURE.md`/`GRAMMAR_DSL.md`/`RUNTIME.md` describe the
-*pre-M0* grammar-generator pipeline (`mah.lang`, `actions.py`) — that
-pipeline is retired; don't follow their workflow, they're historical
-reference only (each has a banner saying so).
+Use the current reference for the affected feature and `docs/TESTING.md`.
+Consult `docs/MAHC_FORMAT.md` for bytecode changes and
+`docs/NEXT_MILESTONES.md` for active work. For LLVM work, follow the
+development workflow in `docs/MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md`.
+The material in `docs/_archive/` records earlier designs and handoffs.
 
-For a full milestone, read `docs/DEVELOPMENT_WORKFLOW.md` before dividing
-the work. Delegate to a Codex subagent only when the user or applicable
-project instructions authorize delegation. Give any subagent a narrow,
-reviewable spec with the relevant files, design decisions, and checks.
-Keep integration and final verification with the primary Codex agent; if a
-separate implementation agent is appropriate and model selection is
-available, use a fast Codex model such as GPT-6.2-Sol for that bounded task.
+Delegate implementation only when authorized. Give any subagent the
+relevant files, design decisions, and verification checks. Keep integration
+and final verification with the primary agent.
 
 The current pipeline is hand-written: `preprocessor.py` (imports/exports,
 rarely needs touching) → `compiler/lexer.py` → `compiler/parser.py`
@@ -163,10 +157,8 @@ python -m mah run examples/your_test.mh         # run it
 
 ## 8. Editor support (do this before calling the feature done)
 
-The LSP is live and working (`mah/lsp/`, rebuilt on the real resolver
-across M6-M9 and a later hover/completion follow-up — see
-`docs/V2_DESIGN.md`) — a new keyword or builtin needs to show up there,
-not just in the compiler:
+New keywords and builtins also need editor support. The LSP in `mah/lsp/`
+uses the compiler resolver:
 
 - **`syntax-highlight/grammar.js`** — mirror the new syntax by hand (a
   hand-maintained tree-sitter grammar, not generated from anything).
@@ -234,5 +226,5 @@ Update the website docs and the changelog via
   `NONE_VALUE` are special-cased there, checked *before* the generic
   numeric branch since `bool` is a Python `int` subclass).
 - Assuming `mah.lang`/`compiler-generator/`/`actions.py` are relevant —
-  they're retired (see `docs/V2_DESIGN.md`'s M0 entry). If you find
+  they're retired (see `docs/_archive/V2_DESIGN.md`'s M0 entry). If you find
   yourself editing `mah.lang`, stop — you're following stale docs.

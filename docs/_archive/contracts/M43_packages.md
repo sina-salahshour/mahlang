@@ -1,6 +1,6 @@
 # M43 contract: packages from GitHub repositories
 
-`docs/NEXT_PHASES.md`'s "Packages from GitHub repositories". `[dependencies]` in
+`docs/_archive/NEXT_PHASES.md`'s "Packages from GitHub repositories". `[dependencies]` in
 `mah-project.toml` (reserved and required to be empty since M15) becomes real: each entry
 names a GitHub repository, optionally a tag, branch or commit, and optionally a
 subdirectory to use as the package's root. `mah install` fetches them into the project, a
@@ -716,13 +716,13 @@ tree-sitter/editor grammars (a `pkg:` import is an ordinary string literal).
   definition, transitive rules with the root override, the environment variables
   (`MAH_GITHUB_URL_BASE`, `GITHUB_TOKEN`, proxies through git, `GIT_TERMINAL_PROMPT`), the
   error messages, and the out-of-scope list.
-- **`docs/V2_DESIGN.md`**: a new numbered entry after M42's, "**M43 — packages from GitHub
+- **`docs/_archive/V2_DESIGN.md`**: a new numbered entry after M42's, "**M43 — packages from GitHub
   repositories. ✅ Landed.**", in the M38/M39 style (decisions, files, "no bytecode
   change", test changes, a pointer to this contract). Update "## Status": M43 has landed,
   `pkg:` packages via `mah install` are listed in the summary, and the "what comes next"
   sentence drops packages.
-- **`docs/NEXT_PHASES.md`**: the "Packages from GitHub repositories" section starts with
-  `Landed as M43 -- see docs/V2_DESIGN.md's M43 entry and docs/PACKAGES.md.`, the same
+- **`docs/_archive/NEXT_PHASES.md`**: the "Packages from GitHub repositories" section starts with
+  `Landed as M43 -- see docs/_archive/V2_DESIGN.md's M43 entry and docs/PACKAGES.md.`, the same
   way landed sections are marked elsewhere in that file (e.g. "Landed as M20 -- see ..."),
   keeping the text below it. Add a short note of what is deferred
   (section 15).

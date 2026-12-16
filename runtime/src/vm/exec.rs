@@ -570,7 +570,7 @@ pub struct Vm<'p> {
     return_register: Value,
     timers: BinaryHeap<TimerEntry>,
     timer_seq: u64,
-    /// M44 (docs/contracts/M44_threads.md #6.3): this VM's line buffer --
+    /// M44 (docs/_archive/contracts/M44_threads.md #6.3): this VM's line buffer --
     /// only whole lines reach the run's shared stdout, except at flush points.
     line: Vec<u8>,
     stdin: Stdin,
@@ -590,7 +590,7 @@ pub struct Vm<'p> {
     /// M34: when the run started, for `time.monotonic_ms` (M44: shared by
     /// every VM of the run).
     started: Instant,
-    /// M44 (docs/contracts/M44_threads.md #6.1): the run's thread runtime,
+    /// M44 (docs/_archive/contracts/M44_threads.md #6.1): the run's thread runtime,
     /// this VM's id (the main VM is 0), and `[id, name]` of the thread it runs
     /// on (`(0, "main")` in the main VM).
     pub(super) rt: Arc<ThreadRuntime>,
@@ -643,7 +643,7 @@ impl Drop for IoHub {
 
 /// What a worker reports: a line of standard input (`None` at its end), or
 /// a job's result as plain data (M35), turned into Mah values on the VM's
-/// own thread. M44 (docs/contracts/M44_threads.md #6.2): the thread
+/// own thread. M44 (docs/_archive/contracts/M44_threads.md #6.2): the thread
 /// runtime's completions.
 pub enum Completion {
     Line(Option<String>),
@@ -707,7 +707,7 @@ impl IoHub {
 }
 
 impl<'p> Vm<'p> {
-    /// M44 (docs/contracts/M44_threads.md #6.3): append to this VM's line
+    /// M44 (docs/_archive/contracts/M44_threads.md #6.3): append to this VM's line
     /// buffer; whole lines go to the shared stdout in one write.
     pub fn write_stdout(&mut self, s: &str) {
         self.line.extend_from_slice(s.as_bytes());
@@ -785,7 +785,7 @@ impl<'p> Vm<'p> {
         self.io.read_line(&self.rt, promise);
     }
 
-    // -- M44: runtime waits, copies, jobs (docs/contracts/M44_threads.md) ----
+    // -- M44: runtime waits, copies, jobs (docs/_archive/contracts/M44_threads.md) ----
 
     /// A fresh pending id (registered later with `add_wait`).
     pub(super) fn alloc_id(&mut self) -> u64 {
@@ -812,7 +812,7 @@ impl<'p> Vm<'p> {
         threads::materialize(&self.linked.functions, p)
     }
 
-    /// docs/contracts/M44_threads.md #2.3 steps 2-3: bind the arguments
+    /// docs/_archive/contracts/M44_threads.md #2.3 steps 2-3: bind the arguments
     /// here, then copy what the job needs (#4.1).
     pub(super) fn make_job(
         &mut self,
@@ -1397,7 +1397,7 @@ impl<'p> Vm<'p> {
         if let Some(top) = self.stepping.last() {
             // M44/M45: an implicit runtime call belongs to its caller's task
             // (the same identity and transaction,
-            // docs/contracts/M45_atomic.md #6.2).
+            // docs/_archive/contracts/M45_atomic.md #6.2).
             let (id, tx) = {
                 let t = top.borrow();
                 (t.id, t.tx.clone())
@@ -1563,7 +1563,7 @@ impl<'p> Vm<'p> {
         let result = self.step_task_inner(task, pending);
         self.stepping.pop();
         if matches!(result, Ok(StepControl::Done(_)) | Ok(StepControl::Failed(_))) {
-            // M45 safety net (docs/contracts/M45_atomic.md #6.3): a task
+            // M45 safety net (docs/_archive/contracts/M45_atomic.md #6.3): a task
             // never ends inside its transaction
             threads::end_task_tx(&self.rt, task);
         }
@@ -1620,7 +1620,7 @@ impl<'p> Vm<'p> {
 
     fn settle_io(&mut self, (id, completion): (u64, Completion)) -> RResult<()> {
         if let Completion::Stuck = completion {
-            // docs/contracts/M44_threads.md #6.10: fail every internal wait
+            // docs/_archive/contracts/M44_threads.md #6.10: fail every internal wait
             let ids: Vec<u64> = self.waits.keys().copied().collect();
             self.rt.take_stuck(self.vm_id, &ids);
             let mut promises = Vec::with_capacity(ids.len());
@@ -1703,7 +1703,7 @@ impl<'p> Vm<'p> {
                 self.io.done_rx.recv_timeout(wait).ok()
             }
             None => {
-                // M44 (docs/contracts/M44_threads.md #6.10): about to block
+                // M44 (docs/_archive/contracts/M44_threads.md #6.10): about to block
                 // with only runtime waits pending -- maybe every VM is.
                 if !self.waits.is_empty() {
                     let all_internal = self.io.pending.len() == self.waits.len();
@@ -2071,7 +2071,7 @@ impl<'p> Vm<'p> {
                         let producer = p.borrow().producer;
                         if let Some(producer) = producer {
                             if self.rt.tracking.load(std::sync::atomic::Ordering::SeqCst) {
-                                // M44 (docs/contracts/M44_threads.md #6.4): a
+                                // M44 (docs/_archive/contracts/M44_threads.md #6.4): a
                                 // deadlock throws here; else the edge is recorded.
                                 let task_id = task.borrow().id;
                                 if !self.rt.await_check(self.vm_id, task_id, producer) {
@@ -2259,7 +2259,7 @@ impl<'p> Vm<'p> {
                     None => self.return_register = r,
                 }
             }
-            // M44/M45 (1.21, docs/contracts/M45_atomic.md #6.3): shared
+            // M44/M45 (1.21, docs/_archive/contracts/M45_atomic.md #6.3): shared
             // variables and transactions.
             LinkedInstr::SharedGet { index, name, working, dest } => {
                 let v = threads::get(self, task, u128::from(*index), Some(name), *working)?;
@@ -2547,7 +2547,7 @@ fn run(
     }
     let rt = Arc::new(ThreadRuntime::new(program, args, test_slot.is_some()));
     let done = std::sync::mpsc::channel();
-    // The main VM is live for the whole run (docs/contracts/M44_threads.md #6.10).
+    // The main VM is live for the whole run (docs/_archive/contracts/M44_threads.md #6.10).
     rt.register_vm(0, done.0.clone());
     let io = IoHub::new(&rt, true, done);
     let main_fn = &linked.functions[0];
@@ -2607,7 +2607,7 @@ impl<'p> Vm<'p> {
         }
     }
 
-    /// docs/contracts/M44_threads.md #6.5: drive the job's root task, then
+    /// docs/_archive/contracts/M44_threads.md #6.5: drive the job's root task, then
     /// its event loop. `Some(outcome)` when the root failed (the job ends at
     /// once); `None` when nothing more can happen.
     fn job_loop(&mut self, root: TaskRef, root_promise: &Rc<RefCell<PromiseData>>) -> RResult<Option<Value>> {
@@ -2650,7 +2650,7 @@ impl<'p> Vm<'p> {
     }
 }
 
-/// docs/contracts/M44_threads.md #6.5: run one job in a fresh job VM on the
+/// docs/_archive/contracts/M44_threads.md #6.5: run one job in a fresh job VM on the
 /// calling (worker) thread. Returns its outcome as a copy, and the VM's done
 /// queue (for the teardown, #6.6).
 #[allow(clippy::too_many_arguments)]

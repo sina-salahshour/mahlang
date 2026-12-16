@@ -2,7 +2,7 @@
 shaped variants), enum literal construction (`Type.Variant` /
 `Type.Variant { ... }`), and the built-in `Option` type (`none`/`some(x)`)
 unified with M1's `NONE_VALUE` singleton. See docs/TESTING.md and
-docs/V2_DESIGN.md's M3 milestone.
+docs/_archive/V2_DESIGN.md's M3 milestone.
 """
 
 import os
@@ -144,7 +144,7 @@ class EnumValidationTests(unittest.TestCase):
         # construction, not a reference to anything -- it can never be a
         # valid assignment target. Must fail with a clean compile-time
         # error, not a raw Python TypeError from codegen trying to read an
-        # address that was never resolved (see docs/V2_DESIGN.md's M3
+        # address that was never resolved (see docs/_archive/V2_DESIGN.md's M3
         # milestone).
         src = """
         enum Shape { Empty }

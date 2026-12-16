@@ -91,7 +91,7 @@ class NativeContext:
     @property
     def stdout(self):
         # M44: a VM's line buffer, so a line printed by one thread never
-        # tears (docs/contracts/M44_threads.md #6.3).
+        # tears (docs/_archive/contracts/M44_threads.md #6.3).
         if self.thread is not None:
             return self.thread.out
         return sys.stdout

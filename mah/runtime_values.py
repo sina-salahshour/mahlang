@@ -1,12 +1,12 @@
 """Shared runtime value types for Mah's heap-frame calling convention
-(see docs/V2_DESIGN.md's M1 milestone) plus M2's `StructInstance` and M3's
+(see docs/_archive/V2_DESIGN.md's M1 milestone) plus M2's `StructInstance` and M3's
 `EnumInstance`. Imported by both compiler/codegen.py (only needs
 NONE_VALUE, to emit it as a literal) and code_interpreter.py (constructs
 Frame/Closure/StructInstance/EnumInstance instances at runtime).
 
 M10 adds `PromiseInstance` (an `EnumInstance` subclass -- see its own
 docstring) and `Task` for async (`detach`/`.await`/`sleep_async`, see
-docs/V2_DESIGN.md's M10 milestone) -- both are only ever constructed/
+docs/_archive/V2_DESIGN.md's M10 milestone) -- both are only ever constructed/
 consumed by code_interpreter.py.
 
 M12 adds `BUILTIN_TYPE_NAMES`/`SYSTEM_TRAITS`/`type_name_of` for traits/
@@ -165,7 +165,7 @@ class Closure:
 
 
 class StructInstance:
-    """A heap object for a `struct` value (see docs/V2_DESIGN.md's M2
+    """A heap object for a `struct` value (see docs/_archive/V2_DESIGN.md's M2
     milestone) -- reference semantics, same as Frame/Closure: a Mah struct
     variable holds a reference to this object, never a copy.
 
@@ -231,7 +231,7 @@ def map_key(key):
 
 
 class EnumInstance:
-    """A heap object for an `enum` value (see docs/V2_DESIGN.md's M3
+    """A heap object for an `enum` value (see docs/_archive/V2_DESIGN.md's M3
     milestone) -- reference semantics, same as Frame/Closure/StructInstance:
     a Mah enum variable holds a reference to this object, never a copy.
     Also backs the built-in `Option` type (`none`/`some(x)`), unified with
@@ -259,7 +259,7 @@ class EnumInstance:
         # also preserves M1's pre-existing rule that `none` is falsy
         # (needed so existing programs' `if is_prime(x) { ... }`-style
         # checks against a bare/implicit `return` keep behaving as they did
-        # before M1 -- see that milestone's note in docs/V2_DESIGN.md).
+        # before M1 -- see that milestone's note in docs/_archive/V2_DESIGN.md).
         return not (self.type_name == "Option" and self.variant == "none")
 
 
@@ -271,7 +271,7 @@ class PromiseInstance(EnumInstance):
     below), rather than an opaque host-only type. This means a `Promise`
     prints, pattern-matches, and hovers through the exact same generic
     machinery every other enum already gets, for free -- see
-    docs/NEXT_PHASES.md's "Async" section (M10).
+    docs/_archive/NEXT_PHASES.md's "Async" section (M10).
 
     M25 (docs/ERRORS.md, docs/MAHC_FORMAT.md #4.6): gains a third variant,
     `Failed { error }` -- a detached task that throws settles its Promise
@@ -298,7 +298,7 @@ class PromiseInstance(EnumInstance):
         super().__init__(type_name="Promise", variant="Pending", fields={})
         self.callbacks = []  # list[Callable[[bool, Any], None]], run synchronously on settle/fail
         self.observed = False
-        # M44 (docs/contracts/M44_threads.md #6.4): who settles this Promise,
+        # M44 (docs/_archive/contracts/M44_threads.md #6.4): who settles this Promise,
         # for deadlock detection -- ("task", task id), ("job", job id),
         # ("join", thread id), or None.
         self.producer = None
@@ -331,7 +331,7 @@ _TASK_IDS = itertools.count(1)
 class Task:
     """Async: one independent (pc, frame, return_stack, defer_stack)
     stepping context -- the main program is task 0, `detach` creates one
-    more per detached call. See docs/NEXT_PHASES.md's "Async" section
+    more per detached call. See docs/_archive/NEXT_PHASES.md's "Async" section
     (M10) for why M9's `defer_stack` -- previously a single list shared by
     the whole program -- has to move onto each Task (a suspended task's
     own pending defers must never leak into whichever task runs next),
@@ -354,9 +354,9 @@ class Task:
         self.return_stack = []   # list[tuple[int, Frame]]
         self.defer_stack = []    # list[list[Closure]]
         self.watching_promise = watching_promise
-        # M44 (docs/contracts/M44_threads.md #6.1): a process-unique id and
+        # M44 (docs/_archive/contracts/M44_threads.md #6.1): a process-unique id and
         # whether it recorded an await edge in the wait-for graph. M45
-        # (docs/contracts/M45_atomic.md #6.2): the transaction it runs in
+        # (docs/_archive/contracts/M45_atomic.md #6.2): the transaction it runs in
         # (`Tx`; an implicit-call sub-task shares its caller's), and the
         # label (`"to_string"`/`"message"`) of an implicit runtime call's
         # sub-task.
@@ -370,7 +370,7 @@ _TX_SERIALS = itertools.count(1)
 
 
 class Tx:
-    """M45 (docs/contracts/M45_atomic.md #6.2): one `atomic { }`
+    """M45 (docs/_archive/contracts/M45_atomic.md #6.2): one `atomic { }`
     transaction. `reads`: index -> version; `entries`: index -> TxEntry,
     both in first-access order; `restart`: (pc of the outermost
     `atomicbegin`, the frame there, return-stack length, defer-stack
@@ -405,7 +405,7 @@ class TxEntry:
 
 
 # Mah's `none` -- a single shared singleton, not reallocated per use (see
-# docs/V2_DESIGN.md's "Built-in `some`/`none`" design note). Reused
+# docs/_archive/V2_DESIGN.md's "Built-in `some`/`none`" design note). Reused
 # everywhere the value `none` is produced: the implicit value of a function
 # that falls off its end without an explicit `return` (M1), and every
 # explicit `none` literal (M3) -- compiler/codegen.py special-cases the
@@ -457,7 +457,7 @@ class MahThrow(Exception):
 
 def type_name_of(value) -> str:
     """M12: the runtime type name `impl`/method dispatch sees `value` as --
-    see this module's docstring and docs/V2_DESIGN.md's M12 milestone.
+    see this module's docstring and docs/_archive/V2_DESIGN.md's M12 milestone.
     `bool` is checked before `int`/`float`/`Decimal` since Python's `bool`
     is itself a subclass of `int`. A `StructInstance`/`EnumInstance`
     (including `PromiseInstance` and `NONE_VALUE`, both `EnumInstance`s)

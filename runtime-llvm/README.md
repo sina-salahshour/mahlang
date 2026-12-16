@@ -12,18 +12,31 @@ make vm llvm
 MAH_VM_FALLBACK="$PWD/runtime/target/release/mah-vm" \
   runtime-llvm/target/release/mah-llvm run --stats program.mahc
 runtime-llvm/target/release/mah-llvm coverage program.mahc
-python3 runtime-llvm/tests/smoke.py
-python3 runtime-llvm/tests/wire.py
-make check-llvm-inventory
 python3 runtime-llvm/inventory.py --json
 ```
 
-`coverage` lists every decoded instruction, including those absent from the
-artifact, with an occurrence count and its current status. It also lists
-native declarations present in the artifact. The instruction match is
-exhaustive, so adding a bytecode instruction requires assigning it a coverage
-status before this runtime builds. This structural report does not claim
-semantic or workload coverage.
+`coverage` lists every decoded instruction with its occurrence count and
+coverage status. It also lists the artifact's native declarations.
+New instructions need a classification before the runtime builds.
+
+## Verification commands
+
+Run a focused smoke fixture while developing, then run the LLVM gate at
+the end of the slice.
+
+```sh
+make -j3 test-llvm-parity LLVM_TESTS=test_collection_slices_stay_compiled_with_exact_bounds
+make -j3 test-llvm
+```
+
+`LLVM_TESTS` accepts space-separated test method names from
+`BackendSmokeTests`. The focused target runs the full smoke suite when the
+selection is empty. Both targets build the release Rust VM, LLVM JIT, and
+AOT runner before running the smoke tests. The full gate always runs all
+smoke, wire, LLVM unit, and inventory checks.
+
+See the [P13 development workflow](../docs/MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md#development-workflow)
+for choosing a Mahtab blocker, scoping a slice, and recording its evidence.
 
 ## Coverage inventory
 

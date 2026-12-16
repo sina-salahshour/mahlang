@@ -1,6 +1,6 @@
 """Prototype / spike -- validates Mah's future async scheduling policy in
 isolation. NOT the real interpreter; nothing here is wired into mah.py or
-the v2 pipeline. See docs/NEXT_PHASES.md's "Async" section.
+the v2 pipeline. See docs/_archive/NEXT_PHASES.md's "Async" section.
 
 The policy being tested (from the user's own example):
 

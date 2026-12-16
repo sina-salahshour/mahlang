@@ -1,8 +1,8 @@
-//! M44 (docs/contracts/M44_threads.md): the process-wide thread runtime of
+//! M44 (docs/_archive/contracts/M44_threads.md): the process-wide thread runtime of
 //! the Rust VM -- jobs on other threads, shared variables, semaphores,
 //! channels, the wait-for graph and the quiescence rule. A port of
 //! `mah/thread_runtime.py` and `mah/thread_natives.py`, which define every
-//! rule and message. M45 (docs/contracts/M45_atomic.md): the shared
+//! rule and message. M45 (docs/_archive/contracts/M45_atomic.md): the shared
 //! variables' store with versions, `atomic { }` transactions (TL2-style
 //! validation under the one runtime mutex), `retry` waits and the
 //! exclusivity token.
@@ -46,7 +46,7 @@ pub const AWAIT_DEADLOCK_MESSAGE: &str = "deadlock: this await would never end (
 // Dynamic cell keys are disjoint from legacy bytecode's u64 indices.
 const REF_KEY_BASE: u128 = 1 << 64;
 
-// -- M45: transactions (docs/contracts/M45_atomic.md #5, #6) ------------------
+// -- M45: transactions (docs/_archive/contracts/M45_atomic.md #5, #6) ------------------
 
 /// A transaction that failed this many attempts runs its next one exclusive.
 pub const ATOMIC_ATTEMPTS: u32 = 8;
@@ -114,7 +114,7 @@ const EXCL_WAIT: Duration = Duration::from_millis(50);
 const CHANNEL_CLOSED_MESSAGE: &str = "the channel is closed";
 
 // ---------------------------------------------------------------------------
-// Values that cross threads (docs/contracts/M44_threads.md #4.2)
+// Values that cross threads (docs/_archive/contracts/M44_threads.md #4.2)
 // ---------------------------------------------------------------------------
 
 /// A value in a `SendGraph`: immutable data inline, heap objects by node.
@@ -208,7 +208,7 @@ fn push_thread_error(nodes: &mut Vec<SendNode>, kind: &str, message: &str) -> Se
     SendValue::Ref(nodes.len() - 1)
 }
 
-/// What a job needs from its submitter (docs/contracts/M44_threads.md #4.1),
+/// What a job needs from its submitter (docs/_archive/contracts/M44_threads.md #4.1),
 /// copied when it is queued.
 #[derive(Clone, Debug)]
 pub struct Snapshot {
@@ -450,7 +450,7 @@ impl Copier {
     }
 }
 
-/// docs/contracts/M44_threads.md #4.2: copy every `(value, strict)` root with
+/// docs/_archive/contracts/M44_threads.md #4.2: copy every `(value, strict)` root with
 /// one identity memo. Strict roots are walked first; a Promise reached in
 /// strict mode refuses the whole copy. Iterative (shells first, filled from a
 /// work list).
@@ -724,7 +724,7 @@ pub fn materialize(functions: &[Rc<FunctionInfo>], p: &Payload) -> Value {
     copy_in(functions, &p.graph).value(&p.root)
 }
 
-/// docs/contracts/M44_threads.md #6.4 `sharedget`'s *local* copy: like the
+/// docs/_archive/contracts/M44_threads.md #6.4 `sharedget`'s *local* copy: like the
 /// strict walk, but every Promise is kept as the same object (the copy stays
 /// in this VM).
 pub fn copy_local(v: &Value) -> Value {
@@ -880,7 +880,7 @@ fn failed(e: Value) -> Value {
 }
 
 // ---------------------------------------------------------------------------
-// The runtime (docs/contracts/M44_threads.md #6.1)
+// The runtime (docs/_archive/contracts/M44_threads.md #6.1)
 // ---------------------------------------------------------------------------
 
 struct Semaphore {
@@ -1067,7 +1067,7 @@ impl ThreadRuntime {
         self.lock().job_roots.insert(job_id, task_id);
     }
 
-    // -- shared variables and transactions (docs/contracts/M45_atomic.md #6) --
+    // -- shared variables and transactions (docs/_archive/contracts/M45_atomic.md #6) --
 
     /// The store's `(value, version)` of shared variable `k` (absent:
     /// `(none, 0)`).
@@ -1531,7 +1531,7 @@ fn worker(rt: Arc<ThreadRuntime>, pool_id: u64, cv: Arc<Condvar>) {
 }
 
 // ---------------------------------------------------------------------------
-// The natives (docs/contracts/M44_threads.md #7.2)
+// The natives (docs/_archive/contracts/M44_threads.md #7.2)
 // ---------------------------------------------------------------------------
 
 /// A handle id as a key, or `None` when it can't be one.
@@ -1946,7 +1946,7 @@ pub fn channel_closed(vm: &mut Vm, args: &[Value]) -> RResult<Value> {
 }
 
 // ---------------------------------------------------------------------------
-// Transactions (docs/contracts/M45_atomic.md #6.3) -- the VM side
+// Transactions (docs/_archive/contracts/M45_atomic.md #6.3) -- the VM side
 // ---------------------------------------------------------------------------
 
 /// `ThreadError in_atomic` for `name` (#3.8), thrown as a Mah value.

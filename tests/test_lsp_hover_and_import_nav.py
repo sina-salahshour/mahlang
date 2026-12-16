@@ -3,7 +3,7 @@ table (was left disabled by M6/M7, per user request after trying the LSP
 directly), and go-to-definition on an `import` directive's path string or
 namespace identifier jumping to the imported file.
 
-See docs/V2_DESIGN.md's M7 milestone (updated with a follow-up note) and
+See docs/_archive/V2_DESIGN.md's M7 milestone (updated with a follow-up note) and
 `lsp/analysis.py`'s `get_hover`/`get_definition` docstrings.
 """
 

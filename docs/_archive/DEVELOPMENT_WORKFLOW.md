@@ -1,9 +1,13 @@
 # Development workflow: model tiers and delegation
 
+> **Historical.** This records the model-tier workflow used for early
+> milestones. See the [current LLVM workflow](../MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md#development-workflow)
+> and [implementation testing guide](../TESTING.md).
+
 How to split design/implementation/verification work across model tiers
 for mahlang development, for cost efficiency without giving up
 correctness. Derived from how M1 (heap frames + closures) was actually
-built — read `docs/V2_DESIGN.md`'s M1 entry alongside this for a concrete
+built — read `docs/_archive/V2_DESIGN.md`'s M1 entry alongside this for a concrete
 example of the pattern below in action.
 
 ## The three roles

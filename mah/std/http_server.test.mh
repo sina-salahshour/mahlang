@@ -1,4 +1,4 @@
-# Tests for std:http's server (M42, docs/contracts/M42_http_server.md), run by
+# Tests for std:http's server (M42, docs/_archive/contracts/M42_http_server.md), run by
 # tests/test_stdlib.py (or `mah test --file mah/std/http_server.test.mh`) on
 # both VMs. Each test serves on a free port of 127.0.0.1 and talks to it with
 # std:http's client or with raw std:socket connections (for exact wire

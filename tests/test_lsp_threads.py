@@ -1,4 +1,4 @@
-"""M44/M45 (docs/contracts/M44_threads.md §11.3, M45_atomic.md §11.3): the
+"""M44/M45 (docs/_archive/contracts/M44_threads.md §11.3, M45_atomic.md §11.3): the
 LSP on threads syntax.
 
 `atomic` and `retry` are contextual keywords. Test their hover and

@@ -1,14 +1,13 @@
 # Mah v2 design
 
-Status: **proposal, not implemented.** Nothing in this document has been
-built yet. Read `docs/ARCHITECTURE.md`, `docs/RUNTIME.md`, and
-`.claude/skills/compiler-construction/SKILL.md` first — this document
-assumes that context and doesn't re-explain why v1 can't support recursion,
-closures, or composite data. For match guards, arrays/lists, generics,
-traits, the future type system, and the future async model, see
-[`docs/NEXT_PHASES.md`](NEXT_PHASES.md) — all deferred past M9 below, but
-the design here is kept forward-compatible with them; read it too before
-implementing the resolve/codegen passes so nothing forecloses them.
+Status: **historical proposal and milestone log.** The opening design
+captures the original plan. The later entries record what shipped.
+See the [current milestones](../NEXT_MILESTONES.md) for active work.
+
+The [v1 architecture](ARCHITECTURE.md) and [runtime model](RUNTIME.md)
+explain the limitations that motivated this proposal. The
+[post-M9 notes](NEXT_PHASES.md) record the features the original design
+deferred.
 
 ## Summary of decisions this doc is built on
 
@@ -35,7 +34,7 @@ Confirmed with the user:
    can be assigned, returned, or passed as an argument like any other
    value. See "Grammar sketch" and "AST node shapes" below.
 5. Match guards (`pattern if cond => ...`) are **deferred past M4** —
-   design captured in `docs/NEXT_PHASES.md` so M4's codegen shape doesn't
+   design captured in `docs/_archive/NEXT_PHASES.md` so M4's codegen shape doesn't
    have to be reworked when they land.
 6. **`none`/`some(x)`** are Mah's null equivalent — a built-in, lowercase,
    reserved-keyword `Option`-shaped enum (`none`, or `some(x)` holding a
@@ -51,13 +50,13 @@ Confirmed with the user:
    **async model** (async-by-default calls, `detach`/`.await`, a JS-style
    call-stack-plus-microtask event loop) are out of scope for all
    milestones below, but every pass in this doc is designed to leave room
-   for them. See `docs/NEXT_PHASES.md`.
+   for them. See `docs/_archive/NEXT_PHASES.md`.
 9. This document is the thing to review/approve before any code changes.
 
 ## Non-goals (explicitly out of scope for M0–M9, but planned later)
 
 Not implemented in any milestone below — deferred to phases after M9, with
-design notes captured now in `docs/NEXT_PHASES.md` so M0–M9 don't foreclose
+design notes captured now in `docs/_archive/NEXT_PHASES.md` so M0–M9 don't foreclose
 them:
 
 - A garbage collector. Design so one can be added later (roots, heap object
@@ -94,7 +93,7 @@ heap-frame VM     -- extended code_interpreter.py
 ```
 
 Three passes, each assuming the previous succeeded. This directly replaces
-today's "parsing IS codegen" single pass (`docs/ARCHITECTURE.md`).
+today's "parsing IS codegen" single pass (`docs/_archive/ARCHITECTURE.md`).
 
 ## Grammar sketch (EBNF-ish, not the final `.lang`/parser source)
 
@@ -247,7 +246,7 @@ class Frame:
   but "resume the caller" needs it, and that's exactly what a call needs to
   save/restore: a tiny explicit stack of `(return_pc, caller_frame)`,
   analogous to v1's existing `sp` return-address counter
-  (`docs/RUNTIME.md`) but now also restoring *which frame is current*, not
+  (`docs/_archive/RUNTIME.md`) but now also restoring *which frame is current*, not
   just *which instruction*. `call` pushes `(pc, current_frame)`, sets
   `current_frame = new Frame(...)`, jumps; `ret` pops, restores both.
 - Recursion now works for free: each call gets its own `Frame` object: a
@@ -370,7 +369,7 @@ kind needed.
 - **Where `none` shows up implicitly:**
   - A function that runs off its body without an explicit `return`
     produces `none` (replacing v1's implicit-zero-return, see
-    `docs/RUNTIME.md`'s `fn_ret_inject_zero`).
+    `docs/_archive/RUNTIME.md`'s `fn_ret_inject_zero`).
   - A block whose last statement ends with `;` (no bare trailing
     expression) — including an empty block `{}` — produces `none` as its
     value. See "Blocks/if/match as expressions" below for how this plugs
@@ -431,7 +430,7 @@ substatements use:
   branch/arm is itself compiled as a `Block` targeting the *same* shared
   destination slot, then jumps to a common join point after. This is
   additive to v1's existing `@save`/backpatch jump machinery
-  (`docs/RUNTIME.md`), not a replacement — the new part is only "thread a
+  (`docs/_archive/RUNTIME.md`), not a replacement — the new part is only "thread a
   destination address through," not new control-flow primitives.
 - `if`/`match` used as plain statements (value discarded) just target a
   scratch temp and ignore it — no special-casing needed.
@@ -464,7 +463,7 @@ that has one syntax mistake), not a license to run broken programs.
 `lsp/analysis.py` today re-derives its own scope tree from raw tokens
 (`_build_scopes`), independent of the real compiler — a second
 implementation of scoping that can drift from the first (see
-`docs/ARCHITECTURE.md`'s Tooling section). v2 should **retire that** in
+`docs/_archive/ARCHITECTURE.md`'s Tooling section). v2 should **retire that** in
 favor of the LSP running the real resolve pass and reading its symbol
 table directly: a decl node with a list of every `Ident`/pattern-binding
 node that resolved to it. Then:
@@ -474,7 +473,7 @@ node that resolved to it. Then:
   emit one `TextEdit` per occurrence as a `WorkspaceEdit`.
 - Cross-file: an exported symbol's rename must also account for the
   preprocessor's mangling (`__mah_m{idx}_{name}`,
-  `docs/ARCHITECTURE.md`) — rename the *source* name at the declaration and
+  `docs/_archive/ARCHITECTURE.md`) — rename the *source* name at the declaration and
   at every import-site reference, not the mangled combined-text form the
   compiler actually sees. This needs the preprocessor's existing segment
   source-map, unchanged.
@@ -621,7 +620,7 @@ node that resolved to it. Then:
    (e.g. a function parameter has no static type annotation at all) --
    this mirrors the same pattern M1 already established for call arity
    (also moved to runtime for the same "callee isn't always statically
-   known" reason). `docs/NEXT_PHASES.md`'s future type system is what
+   known" reason). `docs/_archive/NEXT_PHASES.md`'s future type system is what
    would eventually let field access move back to compile time, as this
    doc's original sketch aspired to.
    **Struct type names live in a flat, unscoped registry**
@@ -870,7 +869,7 @@ node that resolved to it. Then:
      bodies are unambiguously-terminated `{ }` blocks. Arms parse as a
      plain sequence until the closing `}`, the same way a block's
      statement list already does.
-   Also, per this doc's original M4 note and `docs/NEXT_PHASES.md`: **no
+   Also, per this doc's original M4 note and `docs/_archive/NEXT_PHASES.md`: **no
    match guards** (`pattern if cond => ...`, deferred, see that doc's
    "Match guards" section for how it composes in later) and **no
    exhaustiveness checking** (also deferred as a nice-to-have, not
@@ -1875,7 +1874,7 @@ node that resolved to it. Then:
 
 11. **M10 — Async (`detach`/`.await`/`sleep_async`). ✅ Landed.**
     Single-threaded, JS-style cooperative concurrency, per
-    `docs/NEXT_PHASES.md`'s "Async" section (design worked out and fixed
+    `docs/_archive/NEXT_PHASES.md`'s "Async" section (design worked out and fixed
     ahead of time there; this milestone implements it, no relitigating).
     `detach <call>` is a prefix *expression* (unlike `defer`, which is a
     statement) that starts `<call>` running **immediately, synchronously**
@@ -2070,7 +2069,7 @@ node that resolved to it. Then:
 
 12. **M11 — Cross-file rename + struct/enum/field rename. ✅ Landed.**
     Two previously-out-of-scope gaps in M7's rename feature, per
-    `docs/NEXT_PHASES.md`'s "Cross-file rename" and "Struct/enum/field
+    `docs/_archive/NEXT_PHASES.md`'s "Cross-file rename" and "Struct/enum/field
     rename" sections (design worked out and largely fixed ahead of time
     there; this milestone implements it, with one real gap found and fixed
     along the way -- see below).
@@ -2148,7 +2147,7 @@ node that resolved to it. Then:
     build a workspace-wide reverse-import-graph via the preprocessor's own
     already-written tolerant scanner/import-matcher (`scan`/`_match_import`/
     `_resolve_import`) -- no real lex/parse/resolve needed just to find
-    import edges, exactly as `docs/NEXT_PHASES.md`'s own sketch anticipated.
+    import edges, exactly as `docs/_archive/NEXT_PHASES.md`'s own sketch anticipated.
     `_rename_variable_cross_file` then scans the declaring file plus every
     file that directly imports it (structs/enums never need this, since
     they can't cross files at all -- see above): for each, runs the real
@@ -2250,7 +2249,7 @@ node that resolved to it. Then:
     (one scenario updated for the new cross-file behavior),
     `tests/test_rename_types_fields_and_cross_file.py` (new, 13 tests),
     `tests/test_lsp_hover_types_and_completion.py` (7 new field hover/
-    go-to-definition tests), `docs/NEXT_PHASES.md` (both sections
+    go-to-definition tests), `docs/_archive/NEXT_PHASES.md` (both sections
     collapsed to pointers, matching the "Async" section's own precedent
     after M10).
 
@@ -2299,7 +2298,7 @@ node that resolved to it. Then:
       stored in a field via `p.f()`, bound-method values, and LSP hover/
       completion on method names (needs static types).
 
-    Built by the thinker/coder split (`docs/DEVELOPMENT_WORKFLOW.md`): the
+    Built by the thinker/coder split (`docs/_archive/DEVELOPMENT_WORKFLOW.md`): the
     compiler/VM/LSP core in one Sonnet dispatch from a complete spec, the
     tree-sitter/TextMate grammars in a separate parallel one (disjoint
     files; the TextMate change had to place the trait/impl rule before the
@@ -2690,7 +2689,7 @@ node that resolved to it. Then:
       the arm's scope, after the pattern, so it sees the pattern's
       bindings. Codegen emits it as one more failable check in the arm's
       `failure_jumps`, after the pattern's own checks, exactly as
-      `docs/NEXT_PHASES.md` sketched. A falsy guard moves to the next arm;
+      `docs/_archive/NEXT_PHASES.md` sketched. A falsy guard moves to the next arm;
       if no arm is left, it's the usual `matchfail`.
     - **`detach <expr>`**: the operand is any primary expression with its
       postfix chain (`_parse_detach`, replacing M13's
@@ -3542,7 +3541,7 @@ node that resolved to it. Then:
 43. **M38 — `std:socket`. ✅ Landed.** `docs/STDLIB.md` Phase 4's first
     module (TCP only); bytecode 1.18 (natives only) in `docs/MAHC_FORMAT.md`
     §3/§4.4/§6.4/§7. Decisions in `STDLIB.md`; the milestone was split across
-    parallel agents from a written contract (`docs/contracts/M38_socket.md`).
+    parallel agents from a written contract (`docs/_archive/contracts/M38_socket.md`).
 
     - **Natives, both VMs**: seven `socket.*` (`connect`, `listen`, `accept`,
       `send`, `recv`, `shutdown`, `close`: `mah/socket_natives.py`,
@@ -3580,7 +3579,7 @@ node that resolved to it. Then:
 44. **M39 — TLS, `std:url` and the `std:http` client. ✅ Landed.**
     `docs/STDLIB.md` Phase 4's second step; bytecode 1.19 (one native) in
     `docs/MAHC_FORMAT.md` §3/§4.4/§7; contract in
-    `docs/contracts/M39_http.md`.
+    `docs/_archive/contracts/M39_http.md`.
 
     - **Design change**: STDLIB.md planned `ureq` (Rust) and `urllib`
       (Python) behind native `http.*` calls. Instead **HTTP is written in Mah**
@@ -3628,7 +3627,7 @@ node that resolved to it. Then:
 45. **M42 — the HTTP server and server TLS. ✅ Landed.**
     `docs/STDLIB.md`'s `std:http` (Server) and `std:socket` (TLS servers);
     bytecode 1.20 (two natives) in `docs/MAHC_FORMAT.md` §3/§4.4/§7; contract
-    in `docs/contracts/M42_http_server.md`, built by two coders in parallel
+    in `docs/_archive/contracts/M42_http_server.md`, built by two coders in parallel
     (part A, the server core in Mah; part B, server TLS natives).
 
     - **Design**: the server is Mah, like the client: `http.serve` in
@@ -3663,7 +3662,7 @@ node that resolved to it. Then:
       closes idle connections, lets requests in flight finish with
       `Connection: close` and force-closes the rest after `grace` ms;
       `wait()` awaits a Promise settled once everything has stopped.
-    - **Server TLS** (`docs/contracts/M42_http_server.md` Part B), both VMs: `socket.
+    - **Server TLS** (`docs/_archive/contracts/M42_http_server.md` Part B), both VMs: `socket.
       tls_server_config(cert_path, key_path)` loads a PEM chain and key once into the socket table
       (Python: an `ssl.SSLContext(PROTOCOL_TLS_SERVER)`, TLS 1.2+; Rust: an
       `Arc<rustls::ServerConfig>`, ring provider) and checks them, failing with kind `tls_config`;
@@ -3684,9 +3683,9 @@ node that resolved to it. Then:
       `examples/http_server.mh` with a golden test.
 
 46. **M43 — packages from GitHub repositories. ✅ Landed.**
-    `docs/NEXT_PHASES.md`'s "Packages from GitHub repositories"; the user and
+    `docs/_archive/NEXT_PHASES.md`'s "Packages from GitHub repositories"; the user and
     implementer reference is `docs/PACKAGES.md`, the contract
-    `docs/contracts/M43_packages.md`.
+    `docs/_archive/contracts/M43_packages.md`.
 
     - **Decisions**: `[dependencies]` entries name a GitHub repository
       (`github = "owner/repo"`) with at most one of `tag`/`branch`/`rev`
@@ -3739,9 +3738,9 @@ node that resolved to it. Then:
 
 47. **M44a — threads and shared variables. ✅ Landed.** (`lock` was
     replaced by M45's `atomic` before release.)
-    `docs/NEXT_PHASES.md`'s "Optional multithreading"; the discussion paper
-    is `docs/contracts/M44_threads_options.md`, the contract (normative, with
-    every exact message) `docs/contracts/M44_threads.md`; the user reference
+    `docs/_archive/NEXT_PHASES.md`'s "Optional multithreading"; the discussion paper
+    is `docs/_archive/contracts/M44_threads_options.md`, the contract (normative, with
+    every exact message) `docs/_archive/contracts/M44_threads.md`; the user reference
     is `docs/STDLIB.md`'s `std:thread` and `docs/MAHC_FORMAT.md` §6.11.
 
     - **Decisions** (the user's, binding): **an isolated VM per job** (option
@@ -3879,7 +3878,7 @@ node that resolved to it. Then:
 
 49. **M45 — `atomic` blocks replace `lock`. ✅ Landed** (in bytecode 1.21,
     redefined). The contract (normative, with every exact message and both
-    VMs' algorithms) is `docs/contracts/M45_atomic.md`; the M44 state with
+    VMs' algorithms) is `docs/_archive/contracts/M45_atomic.md`; the M44 state with
     `lock` is kept on the branch `m44-lock-block` for reference. The user
     reference is `docs/STDLIB.md`'s `std:thread` and `docs/MAHC_FORMAT.md`
     §6.11.
@@ -3995,7 +3994,7 @@ prior milestones' examples running, **and add automated tests covering
 it** (`make test` must stay green) — see `docs/TESTING.md` for where
 tests live and what's expected; an example file alone doesn't get
 checked by anything and won't catch a regression. See
-`docs/DEVELOPMENT_WORKFLOW.md` for how to split a milestone's design vs.
+`docs/_archive/DEVELOPMENT_WORKFLOW.md` for how to split a milestone's design vs.
 implementation vs. verification across model tiers when delegating —
 M1 was built and documented that way.
 
@@ -4021,7 +4020,7 @@ module shares, write `lib.Point` to use one). Projects can use packages from
 GitHub repositories, imported as `pkg:NAME` and fetched and pinned by
 `mah install` (M43, `docs/PACKAGES.md`), and `std:http` serves HTTP and
 HTTPS (M42). Threads (`std:thread`, `detach(t)`, `thread.ref`, `atomic`, channels)
-landed across M44, M45, and bytecode 1.22 (`docs/contracts/M44_threads.md`,
-`docs/contracts/M45_atomic.md`). What else is deferred and
-what comes next is in `docs/NEXT_PHASES.md`; the web framework will
+landed across M44, M45, and bytecode 1.22 (`docs/_archive/contracts/M44_threads.md`,
+`docs/_archive/contracts/M45_atomic.md`). What else is deferred and
+what comes next is in `docs/_archive/NEXT_PHASES.md`; the web framework will
 live in a separate repository, built on `http.serve`.

@@ -1,19 +1,19 @@
 """AST node types for Mah v2.
 
 M1 note: `fn` is now a single unified expression node, `FnExpr` (see
-docs/V2_DESIGN.md's M1 milestone) -- there is no more `FnDeclStmt`. A
+docs/_archive/V2_DESIGN.md's M1 milestone) -- there is no more `FnDeclStmt`. A
 named `fn foo(...) { ... }` at statement level is parsed as sugar for
 `let foo = fn(...) { ... }` (a `LetStmt` whose `value` is a `FnExpr`);
 an anonymous `fn(...) { ... }` is a normal expression usable anywhere
 (call argument, return value, assigned to a variable, etc).
 
 M2 adds `struct` declarations/literals/field access (`StructDecl`,
-`StructLit`, `FieldAccess`) -- see docs/V2_DESIGN.md's M2 milestone.
+`StructLit`, `FieldAccess`) -- see docs/_archive/V2_DESIGN.md's M2 milestone.
 `AssignStmt.target` is now an expression node (`Ident` or `FieldAccess`)
 instead of a bare name string.
 
 M3 adds `enum` declarations/literals (`EnumDecl`, `EnumLit`) -- see
-docs/V2_DESIGN.md's M3 milestone. The built-in `none`/`some(x)` desugar
+docs/_archive/V2_DESIGN.md's M3 milestone. The built-in `none`/`some(x)` desugar
 straight into `EnumLit` at parse time (type_name="Option"), no separate AST
 nodes. `FieldAccess` gains a resolver-set `enum_unit_type` field: a bare
 `Type.Variant` (no braces) parses identically to ordinary field access
@@ -23,7 +23,7 @@ resolve.py's module docstring) and sets `enum_unit_type` when it turns out
 to be a unit-variant construction rather than a real field access.
 
 M4 adds `match` statements and patterns (`WildcardPat`, `BindPat`,
-`StructPat`, `EnumPat`, `MatchArm`, `MatchStmt`) -- see docs/V2_DESIGN.md's
+`StructPat`, `EnumPat`, `MatchArm`, `MatchStmt`) -- see docs/_archive/V2_DESIGN.md's
 M4 milestone. `match` is a **statement** in M4 (like `if`/`while` still
 are), not yet an expression -- each arm's body is a `Block`, not a single
 expression. No separate `LiteralPat`/`SomePat`/`NonePat` nodes: literal
@@ -37,18 +37,18 @@ M5 makes `if`/`match`/bare `{ }` blocks into expressions: `Block.tail`
 -- the old dedicated `BlockStmt` wrapper node is retired, since it added
 nothing `ExprStmt` doesn't already say. `IfStmt`/`MatchStmt` are unchanged
 structurally; only their *codegen* differs by context (statement position
-vs. used as an expression/tail) -- see docs/V2_DESIGN.md's M5 milestone.
+vs. used as an expression/tail) -- see docs/_archive/V2_DESIGN.md's M5 milestone.
 
 M6 adds `ErrorNode` (see its own docstring below) -- the parser's forgiving-
 error-recovery mechanism, usable wherever an expression is expected.
 
-M9 adds `DeferStmt` (see docs/V2_DESIGN.md's M9 milestone) -- its
+M9 adds `DeferStmt` (see docs/_archive/V2_DESIGN.md's M9 milestone) -- its
 `closure_expr` is always a synthesized, anonymous, zero-param `FnExpr`
 wrapping the deferred statement's body, letting M1's existing closure
 machinery handle capture with no new resolve logic.
 
 M10 adds `DetachExpr`/`SleepAsyncExpr` for async (`detach`/`sleep_async`,
-see docs/V2_DESIGN.md's M10 milestone) -- `.await` needs no new AST node
+see docs/_archive/V2_DESIGN.md's M10 milestone) -- `.await` needs no new AST node
 at all, it's an ordinary `FieldAccess` with `field="await"`, special-cased
 only in codegen.
 
@@ -67,7 +67,7 @@ M11 adds the same tracking one level down, for struct/enum FIELD names
 struct/enum field-name rename/hover/go-to-definition in declarations,
 literals, and *explicit* (non-shorthand) patterns -- plain field access
 (`p.x`) is deliberately never tracked here at all (unsound without a real
-type system, see `docs/NEXT_PHASES.md`'s "Struct/enum/field rename"
+type system, see `docs/_archive/NEXT_PHASES.md`'s "Struct/enum/field rename"
 section), and a *shorthand* pattern field (`{ x }`, no colon) is
 deliberately excluded too, since that single token is simultaneously the
 field name AND the local variable it binds -- see `StructPat.field_name_positions`
@@ -83,11 +83,11 @@ have `fn=None`/a body respectively, every `impl` method has a body),
 three-phase top-level resolution these introduce, and `compiler/codegen.py`
 for the `defmethod`/`callmethod` opcodes they compile to).
 
-M44 (docs/contracts/M44_threads.md): `detach(t) expr` -- `DetachExpr` gains
+M44 (docs/_archive/contracts/M44_threads.md): `detach(t) expr` -- `DetachExpr` gains
 `thread` (the thread expression; `None` for today's same-thread form),
 `thread_position` and `paren_head`.
 
-M45 (docs/contracts/M45_atomic.md): `atomic { body }` is an `AtomicExpr`
+M45 (docs/_archive/contracts/M45_atomic.md): `atomic { body }` is an `AtomicExpr`
 whose `closure` is a zero-parameter `FnExpr` with `atomic=True` (the body
 runs as a called closure, so a rerun gets fresh locals; every pass but the
 resolver's scopes and codegen treats it as a plain block); `retry` (the
@@ -365,7 +365,7 @@ class SleepAsyncExpr:
 @dataclass
 class ErrorNode:
     """M6: produced by the parser in place of an expression it couldn't
-    parse, instead of aborting the whole parse -- see docs/V2_DESIGN.md's
+    parse, instead of aborting the whole parse -- see docs/_archive/V2_DESIGN.md's
     M6 milestone ("Forgiving errors"). Always arrives wrapped in an
     `ExprStmt` (the parser's per-item recovery granularity is a whole
     top-level item, never a sub-expression -- see `Parser._parse_block_items`),
@@ -390,7 +390,7 @@ class Block:
     # parser whenever the last item in the block has no trailing `;`), or
     # `None` when the block ends in a semicolon-terminated statement or is
     # empty -- codegen treats a `None` tail as `none` (see
-    # docs/V2_DESIGN.md's M5 milestone).
+    # docs/_archive/V2_DESIGN.md's M5 milestone).
     tail: Optional[object] = None
 
 
@@ -514,7 +514,7 @@ class ReturnStmt:
 
 @dataclass
 class DeferStmt:
-    """M9: `defer <stmt>` -- see docs/V2_DESIGN.md's M9 milestone and this
+    """M9: `defer <stmt>` -- see docs/_archive/V2_DESIGN.md's M9 milestone and this
     module's docstring. `closure_expr` is a synthesized, always-anonymous,
     zero-param `FnExpr` wrapping the deferred statement's body (built by
     the parser's `_parse_defer_stmt`), reusing M1's closure/frame
@@ -563,7 +563,7 @@ class FnExpr:
     # `return`/`break`/`continue` that would escape it with a clear error.
     detached: bool = field(default=False, repr=False)
     # M45: True for the closure the parser synthesizes around an
-    # `atomic { }` body (docs/contracts/M45_atomic.md #2.2).
+    # `atomic { }` body (docs/_archive/contracts/M45_atomic.md #2.2).
     atomic: bool = field(default=False, repr=False)
     # M21 (syntax only -- see docs/TYPES.md): `fn NAME<type_params>(...)`'s
     # generic parameter list -- list[TypeParam], `[]` when there's no
@@ -801,7 +801,7 @@ class MethodCall:
 # directly as patterns (they're structurally identical -- a literal value
 # to compare against). No separate SomePat/NonePat either: `some(pattern)`/
 # `none` in pattern position desugar straight into EnumPat(type_name=
-# "Option", ...) at parse time, mirroring how docs/V2_DESIGN.md already
+# "Option", ...) at parse time, mirroring how docs/_archive/V2_DESIGN.md already
 # documents `some(x)`/`none` desugaring into EnumLit in expression position.
 
 
@@ -980,7 +980,7 @@ class TypePat:
 @dataclass
 class AtomicExpr:
     """`atomic { body }` -- `closure` is the body as a zero-parameter
-    `FnExpr` with `atomic=True` (docs/contracts/M45_atomic.md #2.2)."""
+    `FnExpr` with `atomic=True` (docs/_archive/contracts/M45_atomic.md #2.2)."""
 
     closure: "FnExpr"
     position: int  # the `atomic` token

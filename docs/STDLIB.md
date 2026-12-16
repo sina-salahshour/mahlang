@@ -11,8 +11,8 @@ first module; **M29 landed the String methods** (Phase 1's first item);
 cancellable timers); **M35 landed `std:fs`** (with Phase 0 step 3,
 handles); **M36 landed `std:process`**; **M37 landed `Bytes`, `std:bytes` and `std:fs`'s binary I/O**; **M38 landed `std:socket`** (TCP, Phase 4's first module); **M41a landed `std:reflect`** and `json.decode`
 (see [`REFLECTION.md`](REFLECTION.md)); **M44 landed `std:thread`** (Phase 5, threads,
-shared variables and channels; [`contracts/M44_threads.md`](contracts/M44_threads.md)), and **M45 replaced
-its `lock` blocks with `atomic { }` transactions** ([`contracts/M45_atomic.md`](contracts/M45_atomic.md)). The rest is design. Agreed 2026-09-28. Depends on
+shared variables and channels; [M44 thread contract](_archive/contracts/M44_threads.md)), and **M45 replaced
+its `lock` blocks with `atomic { }` transactions** ([M45 transaction contract](_archive/contracts/M45_atomic.md)). The rest is design. Agreed 2026-09-28. Depends on
 [`ERRORS.md`](ERRORS.md) (every failure below is a thrown, typed error)
 and on the static checker in [`TYPES.md`](TYPES.md).
 
@@ -155,7 +155,7 @@ it breaks existing code. Updated in the same change:
 - Both runtimes' `io.input` (the Rust `DIGIT_BLOCK_ZEROES` table goes),
   `docs/MAHC_FORMAT.md` §4.4, the checker/LSP signature
   (`mah/lsp/analysis.py`), `docs/TYPES.md`, `docs/RUST_VM.md`,
-  `docs/V2_DESIGN.md`, and the stdin fixtures in `tests/test_bytecode.py`,
+  `docs/_archive/V2_DESIGN.md`, and the stdin fixtures in `tests/test_bytecode.py`,
   `tests/test_typecheck.py`, `runtime/tests/vm_diff.py`.
 
 ✅ **Landed (M33)**, with these decisions:
@@ -858,7 +858,7 @@ header helpers, chunked decoder). Client decisions:
   proxy with the absolute URL; https uses `CONNECT host:port`, then TLS to
   the real host through the tunnel.
 
-**Server** (M42, `docs/contracts/M42_http_server.md` part A):
+**Server** (M42, `docs/_archive/contracts/M42_http_server.md` part A):
 
 - **Surface**: `serve(port, handler, host = "127.0.0.1", tls = none,
   max_head = 16384, max_body = 10485760, read_timeout = 30000,
@@ -1094,7 +1094,7 @@ knows `x`'s type. Natives: the `thread.*` rows of
 Not yet: `or_else` (choosing between transactions), acquire timeouts,
 `select` over several channels,
 interrupting a running job, thread-local storage, priorities, copying only
-the globals a job uses (see [`NEXT_PHASES.md`](NEXT_PHASES.md)).
+the globals a job uses. See the [thread snapshot roadmap](PERFORMANCE_ROADMAP.md#p8-closure-and-thread-snapshot-costs).
 
 ## `std:test` and `mah test`
 

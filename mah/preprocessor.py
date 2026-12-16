@@ -3,7 +3,7 @@
 Mah's compiler has no ``.`` token and no ``import`` / ``export`` keywords,
 so module support is implemented here as a source-to-source preprocessor
 that runs *before* the lexer -- true regardless of which compiler pipeline
-sits behind it (see docs/V2_DESIGN.md's M0 milestone; this file didn't need
+sits behind it (see docs/_archive/V2_DESIGN.md's M0 milestone; this file didn't need
 to change for that port). Two import forms are supported:
 
     import "mathlib.mh"                 # flat: bring exported names into scope
@@ -477,7 +477,7 @@ def _is_removed_shared_let(source: str, tokens: list, k: int) -> bool:
     )
 
 
-# M45 (docs/contracts/M45_atomic.md #8.1): which `atomic`/`retry` tokens the
+# M45 (docs/_archive/contracts/M45_atomic.md #8.1): which `atomic`/`retry` tokens the
 # parser reads as the contextual keywords -- never rewritten into a
 # module-level binding of the same spelling.
 _HEAD_WORDS = ("if", "elif", "while", "for", "match")

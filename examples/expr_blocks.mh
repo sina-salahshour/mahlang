@@ -1,5 +1,5 @@
 # Demonstrates M5: if/match/bare blocks as expressions, and the implicit
-# return this gives function bodies (see docs/V2_DESIGN.md's M5 milestone).
+# return this gives function bodies (see docs/_archive/V2_DESIGN.md's M5 milestone).
 
 # 1. Bare block as an expression -- its value is its trailing expression
 # (no semicolon on the last line means "this is the value").

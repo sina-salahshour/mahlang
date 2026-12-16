@@ -1,6 +1,6 @@
 # Traits, `impl`, and system traits
 
-Status: **landed as M12, extended in M13** (see `docs/V2_DESIGN.md`'s M12/M13 entries for what
+Status: **landed as M12, extended in M13** (see `docs/_archive/V2_DESIGN.md`'s M12/M13 entries for what
 changed where). This file is the design reference: the language rules, how
 dispatch works at runtime, and how system traits (`Printable`, and
 `Iterable`/`Iterator` behind the `for` loop) plug into the same machinery.
@@ -203,7 +203,7 @@ structs), `Ord` (`<`/`>`), `Awaitable`.
 
 ## Relationship to the future type system
 
-`docs/NEXT_PHASES.md` had sketched traits as purely *structural*
+`docs/_archive/NEXT_PHASES.md` had sketched traits as purely *structural*
 constraints. M12 made them **nominal** (`impl Tr for T` declarations,
 Rust-style) instead, because method dispatch and the orphan rule need an
 explicit record of who implements what. The resolver keeps that record

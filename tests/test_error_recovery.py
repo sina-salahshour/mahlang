@@ -1,6 +1,6 @@
 """Tests for M6 -- the forgiving (error-recovering) parser.
 
-See docs/V2_DESIGN.md's M6 milestone. The core idea: a syntax error no
+See docs/_archive/V2_DESIGN.md's M6 milestone. The core idea: a syntax error no
 longer aborts the whole parse. `Parser` collects `(message, position)`
 pairs into `self.errors` instead of raising, substitutes an `ErrorNode`
 (wrapped in an `ExprStmt`) for the broken item, and resynchronizes at the

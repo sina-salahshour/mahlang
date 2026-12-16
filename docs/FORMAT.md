@@ -1,6 +1,6 @@
 # `mah format`
 
-Status: **implemented** (milestone M21b, see `docs/V2_DESIGN.md`). Code in
+Status: **implemented** (milestone M21b, see `docs/_archive/V2_DESIGN.md`). Code in
 `mah/format/`.
 
 `mah format` rewrites Mah source into one consistent layout. It uses the

@@ -258,7 +258,7 @@ let x = input("decimal: ").to_number()   # warning: unhandled NumberParseError, 
 ## Threads (M44, M45, landed)
 
 `std:thread`, `detach(t)`, `thread.ref`/`atomic { }` and channels
-(docs/contracts/M44_threads.md, docs/contracts/M45_atomic.md, docs/STDLIB.md)
+(docs/_archive/contracts/M44_threads.md, docs/_archive/contracts/M45_atomic.md, docs/STDLIB.md)
 add one error type,
 `ThreadError`, declared in the **prelude** (so it needs no import, and its
 name is global like `EndOfInput`'s):

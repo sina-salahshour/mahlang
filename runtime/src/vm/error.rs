@@ -50,7 +50,7 @@ impl ErrorKind {
     }
 }
 
-/// M45 (docs/contracts/M45_atomic.md #6.4): why a transaction's attempt is
+/// M45 (docs/_archive/contracts/M45_atomic.md #6.4): why a transaction's attempt is
 /// abandoned -- a conflict (run it again) or `retry` (wait for a change).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TxSignal {

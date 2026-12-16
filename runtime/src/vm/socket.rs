@@ -1,5 +1,5 @@
 //! M38 (1.18, docs/MAHC_FORMAT.md #4.4): std:socket's natives (TCP) -- a
-//! port of `mah/socket_natives.py`; the contract is docs/contracts/M38_socket.md.
+//! port of `mah/socket_natives.py`; the contract is docs/_archive/contracts/M38_socket.md.
 //!
 //! Like std:fs, each native returns a Promise at once and works on a worker
 //! thread (`Vm::submit`), settling it with `[true, value]` or `[false, kind,
@@ -10,7 +10,7 @@
 //! M39 (1.19): `start_tls` turns an open stream into a TLS client
 //! (rustls); from then on `send`/`recv` go through the TLS layer.
 //!
-//! M42 (1.20, docs/contracts/M42_http_server.md): TLS servers.
+//! M42 (1.20, docs/_archive/contracts/M42_http_server.md): TLS servers.
 //! `tls_server_config` loads a PEM certificate chain and private key once
 //! into the table as an `Entry::TlsConfig` (an id every other native treats
 //! as not open), and `start_tls_server` runs a server handshake with it on

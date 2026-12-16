@@ -376,9 +376,9 @@ pub enum LinkedInstr {
     /// M25 (1.4)
     Throw { value: Addr },
     /// M45: `atomic` is the native's name when a transaction may not call it
-    /// (`thread::ATOMIC_REFUSED_NATIVES`, docs/contracts/M45_atomic.md #6.7).
+    /// (`thread::ATOMIC_REFUSED_NATIVES`, docs/_archive/contracts/M45_atomic.md #6.7).
     Native { native: NativeFn, args: Vec<Addr>, dest: Option<Addr>, atomic: Option<&'static str> },
-    /// M44/M45 (1.21, docs/contracts/M45_atomic.md #6.3): shared variables
+    /// M44/M45 (1.21, docs/_archive/contracts/M45_atomic.md #6.3): shared variables
     /// (`name`, the source name, is for messages); `working` = mode 1
     /// (lexically inside `atomic`).
     SharedGet { index: u64, name: Rc<str>, working: bool, dest: Addr },
@@ -653,7 +653,7 @@ fn link_instr(
     }
 }
 
-/// M44 (docs/contracts/M44_threads.md #7.1): linking refuses a
+/// M44 (docs/_archive/contracts/M44_threads.md #7.1): linking refuses a
 /// `sharedget` mode other than 0 or 1 -- a runtime error
 /// (`RuntimeError.Internal`), like the Python VM's `_link`.
 pub fn check_modes(program: &Program) -> Result<(), super::error::RuntimeError> {

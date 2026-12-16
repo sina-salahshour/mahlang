@@ -1,6 +1,6 @@
 """Codegen pass: walks the *resolved* AST and emits 3-address IR tuples
 `(op, arg1, arg2, dest)` that code_interpreter.py runs (see
-docs/RUNTIME.md and docs/V2_DESIGN.md's M1 milestone).
+docs/_archive/RUNTIME.md and docs/_archive/V2_DESIGN.md's M1 milestone).
 
 M1 IR shape: every operand that used to be a bare integer address is now
 a `(depth, slot)` tuple -- read at runtime by starting at the currently
@@ -31,7 +31,7 @@ New/changed opcodes for the heap-frame calling convention:
 If/while backpatching is unchanged from M0: emit a placeholder, remember
 its address, patch it once the jump target is known.
 
-New opcodes for M2 (`struct`, see docs/V2_DESIGN.md's M2 milestone):
+New opcodes for M2 (`struct`, see docs/_archive/V2_DESIGN.md's M2 milestone):
 - `struct`: `arg1` = type name (string), `arg2` = tuple of `(field_name,
   value_addr)` pairs, `dest` = where to store the newly constructed
   `StructInstance`.
@@ -47,7 +47,7 @@ New opcodes for M2 (`struct`, see docs/V2_DESIGN.md's M2 milestone):
 `StructDecl` emits no instructions at all -- it's purely a compile-time
 declaration consumed by resolve.py's `struct_decls` registry.
 
-New opcode for M3 (`enum`, see docs/V2_DESIGN.md's M3 milestone):
+New opcode for M3 (`enum`, see docs/_archive/V2_DESIGN.md's M3 milestone):
 - `enum`: `arg1` = enum type name (string), `arg2` = `(variant_name,
   field_pairs)` where `field_pairs` is a tuple of `(field_name, value_addr)`
   pairs (empty tuple for a unit variant), `dest` = where to store the newly
@@ -66,7 +66,7 @@ per use: `EnumLit(type_name="Option", variant="none")` emits a plain `ld`
 of the shared `runtime_values.NONE_VALUE` object instead of the generic
 `enum` construction instruction.
 
-New opcodes for M4 (`match`, see docs/V2_DESIGN.md's M4 milestone):
+New opcodes for M4 (`match`, see docs/_archive/V2_DESIGN.md's M4 milestone):
 - `matchtag`: `arg1` = address of the value being tested, `arg2` =
   `(kind, type_name, variant_or_none)` where `kind` is `"struct"` or
   `"enum"` (`variant_or_none` is `None` for a struct pattern), `dest` =
@@ -88,10 +88,10 @@ or the body) at arbitrary nesting depth, using the exact same
 emit-placeholder-then-backpatch primitive `_gen_if`/`_gen_while` already
 use -- no new control-flow mechanism. If no arm's pattern matches, control
 falls through to a `matchfail` instruction emitted once at the end of the
-whole `match` (M4 has no exhaustiveness checking -- see docs/NEXT_PHASES.md
+whole `match` (M4 has no exhaustiveness checking -- see docs/_archive/NEXT_PHASES.md
 -- so this is a genuine runtime possibility, not just a safety net).
 
-M5 (see docs/V2_DESIGN.md's M5 milestone) unifies `_gen_if`/`_gen_match`
+M5 (see docs/_archive/V2_DESIGN.md's M5 milestone) unifies `_gen_if`/`_gen_match`
 into destination-threading `_gen_if_into`/`_gen_match_into`: every branch/
 arm body writes its value into a caller-supplied `dest` address via the new
 `_gen_block_into` (a block's tail value, or `none` if it has none) instead
@@ -115,7 +115,7 @@ tail (see this milestone's writeup for why that's safe). `BlockStmt`'s old
 `ExprStmt(value=Block(...))`, compiled via the ordinary `ExprStmt`
 dispatch (`gen_expr` on a `Block` with a throwaway temp, discarded).
 
-M12 (see docs/V2_DESIGN.md's M12 milestone) removes the fixed 400-
+M12 (see docs/_archive/V2_DESIGN.md's M12 milestone) removes the fixed 400-
 instruction cap -- `CodeBuffer.code` is now a plain growing list instead of
 a pre-allocated `[None] * 1000` array (`CODE_LIMIT` was 400 before M12; it's
 now a 1,000,000-instruction sanity ceiling, not a real program size limit).
@@ -175,7 +175,7 @@ The closure IR op's metadata also carries `(FnExpr, type parameters in scope)`
 for `lower.py`'s META section, and `CodeBuffer.struct_asts`/`enum_asts` the
 type declarations.
 
-New opcodes for M9 (`defer`, see docs/V2_DESIGN.md's M9 milestone): a
+New opcodes for M9 (`defer`, see docs/_archive/V2_DESIGN.md's M9 milestone): a
 `DeferStmt` is compiled as the body of a synthesized zero-arg `FnExpr`
 (parser-built), so `defer <stmt>` codegen is just `gen_expr` on that
 closure followed by `deferadd` (push it onto the current runtime defer
@@ -790,7 +790,7 @@ class Codegen:
         only when this block DIRECTLY contains at least one `DeferStmt` in
         `block.stmts` (not nested inside a sub-block), so a block with no
         direct defer costs nothing (see `CODE_LIMIT`/no-regression
-        requirement in docs/V2_DESIGN.md's M9 milestone). When present, a
+        requirement in docs/_archive/V2_DESIGN.md's M9 milestone). When present, a
         `deferpush` runs on entry and the block's own scope is drained via
         `_emit_defer_unwind(1)` on normal fallthrough exit; a `return`/
         `break`/`continue` that jumps out of this block drains it (and any
@@ -935,7 +935,7 @@ class Codegen:
         return tmp
 
     def _gen_atomic(self, expr: AtomicExpr) -> tuple:
-        """M45 (docs/contracts/M45_atomic.md #8.6): `atomic { body }` -- the
+        """M45 (docs/_archive/contracts/M45_atomic.md #8.6): `atomic { body }` -- the
         body's closure is called between `atomicbegin` and `atomicend`; only
         the call and its `retval` are in a handler region, whose handler
         runs `atomicabort` and re-throws (so `atomicbegin`/`atomicend`
@@ -1513,7 +1513,7 @@ class Codegen:
         if isinstance(expr, EnumLit):
             if expr.type_name == "Option" and expr.variant == "none":
                 # Keep `none` a true, single, reused singleton (see
-                # runtime_values.NONE_VALUE and docs/V2_DESIGN.md's
+                # runtime_values.NONE_VALUE and docs/_archive/V2_DESIGN.md's
                 # "Built-in `some`/`none`") rather than allocating a fresh
                 # but value-equal EnumInstance("Option", "none", {}) every
                 # time -- identity-based checks elsewhere (`val is

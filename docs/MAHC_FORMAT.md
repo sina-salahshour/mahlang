@@ -197,7 +197,7 @@ A struct and an enum may share a name; they're still distinct types.
 
 **Display names** *(M41s, no format change)*. The compiler renames an
 imported module's types and traits so that two modules can each declare a
-`Request` (`__mah_m<index>_Request`, docs/V2_DESIGN.md's M41s milestone), so
+`Request` (`__mah_m<index>_Request`, docs/_archive/V2_DESIGN.md's M41s milestone), so
 a type name in this section (and a trait name in a `defmethod`, §6.7) may be
 such a mangled name. **Rule: a type or trait name of the form
 `__mah_m<digits>_<rest>` *displays* as `<rest>`.** Both VMs apply it
@@ -1622,10 +1622,11 @@ message
 
 ### 6.11 Threads, jobs, shared variables and transactions *(1.21)*
 
-The normative design is `docs/contracts/M44_threads.md` (§2–§6), with
-transactions from `docs/contracts/M45_atomic.md` (§3, §5, §6) replacing its
-locks; this section condenses what a VM must do. Everything observable (output, exit
-codes, error kinds and messages) is the same on every VM.
+This section defines the VM behavior for threads and transactions.
+Everything observable (output, exit codes, error kinds and messages)
+is the same on every VM. The archived [thread contract](_archive/contracts/M44_threads.md)
+and [transaction contract](_archive/contracts/M45_atomic.md) record the
+original milestone designs.
 
 **The runtime.** One process-wide runtime per program run, shared by the
 main VM and every **job VM**, guarded by one mutex: the shared-variable
@@ -2038,8 +2039,8 @@ abandons any job VM still blocked and the process exits.
   `start_tls_server` and `std:http`'s `serve(tls:)`; and nothing else. The
   encoder writes 20 for a file that lists them, which every program importing
   std:socket does.
-- **1.21** added threads (M44, docs/contracts/M44_threads.md) and
-  transactions (M45, docs/contracts/M45_atomic.md): the shared-variable
+- **1.21** added threads (M44, docs/_archive/contracts/M44_threads.md) and
+  transactions (M45, docs/_archive/contracts/M45_atomic.md): the shared-variable
   opcodes `sharedget`/`sharedset` (`0x70`/`0x71`), the transaction opcodes
   `atomicbegin`/`atomicend`/`atomicabort`/`retry` (`0x74`–`0x77`, §4.6) and
   the 19 `thread.*` natives behind `std:thread` (§4.4), with the model of

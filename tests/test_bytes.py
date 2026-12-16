@@ -1,4 +1,4 @@
-"""M37 (docs/contracts/M37_bytes.md): the `Bytes` type -- runtime error
+"""M37 (docs/_archive/contracts/M37_bytes.md): the `Bytes` type -- runtime error
 kinds and texts, the checker's view of it, the bytecode minor (1.17), the
 META downgrade below 1.17, the decoder's primitive-code rule, and
 reflection -- on whichever VM `MAH_TEST_VM` selects. The behavior of every

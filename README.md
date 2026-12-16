@@ -37,7 +37,7 @@ actually work, so a few choices run through the whole project on purpose:
   resolver, type checker, codegen, and formatter are all written by hand.
   There's no grammar DSL feeding a parser generator. An earlier version
   of this project worked that way; `compiler-generator/` and
-  `docs/GRAMMAR_DSL.md` are kept only as history. It's slower to build,
+  `docs/_archive/GRAMMAR_DSL.md` are kept only as history. It's slower to build,
   but every stage is something you can read end to end.
 - **Few dependencies.** The compiler, Python VM, formatter, and language
   server use only the Python standard library: no parser library, no LSP
@@ -397,7 +397,7 @@ source --> preprocessor --> lexer --> parser --> resolver --> type checker
   of native functions (`extern fn`) that each VM implements.
 - `mah/format/` is `mah format`, and `mah/lsp/` is the language server.
 
-`docs/V2_DESIGN.md` and the per-feature design docs record the language
+The [documentation archive](docs/_archive/README.md) records the language
 milestones, their design decisions, and test coverage.
 
 ## Mahtab and Night Shelf
@@ -422,15 +422,13 @@ mark-and-sweep collector for its managed strings and structs.
 
 See the [runtime guide](https://mahlang.drhexe.ir/docs/runtimes), the
 [performance roadmap](docs/PERFORMANCE_ROADMAP.md), and the
-[remaining milestones](docs/NEXT_PHASES.md#milestone-audit).
+[remaining milestones](docs/NEXT_MILESTONES.md).
 
 ## Docs
 
 The website at [mahlang.drhexe.ir](https://mahlang.drhexe.ir) has the user-facing
 guide and changelog. The design docs in this repo:
 
-- `docs/V2_DESIGN.md`: the language design and milestone-by-milestone
-  build log
 - `docs/TYPES.md`: the static type system (syntax, inference, strictness
   levels, generics)
 - `docs/ERRORS.md`: `throw`/`try`/`catch` and checked error sets
@@ -444,7 +442,7 @@ guide and changelog. The design docs in this repo:
 - `docs/MAHC_FORMAT.md`: the portable `.mahc` bytecode format (normative)
 - `docs/RUST_VM.md`: the Rust runtime, `--vm rust`, self-contained
   executables
-- `docs/NEXT_PHASES.md`: design notes for future work
+- `docs/NEXT_MILESTONES.md`: active milestones and deferred work
 - `docs/TESTING.md`: how the implementation itself is tested
-- `docs/DEVELOPMENT_WORKFLOW.md`: how this project's development is split
-  across planning, implementation, and verification
+- [Documentation archive](docs/_archive/README.md): historical designs and
+  completed milestone contracts

@@ -1,6 +1,6 @@
-"""M44 (docs/contracts/M44_threads.md #12.1): threads (`std:thread`,
+"""M44 (docs/_archive/contracts/M44_threads.md #12.1): threads (`std:thread`,
 `detach(t)`), shared variables, semaphores and channels; M45
-(docs/contracts/M45_atomic.md #12.1): `atomic { }` transactions and `retry`.
+(docs/_archive/contracts/M45_atomic.md #12.1): `atomic { }` transactions and `retry`.
 
 Every program runs through tests/support.py, so `make test-rust` runs them
 on the Rust VM too. The compile-error tests and the wait-for graph tests are
@@ -481,7 +481,7 @@ print(atomic {
 """
         self.assertEqual(run_source(src), "2 [1]\n[3, 3] [1, 5, 9]\n")
 
-    # -- M45 (docs/contracts/M45_atomic.md #12.1) ---------------------------
+    # -- M45 (docs/_archive/contracts/M45_atomic.md #12.1) ---------------------------
 
     def test_a1_nested_atomic_composes(self):
         src = """import thread from "std:thread"
@@ -1079,7 +1079,7 @@ class _Io:
 
 
 class AtomicRuntimeTests(unittest.TestCase):
-    """M45 (docs/contracts/M45_atomic.md #6): the runtime's transaction
+    """M45 (docs/_archive/contracts/M45_atomic.md #6): the runtime's transaction
     helpers, driven by hand."""
 
     def setUp(self):

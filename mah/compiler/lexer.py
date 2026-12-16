@@ -1,5 +1,5 @@
 """Hand-written lexer for Mah (replaces the LL(1)-generator's output --
-see docs/V2_DESIGN.md's M0 milestone and docs/GRAMMAR_DSL.md, which
+see docs/_archive/V2_DESIGN.md's M0 milestone and docs/_archive/GRAMMAR_DSL.md, which
 describes the now-retired mah.lang/compiler-generator pipeline this
 replaces).
 """

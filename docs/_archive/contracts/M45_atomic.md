@@ -1,16 +1,16 @@
 # M45 contract: `atomic { }` (software transactional memory) replaces `lock` — bytecode 1.21, redefined
 
 > This contract describes bytecode 1.21. Current Mah source uses
-> `thread.ref` for shared state. See the [standard library reference](../STDLIB.md#stdthread)
-> and [bytecode 1.22](../MAHC_FORMAT.md#611-threads-jobs-shared-variables-and-transactions-121).
+> `thread.ref` for shared state. See the [standard library reference](../../STDLIB.md#stdthread)
+> and [bytecode 1.22](../../MAHC_FORMAT.md#611-threads-jobs-shared-variables-and-transactions-121).
 
 
-Written by the thinker (`docs/DEVELOPMENT_WORKFLOW.md`) from the user's binding decision: **remove the
+Written by the thinker (`docs/_archive/DEVELOPMENT_WORKFLOW.md`) from the user's binding decision: **remove the
 `lock` block entirely and add `atomic { ... }`**, modeled on Haskell's STM and Clojure's `dosync`,
 adapted to Mah. It is the only spec the coders work from. Nothing here is open: where a choice was
 made by judgment it says so, and §15 lists every such choice for the user.
 
-M44 (`docs/contracts/M44_threads.md`) stays the reference for everything this file does not change:
+M44 (`docs/_archive/contracts/M44_threads.md`) stays the reference for everything this file does not change:
 threads, jobs, `detach(t)`, copy semantics (§4 there), `shared let` storage and declaration rules,
 semaphores, channels, the shared stdout/stdin/handle tables, `process.exit`, quiescence (§6.10 there).
 **The M44 state (with `lock`) is preserved on the git branch `m44-lock-block`; nobody touches that
@@ -1210,11 +1210,11 @@ The contextual keyword list: `'shared'`, `'atomic'`, `'retry'` (remove `'lock'`)
 
 | file | change |
 |---|---|
-| `docs/contracts/M44_threads.md` | at the very top (after the title), the note: "> **Superseded in part by M45.** The `lock` construct, its opcodes `sharedlock`/`sharedunlock`, lock deadlock detection and the lock rules of §5 were replaced, before 0.4.0 shipped, by M45's `atomic { }` blocks (software transactional memory): see `docs/contracts/M45_atomic.md`. The M44 state is preserved on the git branch `m44-lock-block`. Everything else here (threads, jobs, copies, `shared let`, semaphores, channels, quiescence) still holds." Nothing else in that file changes. |
+| `docs/_archive/contracts/M44_threads.md` | at the very top (after the title), the note: "> **Superseded in part by M45.** The `lock` construct, its opcodes `sharedlock`/`sharedunlock`, lock deadlock detection and the lock rules of §5 were replaced, before 0.4.0 shipped, by M45's `atomic { }` blocks (software transactional memory): see `docs/_archive/contracts/M45_atomic.md`. The M44 state is preserved on the git branch `m44-lock-block`. Everything else here (threads, jobs, copies, `shared let`, semaphores, channels, quiescence) still holds." Nothing else in that file changes. |
 | `docs/MAHC_FORMAT.md` | §3's minor rule names `sharedget`/`sharedset`/`atomicbegin`/`atomicend`/`atomicabort`/`retry`; §4.4's native table notes which natives are refused in a transaction (or points to §6.11's list); §4.6: remove the 0x72/0x73 rows, add 0x74–0x77, mode names copy/working; §6.4 "pending" includes retry waits, and its job-lifetime rule (a job ends when its root has finished and nothing is pending) lists `retry` waits among the pending work — internal waits that keep the job and the program alive until woken or ended by quiescence (`stuck`), replacing "lock waits"; **§6.11** rewritten for transactions: §3, §5, §6 of this contract condensed but normative (store and versions, Tx fields, every opcode's algorithm including the local copy `sharedset` makes in a transaction, the §6.3 guards and end-of-task safety net, restart, retry waits and that they keep a job alive, `same_copy` with internal type identity, exclusivity, the refused natives, the `ThreadError` table); remove the lock and lock-deadlock text; §7's 1.21 entry describes the final 1.21 (no mention of lock except "0x72/0x73 are unassigned"). |
 | `docs/STDLIB.md` | "Phase 5: threads": `atomic`/`retry` replace `lock`; the ThreadError table of §5.1; the "acts on a copy" and "not undone" lists; the torn-reads and "wait with `retry`, not a loop" notes; the job-lifetime rule with `retry` waits among the pending work (replacing lock waits); deadlocks paragraph (§11.7). |
-| `docs/V2_DESIGN.md` | new entry **M45 — `atomic` blocks replace `lock`. ✅ Landed.** after M44b: the decisions of §1, the redefined 1.21, files, tests, §15's judgment calls, a pointer to this contract and to the branch `m44-lock-block`; the M44a entry gets one line "(`lock` was replaced by M45's `atomic` before release)"; Status: "... M43, M44a/M44b and M45 ..." and the threads sentence says `shared`/`atomic`. |
-| `docs/NEXT_PHASES.md` | the threads item mentions M45; §16's deferred items listed as follow-ups. |
+| `docs/_archive/V2_DESIGN.md` | new entry **M45 — `atomic` blocks replace `lock`. ✅ Landed.** after M44b: the decisions of §1, the redefined 1.21, files, tests, §15's judgment calls, a pointer to this contract and to the branch `m44-lock-block`; the M44a entry gets one line "(`lock` was replaced by M45's `atomic` before release)"; Status: "... M43, M44a/M44b and M45 ..." and the threads sentence says `shared`/`atomic`. |
+| `docs/_archive/NEXT_PHASES.md` | the threads item mentions M45; §16's deferred items listed as follow-ups. |
 | `docs/ERRORS.md` | "Threads" section: kinds per §5.1 (`in_atomic`, the new `stuck` message, the changed `deadlock` text, no lock deadlock); "a throw out of `atomic` publishes nothing; a commit that would store a Promise publishes nothing and throws `not_sendable`" (replacing the failed-write-back paragraph). |
 | `docs/RUST_VM.md` | Threads section: "the shared-variable store and its versions, the exclusivity token" instead of "its locks"; transactions, `TxSignal` restarts. |
 | `docs/FORMAT.md` | the `lock` row becomes `atomic { }` (`atomic { n = n + 1 }`), `retry` formats as a plain word. |
@@ -1936,11 +1936,11 @@ the tree-sitter parse check of §11.1.
 | `mah/lsp/analysis.py`, `tests/test_lsp_threads.py` | 3 | §11.3 |
 | `mah/format/formatter.py`, `tests/test_format.py` | 3 | §11.4 |
 | `www/src/lib/markdown/highlight-mah.ts` | 3 | §11.5 |
-| `docs/contracts/M44_threads.md` (top note only), `docs/MAHC_FORMAT.md`, `docs/STDLIB.md`, `docs/V2_DESIGN.md`, `docs/NEXT_PHASES.md`, `docs/ERRORS.md`, `docs/RUST_VM.md`, `docs/FORMAT.md` | 3 | §11.6 |
+| `docs/_archive/contracts/M44_threads.md` (top note only), `docs/MAHC_FORMAT.md`, `docs/STDLIB.md`, `docs/_archive/V2_DESIGN.md`, `docs/_archive/NEXT_PHASES.md`, `docs/ERRORS.md`, `docs/RUST_VM.md`, `docs/FORMAT.md` | 3 | §11.6 |
 | `mah/project/templates/docs/mah-language.md`, `mah/project/templates/AGENTS.md` | 3 | §11.6 |
 | `www/src/content/std/thread.md`, `www/src/content/docs/async.md`, `www/src/content/docs/standard-library.md`, `www/src/content/docs/errors.md`, `www/src/content/blog/v0-4-0-threads.md` | 3 | §11.6 |
 
-Not touched: the branch `m44-lock-block`, `docs/contracts/M44_threads_options.md`, the web
+Not touched: the branch `m44-lock-block`, `docs/_archive/contracts/M44_threads_options.md`, the web
 framework, the `mah-todo-demo` repository, thread.agent, semaphore timeouts.
 
 Order: Part 1 lands (`make test` green; `make test-rust` may fail only on programs using the changed

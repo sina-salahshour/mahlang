@@ -188,7 +188,7 @@ pub struct Continuation {
     pub task: TaskRef,
     pub dest: Addr,
     pub resume_pc: usize,
-    /// M45 (docs/contracts/M45_atomic.md #6.4): a `retry` wait -- when the
+    /// M45 (docs/_archive/contracts/M45_atomic.md #6.4): a `retry` wait -- when the
     /// Promise settles, nothing is written and the task resumes at
     /// `resume_pc - 1` (its outermost `atomicbegin`).
     pub restart: bool,
@@ -207,7 +207,7 @@ pub struct PromiseData {
     /// Promises nobody ever looked at.
     pub observed: bool,
     pub callbacks: Vec<Continuation>,
-    /// M44 (docs/contracts/M44_threads.md #6.4): who settles this Promise,
+    /// M44 (docs/_archive/contracts/M44_threads.md #6.4): who settles this Promise,
     /// for deadlock detection.
     pub producer: Option<Producer>,
 }
@@ -247,11 +247,11 @@ pub struct Task {
     pub return_stack: Vec<(usize, FrameRef)>,
     pub defer_stack: Vec<Vec<Value>>,
     pub watching_promise: Option<Rc<RefCell<PromiseData>>>,
-    /// M44 (docs/contracts/M44_threads.md #6.1): a process-unique id and
+    /// M44 (docs/_archive/contracts/M44_threads.md #6.1): a process-unique id and
     /// whether it recorded an await edge.
     pub id: u64,
     pub awaits_edge: bool,
-    /// M45 (docs/contracts/M45_atomic.md #6.2): the transaction it runs in
+    /// M45 (docs/_archive/contracts/M45_atomic.md #6.2): the transaction it runs in
     /// (an implicit-call sub-task shares its caller's, by reference), and
     /// the label (`to_string`/`message`) of an implicit runtime call's
     /// sub-task.

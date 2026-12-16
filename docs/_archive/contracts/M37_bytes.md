@@ -139,7 +139,7 @@ Owns: `mah/std/bytes.test.mh` (new), `mah/std/fs.test.mh`, `tests/test_bytes.py`
   supported, and `python3 runtime/tests/vm_diff.py` (it runs examples too).
 
 ### Agent B: specification and design docs
-Owns: `docs/MAHC_FORMAT.md`, `docs/STDLIB.md`, `docs/V2_DESIGN.md`, `docs/NEXT_PHASES.md`,
+Owns: `docs/MAHC_FORMAT.md`, `docs/STDLIB.md`, `docs/_archive/V2_DESIGN.md`, `docs/_archive/NEXT_PHASES.md`,
 `README.md`, `docs/RUST_VM.md` (only if it lists natives/modules).
 - `MAHC_FORMAT.md`: the 1.17 natives rows in §4.4 (with the error texts above), the Bytes row
   in §5 and the type-name list there, primitive code 8, `to_string` in §6.6, the Bytes

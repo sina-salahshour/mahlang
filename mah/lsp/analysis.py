@@ -134,7 +134,7 @@ KEYWORD_DOCS = {
     "`detach(t)`.\n\n"
     "```mah\nimport thread from \"std:thread\"\nlet t = thread.spawn(name: \"worker\")\n"
     "let r = detach(t) checksum(data)\nprint(r.await)\n```",
-    # M45 (docs/contracts/M45_atomic.md): contextual, see
+    # M45 (docs/_archive/contracts/M45_atomic.md): contextual, see
     # `_is_thread_contextual_keyword`.
     "atomic": "`atomic { body }` runs `body` as one transaction: it reads a "
     "consistent snapshot of the shared cells, and its changes are published "
@@ -445,7 +445,7 @@ def _is_member_name(tokens: list[Token], token: Token) -> bool:
 
 def _is_await_field(token: Token, tokens: list[Token]) -> bool:
     """True when ``token`` is the ``await`` in a `.await` postfix access
-    (M10 async -- see docs/V2_DESIGN.md's M10 milestone). `"await"` is not
+    (M10 async -- see docs/_archive/V2_DESIGN.md's M10 milestone). `"await"` is not
     a lexer keyword at all -- it parses as an ordinary `FieldAccess` field
     name (see compiler/ast_nodes.py's M10 note) -- so, mirroring
     `_is_soft_keyword` above, hover has to recognize it positionally: an
@@ -588,7 +588,7 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
     point of the parser now being forgiving instead of stopping at the
     first mistake), and, only when parsing was completely clean, the
     first resolve-time error (resolve stays single-exception/stop-at-first
-    on purpose -- see docs/V2_DESIGN.md's M6 milestone; making resolve
+    on purpose -- see docs/_archive/V2_DESIGN.md's M6 milestone; making resolve
     forgiving too is explicitly out of scope here). Codegen is never run:
     diagnostics only need parse + resolve, not full compilation.
     """
@@ -1423,7 +1423,7 @@ def get_completions(
     every declared name in the file, not a precisely lexically-scoped
     subset for the exact cursor position -- `Resolver` doesn't retain
     scope-interval information after resolving, only a flat position ->
-    Symbol index (see docs/NEXT_PHASES.md for the broader type-system work
+    Symbol index (see docs/_archive/NEXT_PHASES.md for the broader type-system work
     a real scope-interval model would likely piggyback on). This means
     completion can slightly over-suggest (a name declared later in the
     file, or in a sibling branch) rather than ever under-suggest -- an
@@ -1559,7 +1559,7 @@ def get_hover(text: str, line: int, character: int, path: Optional[str] = None) 
     Keyword/builtin/soft-keyword/literal hover is a lightweight, tokenize-
     only lookup (no need to resolve anything). Identifier hover is built on
     the resolver's real symbol table (`compiler/resolve.py`'s `Symbol`/
-    `position_index`, see docs/V2_DESIGN.md's M7 milestone) -- the same
+    `position_index`, see docs/_archive/V2_DESIGN.md's M7 milestone) -- the same
     source of truth go-to-definition/rename already use -- rather than the
     old `collect_symbols`/`collect_namespaces`/`collect_imported_symbols`
     token-scanning helpers below, which predate M0's pipeline and are no
@@ -1577,7 +1577,7 @@ def get_hover(text: str, line: int, character: int, path: Optional[str] = None) 
     *access* (`p.x`) still is not covered, deliberately: without a real
     type system there's no sound way to know what struct shape an
     arbitrary expression's value holds, so a field named `x` on `p` isn't
-    necessarily the same `x` -- see docs/NEXT_PHASES.md's "Struct/enum/field
+    necessarily the same `x` -- see docs/_archive/NEXT_PHASES.md's "Struct/enum/field
     rename" section. M13 adds *method* names (`_method_at_position`, tried
     before the type-namespace fallback below) -- both call sites
     (`p.m(...)`/`Type.m(...)`/`Trait.m(x, ...)`) and declaration sites
@@ -1852,12 +1852,12 @@ def _is_namespace_use(text: str, token: Token) -> bool:
 # here (`_build_scopes`/`_resolve_declaration`/`_Scope`) in favor of running
 # the real compiler pipeline through `Resolver` and reading its
 # `position_index`/`Symbol` records directly -- see compiler/resolve.py's
-# module docstring and docs/V2_DESIGN.md's M7 milestone. This is the single
+# module docstring and docs/_archive/V2_DESIGN.md's M7 milestone. This is the single
 # source of truth for "what does this identifier occurrence refer to," so
 # it can never drift from the compiler's own actual scoping rules the way
 # the old re-derived scope tree could.
 #
-# Scope, deliberately not covered here (see docs/V2_DESIGN.md's M7 entry):
+# Scope, deliberately not covered here (see docs/_archive/V2_DESIGN.md's M7 entry):
 #   - struct/enum type names and enum variant names ARE now covered by
 #     go-to-definition and hover, via a parallel index
 #     (`Resolver.type_position_index`/`struct_decl_positions`/
@@ -2269,7 +2269,7 @@ def get_definition(
     (via `_field_symbol_at_position`/`field_position_index`), but only in
     declarations, literals, and explicit (non-shorthand) patterns -- plain
     field *access* (`p.x`) is still never covered, deliberately (unsound
-    without a real type system -- see docs/NEXT_PHASES.md's "Struct/enum/
+    without a real type system -- see docs/_archive/NEXT_PHASES.md's "Struct/enum/
     field rename" section). M13 adds *method* names (`_method_at_position`)
     -- both call sites (jumping to one or every candidate implementation)
     and declaration sites (only when the declaration itself is an impl
@@ -2402,7 +2402,7 @@ def _is_valid_mah_identifier(name: str) -> bool:
     first character a letter/`_`/`$`, remaining characters alphanumeric/
     `_`/`$`. Does not check for a scope collision with an existing binding
     -- that's a known, documented limitation of M7's rename (see
-    docs/V2_DESIGN.md's M7 milestone)."""
+    docs/_archive/V2_DESIGN.md's M7 milestone)."""
     if not name:
         return False
     first = name[0]
@@ -2487,7 +2487,7 @@ def _rename_variable_cross_file(found, new_name: str, entry_text: str) -> Option
     ones scanned -- including the buffer-less/path-less case, where
     `pp.entry_path` is `BUFFER_PATH`, not a real file at all). Scans the
     declaring file plus every file that directly imports it (structs/enums
-    can't be exported/imported at all today -- see docs/NEXT_PHASES.md's
+    can't be exported/imported at all today -- see docs/_archive/NEXT_PHASES.md's
     "Cross-file rename" section -- so only this symbol kind ever needs
     this). Refuses (`None`) outright, matching M7's own established safety
     philosophy, the moment ANY relevant file fails to preprocess/parse/
@@ -2677,7 +2677,7 @@ def get_rename_edits(
     existing binding already in scope -- a known, documented limitation.
     Renaming through plain field *access* (`p.x`) is deliberately never
     attempted -- unsound without a real type system, see
-    docs/NEXT_PHASES.md's "Struct/enum/field rename" section.
+    docs/_archive/NEXT_PHASES.md's "Struct/enum/field rename" section.
     """
     if not _is_valid_mah_identifier(new_name) or new_name in KEYWORDS:
         return None

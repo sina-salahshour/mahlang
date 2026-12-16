@@ -1,6 +1,6 @@
 # Mah static types
 
-Status: **M21 (syntax) and M22 (the core checker) landed, plus a first slice of M23 (method calls) and M24 (hover types); the rest of M23 (trait types, bounds, the standard library) and M24 (completion from checker types) are next.** See `docs/V2_DESIGN.md`'s M22 entry for where the implementation deviates from this design. Error sets (`throws`, M26) are a separate layer on top of this, designed in `docs/ERRORS.md`. This replaces `docs/NEXT_PHASES.md`'s
+Status: **M21 (syntax) and M22 (the core checker) landed, plus a first slice of M23 (method calls) and M24 (hover types); the rest of M23 (trait types, bounds, the standard library) and M24 (completion from checker types) are next.** See `docs/_archive/V2_DESIGN.md`'s M22 entry for where the implementation deviates from this design. Error sets (`throws`, M26) are a separate layer on top of this, designed in `docs/ERRORS.md`. This replaces `docs/_archive/NEXT_PHASES.md`'s
 "The type system" sketch for now. That sketch treated types as runtime
 values. This design is purely static, so nothing about it runs. (M41a later
 made a bare type name a runtime value, `Type<T>`, and kept the written
@@ -490,7 +490,7 @@ for the offending expression, so one mistake doesn't cascade.
 Each phase lands green with tests, like the M-milestones. Numbered as
 milestones, continuing after M20.
 
-- **M21, syntax only. ✅ Landed** (see `docs/V2_DESIGN.md`'s M21 entry). Same-scope `let` shadowing (above). Lexer `->`. Parser: annotations, type parameter
+- **M21, syntax only. ✅ Landed** (see `docs/_archive/V2_DESIGN.md`'s M21 entry). Same-scope `let` shadowing (above). Lexer `->`. Parser: annotations, type parameter
   lists, `impl<...>`, bounds, generic defaults, all stored on the AST
   (`TypeExpr` nodes: `NamedType(name, args)`, `FnType(params, ret)`) and
   **ignored by everything else**. Resolver: type names in annotations
@@ -514,7 +514,7 @@ milestones, continuing after M20.
   The `[types] check` manifest key, `mah check`, compile-time errors in
   `strict`/`explicit`, LSP diagnostics.
 - **M23a, method calls. ✅ Landed** (first slice of M23, see
-  `docs/V2_DESIGN.md`'s M22 entry). Every user impl/trait method is
+  `docs/_archive/V2_DESIGN.md`'s M22 entry). Every user impl/trait method is
   checked on demand and generalized like a top-level function, `self` is
   the impl's target type, `obj.m(...)` / `Type.f(...)` / `Trait.m(x, ...)`
   are typed through the method's signature (inherent first, then trait

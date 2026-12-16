@@ -263,7 +263,7 @@ and positional-call benchmarks varied by about 1% or less.
 
 ### P8 Closure and thread snapshot costs
 
-Measure frame retention, bytes copied, and submit-to-start latency. Use capture analysis to choose one of two initial slices. Compact closure environments can retain shared cells for bindings captured by reference. Thread job snapshot slicing can copy only proven reachable state, with a conservative fallback for dynamic dispatch, reflection, and hooks. This follows the existing [thread roadmap](NEXT_PHASES.md#optional-multithreading-for-detached-expressions).
+Measure frame retention, bytes copied, and submit-to-start latency. Use capture analysis to choose one of two initial slices. Compact closure environments can retain shared cells for bindings captured by reference. Thread job snapshot slicing can copy only proven reachable state, with a conservative fallback for dynamic dispatch, reflection, and hooks. This follows the existing [thread roadmap](_archive/NEXT_PHASES.md#optional-multithreading-for-detached-expressions).
 
 Done when the selected slice improves a memory or job benchmark and preserves closure mutation, alias identity, isolation, sendability, and transaction behavior.
 
@@ -295,11 +295,8 @@ to measure arithmetic-job throughput with the same heap sizes.
 ### P13 LLVM runtime completeness
 
 See [the P13 milestone checklist](MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md)
-for the detailed work and the current coverage. As of December 16, P13.1
-is complete and P13.2 is in progress. One of five phase gates has passed.
-The catalog has 405 partial rows and 969 missing rows, with recorded LLVM
-fixture evidence for 252 of 1,374 rows. The provisional weighted estimate
-remains 21% while the P13.2 exit gate is open.
+for the current progress sheet, inventory totals, development workflow,
+and exit-gate status.
 
 **Goal:** make the standalone LLVM backend execute every valid, currently
 supported Mah program without delegating execution or tests to the Rust VM.
@@ -442,6 +439,31 @@ its fallback behavior cannot satisfy any P13 exit check. The completion
 criterion is semantic coverage of the supported runtime contract. Counting
 opcode kinds alone is insufficient because one opcode may have multiple
 operand shapes or value-specific behavior.
+
+Use [Mahtab and Night Shelf](MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md#application-benchmark--mahtab-and-night-shelf)
+as the application benchmark while P13 coverage grows. The first target
+is offline rendering and OpenAPI generation directly on LLVM. The
+benchmark baseline also feeds the bundle-size work in P14.
+
+### P14 Tree shaking and lean AOT bundles
+
+**Status:** planned. Prioritize steady-state performance, cold startup,
+and shipped bundle size. Use the complete executable as the unit of
+analysis. Mah has no dynamic `eval` or `exec`, so the compiler can
+analyze a finite set of declarations. Package initialization, closures,
+dynamic dispatch, reflection, decorators, and hooks can still make
+code reachable.
+
+| Step | Work | Exit check |
+|---|---|---|
+| P14.1 Whole-program tree shaking | Build on the existing per-function optimizer. Trace declarations from the executable entry point and observable module initialization before final bytecode emission. Follow function values and captures, dynamically dispatched method candidates, reflection and decorator metadata, hooks, and handler edges. Keep candidates conservatively when the analysis cannot narrow them. Remove unreachable declarations and compact the affected code and metadata tables. | Fixtures prove an unused installed package, an unused export in a used package, and a dead transitive dependency leave no code or native references in the artifact. Other fixtures preserve observable initialization, dynamic calls, reflection, and errors. The Mahtab outputs match the unpruned build. |
+| P14.2 Selective native linking | Derive the AOT feature set from native references retained after pruning. Link only the selected runtime components and their transitive Rust dependencies, using shared direct helpers for services such as regex, files, and sockets. Keep LLVM as a build-time dependency for the AOT target. | Inspect the linked image and shipped archive to verify that an executable with no TLS use omits TLS support. Verify a separate TLS-using build still works. Record bundle size and cold launch against the P13 benchmark baseline. |
+| P14.3 Profile-guided follow-ups | After native Mahtab runs are available, evaluate an explicit LLVM optimization pipeline, hot-path helper crossings and value boxing, and using a bytecode digest to identify the AOT image instead of embedding a full duplicate. Keep the existing artifact validation guarantees. | Compare one change at a time on Mahtab and the scalar and collection benchmarks. Check semantic parity and record the speed, startup, and shipped-size tradeoffs. |
+
+Build-time linking is the initial design for packaged native support.
+A versioned extension ABI for separately distributed third-party native
+packages remains a follow-up. Package tree shaking and selective linking
+can be measured independently of the P13 completeness estimate.
 
 ### P9 LLVM backend
 

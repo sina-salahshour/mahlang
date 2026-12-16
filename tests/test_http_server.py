@@ -1,4 +1,4 @@
-"""M42 part A (docs/contracts/M42_http_server.md #3): `std:http`'s server,
+"""M42 part A (docs/_archive/contracts/M42_http_server.md #3): `std:http`'s server,
 talked to by Python clients (`http.client`, `urllib`, raw sockets) -- what
 mah/std/http_server.test.mh (Mah clients, both VMs) can't show: that real
 third-party clients agree with it. Also the checker's view of the server API

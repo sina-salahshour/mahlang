@@ -8,7 +8,7 @@ version: "0.0.1"
 
 The earliest version of Mah wasn't hand-written at all: a small grammar
 DSL fed a parser generator (`compiler-generator/`, kept today only as
-history — see `docs/GRAMMAR_DSL.md`), producing a parser for a fairly
+history — see `docs/_archive/GRAMMAR_DSL.md`), producing a parser for a fairly
 minimal language: numbers, strings, real booleans, `if`/`elif`/`else`,
 `while`/`break`/`continue`, functions with `def`, `print`/`input`/`sin`/
 `cos`, and a flat-array interpreter with static scoping for variables and
