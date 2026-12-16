@@ -114,6 +114,13 @@ enum Instruction<S> {
         dest: S,
     },
     MatchFail,
+    DeferAbove {
+        depth: S,
+        dest: S,
+    },
+    Throw {
+        value: S,
+    },
     MatchRange {
         value: S,
         lo: Option<S>,
@@ -449,12 +456,7 @@ fn region(
         if instructions.contains_key(&pc) {
             continue;
         }
-        if instructions.len() == INSTRUCTION_LIMIT
-            || program
-                .handlers
-                .iter()
-                .any(|h| (h.start..h.end).contains(&pc))
-        {
+        if instructions.len() == INSTRUCTION_LIMIT {
             return None;
         }
         let mut captured = false;
@@ -467,7 +469,10 @@ fn region(
             }
         })?;
         match decoded {
-            Instruction::Return { .. } | Instruction::MatchFail => {}
+            Instruction::Return { .. }
+            | Instruction::MatchFail
+            | Instruction::DeferAbove { .. }
+            | Instruction::Throw { .. } => {}
             Instruction::Jump { target } => pending.push(target),
             Instruction::JumpFalse { target, .. } | Instruction::JumpIfSet { target, .. } => {
                 pending.push(target);
@@ -634,6 +639,18 @@ fn decode_instruction<S>(
             dest: slot(*dest)?,
         },
         RawInstr::MatchFail => Instruction::MatchFail,
+        // Defer-stack mutations request fallback, so the local depth is zero.
+        RawInstr::DeferDepth { dest } => Instruction::Constant {
+            value: Scalar::ZERO,
+            dest: slot(*dest)?,
+        },
+        RawInstr::DeferAbove { depth, dest } => Instruction::DeferAbove {
+            depth: slot(*depth)?,
+            dest: slot(*dest)?,
+        },
+        RawInstr::Throw { value } => Instruction::Throw {
+            value: slot(*value)?,
+        },
         RawInstr::MatchRange {
             value,
             lo,
@@ -884,6 +901,15 @@ fn resume(
                 write!(dest, ScalarValue::boolean(matched));
             }
             Instruction::MatchFail => return Some(Err(RuntimeFault::match_failed(pc))),
+            Instruction::DeferAbove { depth, dest } => {
+                let above = read!(depth).number()? < Decimal::from_i64(0);
+                write!(dest, ScalarValue::boolean(above));
+            }
+            Instruction::Throw { value } => {
+                let value = read!(value);
+                pc = frame.catch_throw(program, heap, pc, value)?;
+                continue;
+            }
             Instruction::MatchRange {
                 value,
                 lo,
@@ -1195,7 +1221,10 @@ fn emit_ir(
             Instruction::ReturnValue { dest } => {
                 writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
             }
-            Instruction::RegisterMethod | Instruction::Spread { .. } => {
+            Instruction::DeferAbove { .. }
+            | Instruction::Throw { .. }
+            | Instruction::RegisterMethod
+            | Instruction::Spread { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),

@@ -2022,6 +2022,85 @@ print(describe(RuntimeError.Internal { message: "internal" }), describe(none))
         )
         self.compare_direct_runners(compile_to_bytes(text=source), expected, native=(2, 6))
 
+    def test_explicit_throws_are_caught_in_same_frame(self):
+        source = """
+struct Rejected { code }
+impl Error for Rejected { fn message(self) { "rejected" } }
+fn handle(err, should_throw) {
+    try {
+        try {
+            if should_throw { throw err }
+            "ok"
+        } catch {
+            RuntimeError.Internal { message } => { message }
+        }
+    } catch {
+        caught: RuntimeError => {
+            if caught == err { caught.message } else { "wrong value" }
+        }
+    }
+}
+let internal = RuntimeError.Internal { message: "inner" }
+let division = RuntimeError.DivisionByZero { message: "outer" }
+let result = try { throw internal } catch {
+    RuntimeError.Internal { message } => { message }
+}
+let rejected = try { throw Rejected { code: 23 } } catch {
+    caught: Rejected => { caught.code }
+}
+print(result, handle(internal, true), handle(division, true), handle(internal, false))
+print(rejected)
+"""
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), b"inner inner outer ok\n23\n"
+                )
+
+    def test_unsupported_exception_paths_replay_with_fallback(self):
+        cases = {
+            "runtime fault": """
+fn divide(value) {
+    try { 1 / value } catch {
+        RuntimeError.DivisionByZero { message } => { message }
+    }
+}
+print("before")
+print(divide(0))
+""",
+            "invalid throw": """
+print("before")
+print(try { throw 5 } catch { e: RuntimeError => { e.message } })
+""",
+            "cross-frame throw": """
+fn fail() { throw RuntimeError.Internal { message: "across frames" } }
+print("before")
+print(try { fail() } catch { e: RuntimeError => { e.message } })
+""",
+            "active defer": """
+print("before")
+print(try {
+    defer { print("deferred") }
+    throw RuntimeError.Internal { message: "caught" }
+} catch { e: RuntimeError => { e.message } })
+""",
+        }
+        for path, source in cases.items():
+            with self.subTest(path=path):
+                self.compare(
+                    compile_to_bytes(text=source),
+                    stats=b"LLVM JIT: using interpreter fallback\n",
+                )
+
+    def test_try_success_stays_compiled(self):
+        source = """
+fn add(value) {
+    try { value + 5 } catch { _ => { -1 } }
+}
+print(add(4))
+"""
+        self.compare_direct_runners(compile_to_bytes(text=source), b"9\n", native=(1, 1))
+
     def test_implicit_option_construction_matching_and_formatting_match_all_runners(self):
         source = """
 fn unwrap_or_zero(argument) {

@@ -26,6 +26,7 @@ use std::io::{self, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
+use mah_vm::decimal::Decimal;
 use mah_vm::decode::{Addr, Const, Program, RawInstr};
 use mah_vm::{bundle, decode};
 
@@ -110,9 +111,9 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::DeferPop { .. } => ("deferpop", Unsupported),
         RawInstr::DeferScopePop => ("deferscopepop", Unsupported),
         RawInstr::MatchType { .. } => ("matchtype", Partial),
-        RawInstr::DeferDepth { .. } => ("deferdepth", Unsupported),
-        RawInstr::DeferAbove { .. } => ("deferabove", Unsupported),
-        RawInstr::Throw { .. } => ("throw", Unsupported),
+        RawInstr::DeferDepth { .. } => ("deferdepth", Partial),
+        RawInstr::DeferAbove { .. } => ("deferabove", Partial),
+        RawInstr::Throw { .. } => ("throw", Partial),
         RawInstr::Native { .. } => ("native", Partial),
     };
     coverage
@@ -169,9 +170,9 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("deferpop", Coverage::Unsupported),
     ("deferscopepop", Coverage::Unsupported),
     ("matchtype", Coverage::Partial),
-    ("deferdepth", Coverage::Unsupported),
-    ("deferabove", Coverage::Unsupported),
-    ("throw", Coverage::Unsupported),
+    ("deferdepth", Coverage::Partial),
+    ("deferabove", Coverage::Partial),
+    ("throw", Coverage::Partial),
     ("native", Coverage::Partial),
 ];
 
@@ -267,7 +268,7 @@ impl RuntimeFault {
 
 #[derive(Clone, Copy)]
 enum FallbackSite {
-    Handlers,
+    FaultWithHandlers(usize),
     Native(usize),
     Decimal(usize),
     InvalidSharedGet(usize),
@@ -281,7 +282,9 @@ impl FallbackSite {
     fn report(self, program: &Program) {
         use FallbackSite::*;
         let detail = match self {
-            Handlers => "program has exception handlers".to_owned(),
+            FaultWithHandlers(pc) => {
+                format!("runtime fault at bytecode PC {pc} in a program with exception handlers")
+            }
             Native(name) => format!("unsupported native declaration {:?}", program.strings[name]),
             Decimal(index) => format!("invalid decimal at constant index {index}"),
             InvalidSharedGet(pc) => format!("invalid sharedget at bytecode PC {pc}"),
@@ -308,9 +311,6 @@ impl FallbackSite {
 }
 
 fn program_blocker(program: &Program) -> Option<FallbackSite> {
-    if !program.handlers.is_empty() {
-        return Some(FallbackSite::Handlers);
-    }
     for native in &program.natives {
         if native.arity != 1
             || !matches!(
@@ -580,6 +580,19 @@ fn run(
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
             RawInstr::MatchFail => return Some(Err(RuntimeFault::match_failed(pc))),
+            // Any instruction that mutates the defer stack still requests fallback.
+            RawInstr::DeferDepth { dest } => {
+                frame.write(&mut heap, *dest, ScalarValue::Small(Scalar::ZERO))?;
+            }
+            RawInstr::DeferAbove { depth, dest } => {
+                let above = frame.read(&heap, *depth)?.number()? < Decimal::from_i64(0);
+                frame.write(&mut heap, *dest, ScalarValue::boolean(above))?;
+            }
+            RawInstr::Throw { value } => {
+                let value = frame.read(&heap, *value)?;
+                pc = frame.catch_throw(program, &mut heap, pc, value)?;
+                continue;
+            }
             RawInstr::MatchRange {
                 value,
                 lo,
@@ -706,13 +719,23 @@ fn run_file(path: &str, args: &[String], stats: bool, profile: bool) -> ExitCode
     let baseline = profile.then(anonymous_executable_bytes).flatten();
     let mut fallback_site = FallbackSite::Frame;
     let mut output = String::new();
-    if let Some(execution) = run(
+    let execution = run(
         &program,
         bytecode,
         baseline,
         &mut fallback_site,
         &mut output,
-    ) {
+    );
+    // Until runtime faults can be classified and unwound, replay with the
+    // reference VM when an error might be caught here or in a caller.
+    let execution = match execution {
+        Some(Err(fault)) if !program.handlers.is_empty() => {
+            fallback_site = FallbackSite::FaultWithHandlers(fault.pc);
+            None
+        }
+        execution => execution,
+    };
+    if let Some(execution) = execution {
         let stdout = {
             let mut stdout = io::stdout().lock();
             stdout

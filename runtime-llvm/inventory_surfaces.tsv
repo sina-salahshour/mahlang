@@ -75,7 +75,7 @@ error.surface.artifact_format	0		malformed unsupported file exit=2 no-execution	
 error.surface.artifact_read	0		missing unreadable path exit=2	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.backtrace	4		nested-call await defer uncaught custom-message frame-order	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.cancel	11		pending settled timer cancellation timeout	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.surface.checked	4		throws-clause catch-all type/variant-match rethrow	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.surface.checked	4		throws-clause catch-all type/variant-match rethrow	partial	runtime-llvm/src/frame.rs::Frame::catch_throw	test_explicit_throws_are_caught_in_same_frame	Type and variant matching for explicit errors and same-frame rethrows	Invalid throws, runtime faults, unwinding across frames and uncaught diagnostics remain open
 error.surface.defer	4		scope-exit LIFO normal exceptional replacement-error	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.filesystem	12		not-found permission invalid-encoding invalid-handle	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.http	18		protocol client/server timeout connection/stream	missing				The LLVM backend does not implement this complete observable runtime error path directly
@@ -89,5 +89,5 @@ error.surface.socket	18		dns bind read write close tls timeout EOF	missing				Th
 error.surface.task_failure	4		await-rethrow unobserved-detach error-value stack	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.test_outcome	0		OK FAIL SKIP compile-time runtime-error timeout	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.thread	21		join canceled-job full/closed-queue closed-channel deadlock	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.surface.throw_value	4		Error-trait invalid-value caught uncaught nested-handler	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.surface.throw_value	4		Error-trait invalid-value caught uncaught nested-handler	partial	runtime-llvm/src/frame.rs::Frame::catch_throw	test_explicit_throws_are_caught_in_same_frame	RuntimeError and registered Error values reach the same-frame catch arm	Invalid throws, runtime faults, unwinding across frames and uncaught diagnostics remain open
 error.surface.transaction	21		refused-operation abort restart retry	missing				The LLVM backend does not implement this complete observable runtime error path directly

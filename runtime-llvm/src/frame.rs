@@ -5,7 +5,7 @@ use std::{
     ops::{Deref, DerefMut},
 };
 
-use mah_vm::decode::Addr;
+use mah_vm::decode::{Addr, Program};
 
 use crate::heap::Heap;
 use crate::value::{Scalar, ScalarValue, scalar_roots};
@@ -70,6 +70,27 @@ impl Frame {
             *heap.lexical_slot_mut(self.parent?, depth, index)? = value;
         }
         Some(())
+    }
+
+    pub(crate) fn catch_throw(
+        &mut self,
+        program: &Program,
+        heap: &mut Heap,
+        pc: usize,
+        value: ScalarValue,
+    ) -> Option<usize> {
+        let handler = program
+            .handlers
+            .iter()
+            .find(|handler| (handler.start..handler.end).contains(&pc))?;
+        if !heap
+            .methods
+            .implements_error(heap.dispatch_type(program, &value)?)
+        {
+            return None;
+        }
+        self.write(heap, (0, handler.slot), value)?;
+        Some(handler.handler)
     }
 
     pub(crate) fn closure(

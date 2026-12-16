@@ -19,6 +19,10 @@ impl Scalar {
     pub(crate) const BOOL_TAG: u64 = 1;
     pub(crate) const NUMBER_TAG: u64 = 2;
     pub(crate) const HANDLE_TAG: u64 = 3;
+    pub(crate) const ZERO: Self = Self {
+        payload: 0,
+        tag: Self::NUMBER_TAG,
+    };
 
     pub(crate) fn boolean(value: bool) -> Self {
         Self {

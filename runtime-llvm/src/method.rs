@@ -92,6 +92,14 @@ pub(crate) struct MethodRegistry {
 }
 
 impl MethodRegistry {
+    pub(crate) fn implements_error(&self, type_name: &str) -> bool {
+        type_name == "RuntimeError"
+            || self
+                .pick(type_name, "message", Some("Error"))
+                .flatten()
+                .is_some()
+    }
+
     pub(crate) fn overrides_printable(&self, type_name: &str) -> bool {
         self.keys
             .get(type_name)

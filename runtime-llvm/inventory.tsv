@@ -80,10 +80,10 @@ opcode.deferadd	0	0x41	A	missing				No direct LLVM implementation
 opcode.deferpeek	0	0x42	A	missing				No direct LLVM implementation
 opcode.deferpop	0	0x43	A	missing				No direct LLVM implementation
 opcode.deferscopepop	0	0x44		missing				No direct LLVM implementation
-opcode.deferdepth	4	0x45	A	missing				No direct LLVM implementation
-opcode.deferabove	4	0x46	A A	missing				No direct LLVM implementation
+opcode.deferdepth	4	0x45	A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::resume	test_explicit_throws_are_caught_in_same_frame	Returns the depth of the empty defer stack in try blocks	Tracking active defer scopes remains open
+opcode.deferabove	4	0x46	A A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::resume	test_explicit_throws_are_caught_in_same_frame	Empty-stack checks skip the catch arm's defer drain	Draining active defer scopes remains open
 opcode.native	0	0x50	X A* A?	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Only selected I/O natives are implemented
-opcode.throw	4	0x60	A	missing				No direct LLVM implementation
+opcode.throw	4	0x60	A	partial	runtime-llvm/src/frame.rs::Frame::catch_throw	test_explicit_throws_are_caught_in_same_frame	Direct same-frame catches for RuntimeError and registered Error values	Invalid throws, runtime faults, unwinding across frames and uncaught diagnostics remain open
 opcode.sharedget	21	0x70	N S N A	missing				No direct LLVM implementation
 opcode.sharedset	21	0x71	N S A	missing				No direct LLVM implementation
 opcode.atomicbegin	21	0x74		missing				No direct LLVM implementation
@@ -212,7 +212,7 @@ section.natives	0	0x04	required	partial	runtime/src/decode.rs::decode	test_bytec
 section.functions	0	0x05	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Main and one zero-argument function in JIT and AOT across applicable minors	Function declaration variants and malformed payloads need parity fixtures
 section.code	0	0x06	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Scalar function call and print in JIT and AOT across applicable minors	Opcode variants and malformed payloads need parity fixtures
 section.params	1	0x07	required	partial	runtime/src/decode.rs::decode	test_optional_parameters_use_native_set_jumps	Supplied and omitted scalar default argument in JIT	Binding variants and malformed payloads need parity fixtures
-section.handlers	4	0x08	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Empty handler table in JIT and AOT across applicable minors	Programs with non-empty handler tables currently delegate
+section.handlers	4	0x08	required	partial	runtime-llvm/src/frame.rs::Frame::catch_throw	test_explicit_throws_are_caught_in_same_frame	Non-empty handler tables dispatch explicit same-frame throws in JIT and AOT	Runtime faults, cross-frame unwinding and active defer scopes remain open
 section.debug	0	0x80	optional	partial	runtime/src/decode.rs::decode	test_native_calls_with_current_debug_and_release_bytecode	Debug and release variants of a scalar function in JIT	Direct error locations and malformed payloads need parity fixtures
 section.tests	0	0x81	optional	partial	runtime/src/decode.rs::decode			Decoded in the shared decoder; the test subcommand delegates
 section.meta	0	0x82	optional	partial	runtime/src/decode.rs::decode			Decoded on any supported minor; direct metadata and reflection behavior remains unverified

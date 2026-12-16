@@ -5,8 +5,8 @@
 | **Weighted P13 estimate** | **21%** |
 | Current phase | P13.2 semantics in progress |
 | Completed phase gates | 1 of 5 |
-| Catalog status | 407 partial, 967 missing, 0 complete |
-| Rows with LLVM fixture evidence | 256 of 1,374 |
+| Catalog status | 413 partial, 961 missing, 0 complete |
+| Rows with LLVM fixture evidence | 263 of 1,374 |
 | Reference VM fallback allowed at release | No |
 | Last reviewed | 2026-12-16 |
 
@@ -147,10 +147,11 @@ complete based only on structural presence.
 
 The compiled paths now cover nested calls and method dispatch, closures
 with shared captures, arithmetic, managed truth tests, aggregate construction
-and access, String and Vector slices, and selected pattern checks. Terminal
-diagnostics have direct coverage for the failures listed below. Checked
-handlers, unwinding and `defer`, reflection, decorators, and full operand
-and artifact-version parity still block the phase exit.
+and access, String and Vector slices, selected pattern checks, and
+same-frame catches for explicit throws. Terminal diagnostics have direct
+coverage for the failures listed below. Catchable runtime faults,
+cross-frame unwinding, active `defer` scopes, reflection, decorators,
+and full operand and artifact-version parity still block the phase exit.
 
 Direct function calls bind positional and named arguments, mark omitted
 defaults for evaluation in the callee, and build managed positional and
@@ -202,8 +203,16 @@ fresh identity and managed fields through allocation loops.
 The same aggregate helpers now construct explicit `RuntimeError` values.
 JIT and AOT fixtures cover the `DivisionByZero` and `Internal` variants,
 the `message` field, identity, default formatting, and variant and type
-matching. The next handler slice is to transfer an explicit thrown value
-to the matching catch arm in the same frame.
+matching.
+
+An explicit `throw` of a `RuntimeError` or registered `Error` value
+now transfers the original value to the first enclosing handler in the
+same frame. The JIT and AOT success path through a `try` stays compiled.
+A compiled throw resumes in the local bytecode continuation. Debug and
+release fixtures cover type and variant catches, an unmatched inner arm
+that rethrows to the outer handler, and an empty defer stack. The runner
+still delegates runtime faults in programs with handlers, invalid and
+uncaught throws, cross-frame propagation, and active defer scopes.
 
 ABI version 8 adds vector and map construction from frame-local operands.
 JIT and AOT fixtures cover empty and nested collections, fresh identity,
@@ -520,17 +529,18 @@ Mahlang `2f98fb3`, demo `4b3e07c`, and Mahtab dependency `26b6545`.
 | Release with optimization disabled | 210,510 | 24,472 |
 
 The optimized release artifact declares 619 functions, 125 exception
-handlers, and 68 native declarations. The current LLVM driver rejects
-the program at the handler check. Its 2,012,378-byte bundle contains
-the compressed Rust fallback, and the standalone Rust bundle is
+handlers, and 68 native declarations. At the baseline revision, the LLVM
+driver rejected the program at the handler check. Its 2,012,378-byte
+bundle contains the compressed Rust fallback, and the standalone Rust bundle is
 4,197,671 bytes. The LLVM-packaged fallback took about 28 ms warm and
 58 ms cold to render the home page, and 41 ms warm and 75 ms cold for
 OpenAPI. These are whole-process fallback timings. Direct Rust execution
 of the same release bytecode took about 15 ms and 36 ms respectively.
 
-After adding explicit `RuntimeError` values, the fresh release
-`--render /` probe still reached the handler check and exited with
-`program has exception handlers` when fallback was unavailable.
+After adding same-frame catches, a fresh 197,075-byte release artifact
+from the same demo and dependency revisions advanced to the native
+declaration check. Both `--render /` and `--openapi` stopped at the
+unsupported `value.type_name` declaration with fallback disabled.
 
 Keep the current phase estimates and exit-gate status in the progress
 sheet at the top of this checklist. Use completed inventory rows and exit
