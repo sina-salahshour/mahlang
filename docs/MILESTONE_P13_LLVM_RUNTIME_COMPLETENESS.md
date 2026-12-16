@@ -206,6 +206,11 @@ registry. Calls to registered methods enter the local continuation.
 Fixtures cover Unicode string indexing, Decimal keys and values, and
 mutation through aliases in JIT and AOT.
 
+ABI version 10 adds compiled range and type checks. Fixtures cover mixed
+range operand types, exact Decimal bounds, String ordering, declared record
+types, and implicit enum type checks. Unmatched patterns terminate with the
+reference diagnostic in programs without handlers.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all

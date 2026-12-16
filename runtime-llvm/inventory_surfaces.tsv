@@ -48,7 +48,7 @@ error.kind.DivisionByZero	4		message	partial	runtime-llvm/src/native.rs::Binary	
 error.kind.IndexOutOfRange	4		message	partial	runtime-llvm/src/heap.rs::Heap	test_collection_errors_preserve_output_and_location_without_fallback	Terminal diagnostics for fractional and out-of-range Vector writes	Other bounds failures and checked errors remain open
 error.kind.InputError	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.kind.Internal	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.kind.MatchFailed	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.kind.MatchFailed	4		message	partial	runtime-llvm/src/main.rs::RuntimeFault	test_unmatched_patterns_preserve_output_and_location_without_fallback	Direct terminal MatchFailed diagnostics with preceding output and source position	Checked errors and defer unwinding remain open
 error.kind.NoSuchField	4		message	partial	runtime-llvm/src/heap.rs::Heap	test_field_errors_preserve_output_and_location_without_fallback	Terminal diagnostics for reading or writing absent fields	Checked error handling and remaining receiver kinds are open
 error.kind.NoSuchMethod	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.kind.TypeMismatch	4		message	partial	runtime-llvm/src/heap.rs::Heap	test_field_errors_preserve_output_and_location_without_fallback	Terminal diagnostics for field access on a non-record value	Other type mismatches and checked error handling are open

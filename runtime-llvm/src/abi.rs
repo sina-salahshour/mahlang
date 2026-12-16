@@ -6,10 +6,10 @@ use mah_vm::decode::{Addr, Program, RawInstr};
 
 use crate::heap::{Heap, ManagedString};
 use crate::method::{self, MethodCall, Target};
-use crate::native::{Binary, negate};
+use crate::native::{Binary, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 9;
+pub(crate) const VERSION: u64 = 10;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -18,6 +18,7 @@ pub(crate) const NEGATE: usize = 8;
 pub(crate) const RECORD: usize = 9;
 pub(crate) const ALLOCATE_AGGREGATE: usize = 10;
 pub(crate) const INDEX_METHOD: usize = 11;
+pub(crate) const MATCH_VALUE: usize = 12;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
 
 #[derive(Clone, Copy)]
@@ -241,6 +242,37 @@ pub(crate) unsafe extern "C" fn helper(
             )?
             .ok()?;
             *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
+            Some(())
+        })(),
+        MATCH_VALUE => (|| {
+            let read = |addr| read_local(slots, ctx.heap, addr);
+            let matched = match ctx.program.code.get(pc)? {
+                RawInstr::MatchRange {
+                    value,
+                    lo,
+                    hi,
+                    inclusive,
+                    ..
+                } => {
+                    let value = read(*value)?;
+                    let lo = match lo {
+                        Some(addr) => Some(read(*addr)?),
+                        None => None,
+                    };
+                    let hi = match hi {
+                        Some(addr) => Some(read(*addr)?),
+                        None => None,
+                    };
+                    matches_range(&value, lo.as_ref(), hi.as_ref(), *inclusive, ctx.heap)
+                }
+                RawInstr::MatchType {
+                    value, type_idx, ..
+                } => ctx
+                    .heap
+                    .matches_type(ctx.program, &read(*value)?, *type_idx)?,
+                _ => return None,
+            };
+            *slots.get_mut(dest)? = Scalar::boolean(matched);
             Some(())
         })(),
         _ => (|| {

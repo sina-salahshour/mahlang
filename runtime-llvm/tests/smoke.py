@@ -989,7 +989,7 @@ print(work(true, 1))
         )
         self.assertEqual(result.stdout, b"true\n")
 
-    def test_function_range_opcode_guards_to_local_continuation(self):
+    def test_function_range_opcode_stays_compiled(self):
         program = Program(
             strings=["io.write", "x", "3", "2", "4", "\n"],
             constants=[Const(TAG_INT, 3), Const(TAG_INT, 2), Const(TAG_INT, 4), Const(TAG_STR, 5)],
@@ -1011,13 +1011,85 @@ print(work(true, 1))
             ],
             minor=4,
         )
-        result = self.compare(
-            encode(program),
-            stats=(b"LLVM JIT: 1 function(s) compiled, 1 native call(s)\n"
-                   b"LLVM: 1 guard exit(s) resumed locally\n"),
-            no_fallback=True,
+        self.compare_direct_runners(encode(program), b"true\n", native=(1, 1))
+
+    def test_range_patterns_stay_compiled(self):
+        source = """
+fn label(x) {
+    match x {
+        -3..=1.5 => { "within" }
+        3.. => { "high" }
+        ..-5 => { "low" }
+        "a"..="m" => { "letter" }
+        _ => { "other" }
+    }
+}
+print(label(1.5), label(100000000000000000000), label(-6), label("c"), label("z"), label(true), label(2))
+"""
+        self.compare_direct_runners(
+            compile_to_bytes(text=source),
+            b"within high low letter other other other\n",
+            native=(1, 7),
         )
-        self.assertEqual(result.stdout, b"true\n")
+
+    def test_type_and_builtin_enum_checks_stay_compiled(self):
+        code = [Instr("closure", (1, (0, 0)))]
+        for setup in [
+            Instr("enum", (3, 0, (), (0, 1))),
+            Instr("struct", (4, (), (0, 1))),
+            Instr("loadk", (0, (0, 1))),
+            Instr("loadk", (1, (0, 1))),
+            Instr("enum", (0, 1, ((0, 1),), (0, 1))),
+        ]:
+            code.extend([
+                setup,
+                Instr("call", ((0, 0), ((0, 1),))),
+                Instr("retval", ((0, 2),)),
+                Instr("native", (0, ((0, 2),), None)),
+            ])
+        code.append(Instr("halt"))
+        match_entry = len(code)
+        code.extend(
+            Instr("matchtype", ((0, 0), type_index, (0, dest)))
+            for dest, type_index in enumerate((3, 4, 0, 1, 2), start=1)
+        )
+        code.extend([
+            Instr("matchenum", ((0, 0), 1, 0, (0, 6))),
+            Instr("matchenum", ((0, 0), 2, 0, (0, 7))),
+            Instr("vector", (tuple((0, slot) for slot in range(1, 8)), (0, 0))),
+            Instr("ret", ((0, 0),)),
+        ])
+        artifact = encode(Program(
+            strings=["io.print", "Shape", "Circle", "Point", "1.25", "value"],
+            constants=[Const(TAG_DEC, 4), Const(TAG_NONE)],
+            types=[TypeDecl(1, 1, None, [(2, [])]), TypeDecl(0, 3, [])],
+            natives=[NativeRef(0, 1)],
+            functions=[FunctionDecl(0, 3, 0, params=[]),
+                       FunctionDecl(match_entry, 8, 1, params=[(5, False)])],
+            code=code, minor=4,
+        ))
+        expected = (
+            b"[true, false, false, false, false, false, false]\n"
+            b"[false, true, false, false, false, false, false]\n"
+            b"[false, false, false, false, false, false, false]\n"
+            b"[false, false, true, false, false, false, false]\n"
+            b"[false, false, true, false, false, false, false]\n"
+        )
+        self.compare_direct_runners(artifact, expected, native=(1, 5))
+
+    def test_unmatched_patterns_preserve_output_and_location_without_fallback(self):
+        for source, position in [
+            ('print("before")\nmatch 3 { 1 => { 0 } }\n', "#2:1"),
+            ('fn check(x) { match x { 1 => { 0 } } }\nprint("before")\ncheck(3)\n', "#1:15"),
+        ]:
+            for target in ("debug", "release"):
+                with self.subTest(position=position, target=target):
+                    location = f" at position {position}" if target == "debug" else ""
+                    self.compare_direct_runners(
+                        compile_to_bytes(text=source, target=target),
+                        b"before\n",
+                        error=f"RuntimeError: No pattern in 'match' matched the value{location}\n".encode(),
+                    )
 
     def test_bytecode_versions_run_without_fallback(self):
         program = Program(

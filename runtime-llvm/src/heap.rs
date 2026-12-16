@@ -4,7 +4,7 @@ use std::cell::OnceCell;
 use std::ops::Range;
 
 use mah_vm::decimal::Decimal;
-use mah_vm::decode::{Program, TypeBody};
+use mah_vm::decode::{Program, RUNTIME_ERROR_VARIANTS, TypeBody};
 
 use crate::frame::Closure;
 use crate::method::MethodRegistry;
@@ -1214,36 +1214,29 @@ impl Heap {
     pub(crate) fn matches_type(
         &self,
         program: &Program,
-        recv: Scalar,
+        recv: &ScalarValue,
         type_index: usize,
     ) -> Option<bool> {
-        if type_index == 0 {
-            return Some(self.dispatch_type(program, &ScalarValue::Small(recv))? == "Option");
+        if program
+            .declared_type(type_index)
+            .is_some_and(|ty| matches!(ty.body, TypeBody::Struct(_)))
+        {
+            return self.matches_struct(program, recv, type_index);
         }
-        let expected = program.declared_type(type_index)?;
-        match &expected.body {
-            TypeBody::Struct(_) => {
-                self.matches_struct(program, &ScalarValue::Small(recv), type_index)
-            }
-            TypeBody::Enum(_) => {
-                if recv.tag == Scalar::NONE.tag && recv.payload == Scalar::NONE.payload {
-                    return Some(program.strings.get(expected.name)? == "Option");
-                }
-                let Some(Object::Enum {
-                    type_index: actual, ..
-                }) = self.object(recv)
-                else {
-                    return Some(false);
-                };
-                if *actual == 0 {
-                    return Some(program.strings.get(expected.name)? == "Option");
-                }
-                Some(
-                    program.strings.get(program.declared_type(*actual)?.name)?
-                        == program.strings.get(expected.name)?,
-                )
-            }
+        let expected = enum_type_name(program, type_index)?;
+        let Some(recv) = recv.small() else {
+            return Some(false);
+        };
+        if recv.tag == Scalar::NONE.tag && recv.payload == Scalar::NONE.payload {
+            return Some(expected == "Option");
         }
+        let Some(Object::Enum {
+            type_index: actual, ..
+        }) = self.object(recv)
+        else {
+            return Some(false);
+        };
+        Some(enum_type_name(program, *actual)? == expected)
     }
 
     /// Stop the mutator, mark from active and suspended frames, then
@@ -1331,18 +1324,30 @@ impl Heap {
     }
 }
 
+fn enum_type_name(program: &Program, type_index: usize) -> Option<&str> {
+    Some(match type_index {
+        0 => "Option",
+        1 => "Promise",
+        2 if program.minor >= 4 => "RuntimeError",
+        _ => program
+            .strings
+            .get(program.declared_type(type_index)?.name)?,
+    })
+}
+
 fn enum_variant_name(program: &Program, type_index: usize, variant: usize) -> Option<(&str, &str)> {
-    if type_index == 0 {
-        return Some(("Option", ["none", "some"].get(variant)?));
-    }
-    let ty = program.declared_type(type_index)?;
-    let TypeBody::Enum(variants) = &ty.body else {
-        return None;
+    let name = match type_index {
+        0 => *["none", "some"].get(variant)?,
+        1 => *["Pending", "Settled", "Failed"].get(variant)?,
+        2 if program.minor >= 4 => *RUNTIME_ERROR_VARIANTS.get(variant)?,
+        _ => {
+            let TypeBody::Enum(variants) = &program.declared_type(type_index)?.body else {
+                return None;
+            };
+            program.strings.get(variants.get(variant)?.0)?
+        }
     };
-    Some((
-        program.strings.get(ty.name)?,
-        program.strings.get(variants.get(variant)?.0)?,
-    ))
+    Some((enum_type_name(program, type_index)?, name))
 }
 
 fn display_type(name: &str) -> &str {

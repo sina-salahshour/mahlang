@@ -899,7 +899,7 @@ fn resume(
                 let matched = heap.matches_enum(program, &read!(recv), type_index, variant)?;
                 write!(dest, ScalarValue::boolean(matched));
             }
-            Instruction::MatchFail => return None,
+            Instruction::MatchFail => return Some(Err(RuntimeFault::match_failed(pc))),
             Instruction::MatchRange {
                 value,
                 lo,
@@ -931,7 +931,7 @@ fn resume(
                 type_index,
                 dest,
             } => {
-                let matched = heap.matches_type(program, read!(recv).small()?, type_index)?;
+                let matched = heap.matches_type(program, &read!(recv), type_index)?;
                 write!(dest, ScalarValue::boolean(matched));
             }
             Instruction::Vector { items, dest } => {
@@ -1038,9 +1038,7 @@ fn emit_ir(
                 )
                 .unwrap();
             }
-            Instruction::MatchFail
-            | Instruction::MatchRange { .. }
-            | Instruction::MatchType { .. } => {
+            Instruction::MatchFail => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::StringConstant { index, dest }
@@ -1057,6 +1055,9 @@ fn emit_ir(
             | Instruction::MatchStruct { recv, dest, .. }
             | Instruction::MatchEnum { recv, dest, .. } => {
                 emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, 0, dest);
+            }
+            Instruction::MatchRange { dest, .. } | Instruction::MatchType { dest, .. } => {
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::MATCH_VALUE, 0, 0, dest);
             }
             Instruction::SetField { recv, src, .. } => {
                 emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, src, 0);

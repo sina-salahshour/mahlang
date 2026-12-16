@@ -100,7 +100,7 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::SetField { .. } => ("setfield", Partial),
         RawInstr::MatchStruct { .. } => ("matchstruct", Partial),
         RawInstr::MatchEnum { .. } => ("matchenum", Partial),
-        RawInstr::MatchFail => ("matchfail", Unsupported),
+        RawInstr::MatchFail => ("matchfail", Partial),
         RawInstr::MatchRange { .. } => ("matchrange", Partial),
         RawInstr::Vector { .. } => ("vector", Partial),
         RawInstr::Map { .. } => ("map", Partial),
@@ -238,6 +238,13 @@ struct RuntimeFault {
 }
 
 impl RuntimeFault {
+    fn match_failed(pc: usize) -> Self {
+        Self {
+            pc,
+            message: "No pattern in 'match' matched the value".to_owned(),
+        }
+    }
+
     fn report(self, program: &Program) {
         let location = program.debug.as_ref().and_then(|debug| {
             let index = debug.runs.partition_point(|&(pc, ..)| pc <= self.pc);
@@ -566,6 +573,7 @@ fn run(
                     heap.matches_enum(program, frame.get(slot(*value)?)?, *type_idx, *variant)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
+            RawInstr::MatchFail => return Some(Err(RuntimeFault::match_failed(pc))),
             RawInstr::MatchRange {
                 value,
                 lo,
@@ -590,8 +598,7 @@ fn run(
                 type_idx,
                 dest,
             } => {
-                let matched =
-                    heap.matches_type(program, frame.get(slot(*value)?)?.small()?, *type_idx)?;
+                let matched = heap.matches_type(program, frame.get(slot(*value)?)?, *type_idx)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(matched);
             }
             RawInstr::Vector { items, dest } => {
