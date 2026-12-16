@@ -74,6 +74,7 @@ ABI version 7 adds allocation of structs and enums from frame-local slots.
 ABI version 8 adds vector and map construction through the same helper.
 ABI version 9 adds built-in indexing and assignment to compiled functions.
 ABI version 10 adds compiled range and type pattern checks.
+ABI version 11 adds managed truth tests in compiled branches and logical negation.
 Allocation helpers and enabled loop polls expose frame roots and the
 current bytecode PC. A nonmoving mark-and-sweep collector traces the active
 and suspended frames and follows struct fields. Use `--profile` to see

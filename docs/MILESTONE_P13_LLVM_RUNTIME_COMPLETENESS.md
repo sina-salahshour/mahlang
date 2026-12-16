@@ -211,6 +211,10 @@ range operand types, exact Decimal bounds, String ordering, declared record
 types, and implicit enum type checks. Unmatched patterns terminate with the
 reference diagnostic in programs without handlers.
 
+ABI version 11 evaluates managed truth values for branches and logical
+negation without leaving compiled code. Fixtures cover empty Strings,
+exact Decimals, collections, and implicit `Option` values in JIT and AOT.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all

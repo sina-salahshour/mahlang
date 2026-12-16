@@ -1077,11 +1077,11 @@ fn emit_ir(
                 );
             }
             Instruction::Not { src, dest } => {
-                emit_truthiness(&mut ir, pc, src);
+                emit_truthiness(&mut ir, pc, src, frame_count);
 
                 writeln!(
                     ir,
-                    "  %not{pc} = icmp eq i64 %v{pc}, 0\n  %bool{pc} = zext i1 %not{pc} to i64"
+                    "  %not{pc} = xor i1 %truth_value{pc}, true\n  %bool{pc} = zext i1 %not{pc} to i64"
                 )
                 .unwrap();
                 writeln!(
@@ -1147,13 +1147,12 @@ fn emit_ir(
                 emit_backedge(&mut ir, pc, target, frame_count);
             }
             Instruction::JumpFalse { cond, target } => {
-                emit_truthiness(&mut ir, pc, cond);
-                writeln!(ir, "  %cond{pc} = icmp ne i64 %v{pc}, 0").unwrap();
+                emit_truthiness(&mut ir, pc, cond, frame_count);
                 let edge = if target <= pc { "back" } else { "pc" };
                 let label = if target <= pc { pc } else { target };
                 writeln!(
                     ir,
-                    "  br i1 %cond{pc}, label %pc{next}, label %{edge}{label}"
+                    "  br i1 %truth_value{pc}, label %pc{next}, label %{edge}{label}"
                 )
                 .unwrap();
                 emit_backedge(&mut ir, pc, target, frame_count);
@@ -1210,11 +1209,30 @@ fn emit_scalar_helper(
 }
 
 #[cfg(feature = "jit")]
-fn emit_truthiness(ir: &mut String, pc: usize, slot: usize) {
-    // Managed truthiness runs in the continuation. A handle index is not
-    // a truth value and can change when a root visitor moves the object.
-    writeln!(ir, "  %truth{pc} = load {{i64, i64}}, ptr %s{slot}\n  %tag{pc} = extractvalue {{i64, i64}} %truth{pc}, 1\n  %managed{pc} = icmp eq i64 %tag{pc}, {}\n  br i1 %managed{pc}, label %guard{pc}, label %scalar{pc}\nguard{pc}:\n  ret i64 {}\nscalar{pc}:\n  %v{pc} = extractvalue {{i64, i64}} %truth{pc}, 0",
-        Scalar::HANDLE_TAG, GUARD_EXIT | pc).unwrap();
+fn emit_truthiness(ir: &mut String, pc: usize, slot: usize, frame_count: usize) {
+    let handle = Scalar::HANDLE_TAG;
+    let operation = abi::TRUTHINESS;
+    let truth_true = abi::TRUTH_TRUE;
+    writeln!(ir, "  %truth{pc} = load {{i64, i64}}, ptr %s{slot}
+  %tag{pc} = extractvalue {{i64, i64}} %truth{pc}, 1
+  %is_managed{pc} = icmp eq i64 %tag{pc}, {handle}
+  br i1 %is_managed{pc}, label %managed{pc}, label %scalar{pc}
+managed{pc}:
+  %status{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {slot}, i64 0, i64 0)
+  %supported{pc} = icmp ne i8 %status{pc}, 0
+  br i1 %supported{pc}, label %managed_truth{pc}, label %guard{pc}
+guard{pc}:
+  ret i64 {}
+managed_truth{pc}:
+  %test_managed{pc} = icmp eq i8 %status{pc}, {truth_true}
+  br label %truth_ready{pc}
+scalar{pc}:
+  %payload{pc} = extractvalue {{i64, i64}} %truth{pc}, 0
+  %test_scalar{pc} = icmp ne i64 %payload{pc}, 0
+  br label %truth_ready{pc}
+truth_ready{pc}:
+  %truth_value{pc} = phi i1 [ %test_managed{pc}, %managed_truth{pc} ], [ %test_scalar{pc}, %scalar{pc} ]",
+        GUARD_EXIT | pc).unwrap();
 }
 
 #[cfg(feature = "jit")]

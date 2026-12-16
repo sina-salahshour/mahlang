@@ -1162,21 +1162,24 @@ print(choose(false, "discarded"))
         )
         self.assertEqual(result.stdout, b"passed from the driver\nloaded in native code\n")
 
-    def test_managed_truthiness_resumes_locally(self):
+    def test_managed_truthiness_stays_compiled(self):
         source = """
-fn choose(text) {
-    if text { return 1 }
-    return 0
+fn flags(value) {
+    let branch = if value { "yes" } else { "no" }
+    [!value, branch]
 }
-print(choose(""), choose("x"))
+print(flags(""), flags("x"), flags(1.25), flags(0.0))
+print(flags([]), flags([:]), flags(some(false)), flags(none))
 """
-        result = self.compare(
-            compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 1 function(s) compiled, 2 native call(s)\n"
-                   b"LLVM: 2 guard exit(s) resumed locally\n"),
-            no_fallback=True,
+        expected = (
+            b"[true, no] [false, yes] [false, yes] [true, no]\n"
+            b"[false, yes] [false, yes] [false, yes] [true, no]\n"
         )
-        self.assertEqual(result.stdout, b"0 1\n")
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(1, 8),
+                )
 
     def test_local_continuation_can_call_compiled_callees(self):
         source = """

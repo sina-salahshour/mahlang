@@ -349,6 +349,8 @@ ABI version 9 executes built-in indexing and assignment from compiled
 functions, with registered methods using the normal call path.
 ABI version 10 keeps range and type pattern checks in compiled functions.
 Unmatched patterns report a direct `MatchFailed` diagnostic.
+ABI version 11 keeps conditional branches and logical negation in
+compiled functions when the operand is a managed value.
 Construction from captured operands still uses the local continuation.
 The top-level
 driver handles scalar binary operations, string methods, bounded loops,
