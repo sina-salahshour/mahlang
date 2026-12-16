@@ -78,6 +78,7 @@ ABI version 11 adds managed truth tests in compiled branches and logical negatio
 ABI version 12 adds captured operands for moves, returns, and aggregate construction.
 ABI version 13 extends capture access to arithmetic, fields, patterns, and built-in indexing.
 ABI version 14 adds nested function calls from compiled code.
+ABI version 15 adds nested method and callable-field dispatch.
 Allocation helpers and enabled loop polls expose frame roots and the
 current bytecode PC. A nonmoving mark-and-sweep collector traces the active
 and suspended frames and follows struct fields. Use `--profile` to see

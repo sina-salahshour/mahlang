@@ -358,6 +358,8 @@ ABI version 13 adds captured operands for arithmetic, field access,
 pattern checks, and built-in indexing.
 ABI version 14 keeps callers compiled across supported nested function
 calls. Caller slots and the lexical parent stay rooted during the callee.
+ABI version 15 applies the same path to supported native methods,
+registered methods, and callable fields.
 The top-level driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in

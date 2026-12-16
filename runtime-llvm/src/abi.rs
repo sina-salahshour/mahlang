@@ -4,14 +4,15 @@ use std::ffi::c_void;
 
 use mah_vm::decode::{Addr, Program, RawInstr};
 
-use crate::RuntimeFault;
 use crate::call::Arguments;
+use crate::frame::Closure;
 use crate::heap::{Heap, ManagedString};
 use crate::method::{self, MethodCall, Target};
 use crate::native::{Backend, Binary, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
+use crate::{Execution, RuntimeFault};
 
-pub(crate) const VERSION: u64 = 14;
+pub(crate) const VERSION: u64 = 15;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -19,7 +20,7 @@ pub(crate) const BINARY: usize = 7;
 pub(crate) const NEGATE: usize = 8;
 pub(crate) const RECORD: usize = 9;
 pub(crate) const ALLOCATE_AGGREGATE: usize = 10;
-pub(crate) const INDEX_METHOD: usize = 11;
+pub(crate) const CALL_METHOD: usize = 11;
 pub(crate) const MATCH_VALUE: usize = 12;
 pub(crate) const TRUTHINESS: usize = 13;
 pub(crate) const COPY_CAPTURED: usize = 14;
@@ -138,6 +139,75 @@ impl Context<'_, '_> {
             *self.heap.lexical_slot_mut(self.parent?, depth, index)? = value;
         }
         Some(())
+    }
+    fn finish_call(
+        &mut self,
+        slots: &mut [Scalar],
+        dest: Addr,
+        result: Execution<ScalarValue>,
+    ) -> Option<()> {
+        // A callee may already have mutated the heap. Stop this invocation
+        // on failure so the continuation never retries it.
+        self.call_failure = Some(match result {
+            Some(Ok(value)) => {
+                if self.write(slots, dest, value).is_some() {
+                    return Some(());
+                }
+                CallFailure::Unsupported
+            }
+            Some(Err(fault)) => CallFailure::Fault(fault),
+            None => CallFailure::Unsupported,
+        });
+        None
+    }
+
+    fn invoke(
+        &mut self,
+        slots: &mut [Scalar],
+        dest: Addr,
+        closure: Closure,
+        args: Arguments,
+    ) -> Option<()> {
+        // A moving visitor cannot update suspended caller roots through
+        // the current ABI.
+        if self.visitor.is_some() {
+            return None;
+        }
+        let result = self.heap.with_roots(roots(slots, self.parent), |heap| {
+            self.backend
+                .call_values_at_depth(self.program, closure, args, heap, self.depth + 1)
+        });
+        self.finish_call(slots, dest, result)
+    }
+
+    fn call_method(&mut self, slots: &mut [Scalar], pc: usize, dest: usize) -> Option<()> {
+        slots.get(dest)?;
+        let dest = (0, u64::try_from(dest).ok()?);
+        let instruction = self.program.code.get(pc)?;
+        let call = MethodCall::read(self.program, instruction, self.heap, |addr| {
+            self.read(slots, addr)
+        })?;
+        match self.heap.methods.resolve(self.program, self.heap, &call)? {
+            Target::Registered(closure, include_receiver) => {
+                let args = if include_receiver {
+                    call.args.with_receiver(call.recv)
+                } else {
+                    call.args
+                };
+                self.invoke(slots, dest, closure, args)
+            }
+            Target::Native(qualifier) => {
+                let result = method::call_native(
+                    self.program,
+                    self.heap,
+                    call,
+                    qualifier,
+                    pc,
+                    roots(slots, self.parent),
+                );
+                self.finish_call(slots, dest, result)
+            }
+        }
     }
 }
 
@@ -297,28 +367,7 @@ pub(crate) unsafe extern "C" fn helper(
             };
             ctx.write(slots, dest, ScalarValue::Small(value))
         })(),
-        INDEX_METHOD => (|| {
-            let instruction = ctx.program.code.get(pc)?;
-            let call = MethodCall::read(ctx.program, instruction, ctx.heap, |addr| {
-                ctx.read(slots, addr)
-            })?;
-            // A registered method must run through the normal call path.
-            let Target::Native(qualifier @ Some("Index" | "IndexAssign")) =
-                ctx.heap.methods.resolve(ctx.program, ctx.heap, &call)?
-            else {
-                return None;
-            };
-            let value = method::call_native(
-                ctx.program,
-                ctx.heap,
-                call,
-                qualifier,
-                pc,
-                roots(slots, ctx.parent),
-            )?
-            .ok()?;
-            ctx.write(slots, (0, u64::try_from(dest).ok()?), value)
-        })(),
+        CALL_METHOD => ctx.call_method(slots, pc, dest),
         MATCH_VALUE => (|| {
             let read = |addr| ctx.read(slots, addr);
             let (matched, dest) = match ctx.program.code.get(pc)? {
@@ -376,11 +425,6 @@ pub(crate) unsafe extern "C" fn helper(
             ctx.write(slots, dest, value)
         })(),
         CALL => (|| {
-            // Nested calls need the suspended caller's roots. A moving
-            // visitor cannot update those roots through the current ABI.
-            if ctx.visitor.is_some() {
-                return None;
-            }
             slots.get(dest)?;
             let dest = (0, u64::try_from(dest).ok()?);
             let instruction = ctx.program.code.get(pc)?;
@@ -388,38 +432,28 @@ pub(crate) unsafe extern "C" fn helper(
                 ctx.read(slots, addr)
             })?;
             let closure = ctx.heap.closure(callee.small()?)?;
-            let result = ctx.heap.with_roots(roots(slots, ctx.parent), |heap| {
-                ctx.backend
-                    .call_values_at_depth(ctx.program, closure, args, heap, ctx.depth + 1)
-            });
-            // The callee may already have mutated the heap. Stop this
-            // invocation on failure so the continuation never retries it.
-            ctx.call_failure = Some(match result {
-                Some(Ok(value)) => {
-                    if ctx.write(slots, dest, value).is_some() {
-                        return Some(());
-                    }
-                    CallFailure::Unsupported
-                }
-                Some(Err(fault)) => CallFailure::Fault(fault),
-                None => CallFailure::Unsupported,
-            });
-            None
+            ctx.invoke(slots, dest, closure, args)
         })(),
         _ => (|| {
             let method = StringMethod::from_operation(operation)?;
-            if ctx.overridden_string_methods & method.mask() != 0 {
-                return None;
-            }
-            let recv = ctx.heap.string_object(*slots.get(argument)?)?;
-            let arg = if matches!(method, StringMethod::Len) {
-                None
+            let fast_result = (|| {
+                if ctx.overridden_string_methods & method.mask() != 0 {
+                    return None;
+                }
+                let recv = ctx.heap.string_object(*slots.get(argument)?)?;
+                let arg = if matches!(method, StringMethod::Len) {
+                    None
+                } else {
+                    Some(ctx.heap.string(*slots.get(aux)?)?)
+                };
+                method.evaluate(recv, arg)?.small()
+            })();
+            if let Some(value) = fast_result {
+                *slots.get_mut(dest)? = value;
+                Some(())
             } else {
-                Some(ctx.heap.string(*slots.get(aux)?)?)
-            };
-            let value = method.evaluate(recv, arg)?.small()?;
-            *slots.get_mut(dest)? = value;
-            Some(())
+                ctx.call_method(slots, pc, dest)
+            }
         })(),
     };
     u8::from(result.is_some())

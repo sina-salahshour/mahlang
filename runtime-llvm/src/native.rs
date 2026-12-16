@@ -80,7 +80,6 @@ enum Instruction<S> {
     },
     Call,
     MethodCall,
-    IndexMethod,
     RegisterMethod,
     Spread {
         target: S,
@@ -548,19 +547,6 @@ fn decode_instruction<S>(
             keyword: *keyword,
         },
         RawInstr::CallMethod {
-            recv, name, args, ..
-        } if matches!(
-            (program.strings.get(*name)?.as_str(), args.len()),
-            ("index", 1) | ("index_assign", 2)
-        ) =>
-        {
-            slot(*recv)?;
-            for arg in args {
-                slot(*arg)?;
-            }
-            Instruction::IndexMethod
-        }
-        RawInstr::CallMethod {
             recv,
             name,
             args,
@@ -809,9 +795,7 @@ fn resume(
             } => {
                 heap.spread(read!(target).small()?, read!(source).small()?, keyword)?;
             }
-            Instruction::StringMethod { .. }
-            | Instruction::IndexMethod
-            | Instruction::MethodCall => {
+            Instruction::StringMethod { .. } | Instruction::MethodCall => {
                 let call = MethodCall::read(program, &program.code[pc], heap, |addr| {
                     frame.read(heap, addr)
                 })?;
@@ -1043,8 +1027,8 @@ fn emit_ir(
                 Instruction::MatchRange { .. } | Instruction::MatchType { .. } => {
                     emit_instruction_helper(&mut ir, pc, frame_count, abi::MATCH_VALUE, 0);
                 }
-                Instruction::IndexMethod => {
-                    emit_instruction_helper(&mut ir, pc, frame_count, abi::INDEX_METHOD, slots);
+                Instruction::StringMethod { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL_METHOD, slots);
                 }
                 Instruction::Struct { .. }
                 | Instruction::Enum { .. }
@@ -1202,8 +1186,8 @@ fn emit_ir(
                 writeln!(ir, "  %called{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 {recv}, i64 {arg}, i64 {slots})").unwrap();
                 writeln!(ir, "  %ok{pc} = icmp ne i8 %called{pc}, 0\n  br i1 %ok{pc}, label %pc{next}, label %guard{pc}\nguard{pc}:\n  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
-            Instruction::IndexMethod => {
-                emit_instruction_helper(&mut ir, pc, frame_count, abi::INDEX_METHOD, slots);
+            Instruction::MethodCall => {
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL_METHOD, slots);
             }
             Instruction::Call => {
                 emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL, slots);
@@ -1212,7 +1196,6 @@ fn emit_ir(
                 writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
             }
             Instruction::Closure { .. }
-            | Instruction::MethodCall
             | Instruction::RegisterMethod
             | Instruction::Spread { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();

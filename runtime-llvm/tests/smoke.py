@@ -1778,7 +1778,30 @@ impl Index for Grid {
 fn lookup(grid, key) { grid[key] }
 print(lookup(Grid { base: 4 }, 5))
 """
-        self.compare_direct_runners(compile_to_bytes(text=source), b"9\n")
+        self.compare_direct_runners(compile_to_bytes(text=source), b"9\n", native=(2, 2))
+
+    def test_registered_callable_field_and_native_methods_stay_compiled(self):
+        source = """
+struct Gauge { base, callback }
+impl Gauge {
+    fn choose(self, offset = 3) { self.base + offset }
+    fn len(self) { self.base }
+}
+fn double(value) { value * 2 }
+fn run(gauge, values) {
+    values.push(gauge.choose(offset: 1.25))
+    [values.len(), gauge.callback(values[-1]), "hi".len(), gauge.len()]
+}
+let gauge = Gauge { base: 4, callback: double }
+let values = []
+print(run(gauge, values), values)
+"""
+        expected = b"[1, 10.5, 2, 4] [5.25]\n"
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(4, 4),
+                )
 
     def test_collection_slices_stay_compiled_with_exact_bounds(self):
         source = """

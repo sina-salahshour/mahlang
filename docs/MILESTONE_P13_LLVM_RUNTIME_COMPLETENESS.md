@@ -201,7 +201,7 @@ nested aliases while allocating a new outer container.
 
 ABI version 9 keeps positional built-in Index and IndexAssign calls in
 compiled functions. The helper resolves the method against the current
-registry. Calls to registered methods enter the local continuation.
+registry.
 Fixtures cover Unicode string indexing, Decimal keys and values, and
 mutation through aliases in JIT and AOT.
 
@@ -229,6 +229,10 @@ calls and roots suspended caller values. Fixtures exercise keyword
 recursion, default arguments, exact Decimal results, and caller roots
 through garbage collection. An unsupported callee aborts the LLVM
 invocation so it cannot replay a partially executed call.
+
+ABI version 15 keeps callers compiled while invoking supported native
+methods, registered methods, and callable fields. The direct String fast
+path shares the normal method resolver when a specialization cannot apply.
 
 ### Decoder and instruction execution
 
