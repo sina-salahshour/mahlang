@@ -2101,6 +2101,79 @@ print(add(4))
 """
         self.compare_direct_runners(compile_to_bytes(text=source), b"9\n", native=(1, 1))
 
+    def test_native_type_name_uses_display_names_and_distinguishes_none(self):
+        code = [Instr("closure", (1, (0, 0)))]
+        for setup in [
+            Instr("loadk", (0, (0, 1))),
+            Instr("enum", (0, 1, ((0, 1),), (0, 1))),
+            Instr("loadk", (1, (0, 1))),
+            Instr("loadk", (2, (0, 1))),
+            Instr("loadk", (3, (0, 1))),
+            Instr("loadk", (4, (0, 1))),
+            Instr("loadk", (5, (0, 1))),
+            Instr("vector", ((), (0, 1))),
+            Instr("map", ((), (0, 1))),
+            Instr("move", ((0, 0), (0, 1))),
+            Instr("struct", (3, (), (0, 1))),
+            Instr("enum", (4, 0, (), (0, 1))),
+            Instr("enum", (2, 8, ((0, 1),), (0, 1))),
+        ]:
+            code.extend([
+                setup,
+                Instr("call", ((0, 0), ((0, 1),))),
+                Instr("retval", ((0, 2),)),
+                Instr("native", (0, ((0, 2),), None)),
+            ])
+        code.append(Instr("halt"))
+        type_name_entry = len(code)
+        code.extend([
+            Instr("native", (1, ((0, 0),), (0, 0))),
+            Instr("ret", ((0, 0),)),
+        ])
+        artifact = encode(Program(
+            minor=7,
+            strings=["io.print", "value.type_name", "1.25", "", "__mah_m12_Point",
+                     "__mah_m2_Shape", "Empty", "value"],
+            constants=[Const(TAG_NONE), Const(TAG_FALSE), Const(TAG_STR, 3),
+                       Const(TAG_INT, 1), Const(TAG_DEC, 2), Const(TAG_INT, 2**63)],
+            types=[TypeDecl(0, 4, []), TypeDecl(1, 5, variants=[(6, [])])],
+            natives=[NativeRef(0, 1), NativeRef(1, 1)],
+            functions=[FunctionDecl(0, 3, 0, params=[]),
+                       FunctionDecl(type_name_entry, 1, 1, params=[(7, False)])],
+            code=code,
+        ))
+        expected = (
+            b"None\nOption\nBool\nString\nNumber\nNumber\nNumber\n"
+            b"Vector\nMap\nFunction\nPoint\nShape\nRuntimeError\n"
+        )
+        self.compare_direct_runners(artifact, expected, native=(1, 13))
+
+    def test_native_type_name_writes_explicit_and_return_slots(self):
+        artifact = encode(Program(
+            minor=7,
+            strings=["io.print", "value.type_name"],
+            constants=[Const(TAG_FALSE)],
+            types=[],
+            natives=[NativeRef(0, 1), NativeRef(1, 1)],
+            functions=[FunctionDecl(0, 3, 0, params=[]), FunctionDecl(9, 1, 0, params=[])],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("native", (1, ((0, 0),), None)),
+                Instr("retval", ((0, 1),)),
+                Instr("native", (0, ((0, 1),), None)),
+                Instr("closure", (1, (0, 2))),
+                Instr("call", ((0, 2), ())),
+                Instr("retval", ((0, 1),)),
+                Instr("native", (0, ((0, 1),), None)),
+                Instr("halt"),
+                Instr("native", (1, ((1, 0),), (1, 0))),
+                Instr("native", (1, ((1, 0),), None)),
+                Instr("retval", ((0, 0),)),
+                Instr("ret", ((0, 0),)),
+            ],
+        ))
+        self.compare_direct_runners(artifact, b"Bool\nString\n", native=(1, 1))
+
     def test_implicit_option_construction_matching_and_formatting_match_all_runners(self):
         source = """
 fn unwrap_or_zero(argument) {

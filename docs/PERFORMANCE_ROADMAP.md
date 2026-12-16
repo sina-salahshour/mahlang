@@ -362,6 +362,8 @@ ABI version 15 applies the same path to supported native methods,
 registered methods, and callable fields.
 ABI version 16 creates closures in compiled functions and synchronizes
 captured caller slots around nested calls and function return.
+ABI version 17 resolves `value.type_name` from compiled functions,
+including captured values.
 The top-level driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in

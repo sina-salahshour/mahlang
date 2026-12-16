@@ -8,11 +8,11 @@ use crate::call::Arguments;
 use crate::frame::Closure;
 use crate::heap::{Heap, ManagedString};
 use crate::method::{self, MethodCall, Target};
-use crate::native::{Backend, Binary, matches_range, negate};
+use crate::native::{Backend, Binary, NativeFunction, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
 use crate::{Execution, RuntimeFault};
 
-pub(crate) const VERSION: u64 = 16;
+pub(crate) const VERSION: u64 = 17;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -26,6 +26,7 @@ pub(crate) const TRUTHINESS: usize = 13;
 pub(crate) const COPY_CAPTURED: usize = 14;
 pub(crate) const CALL: usize = 15;
 pub(crate) const MAKE_CLOSURE: usize = 16;
+pub(crate) const TYPE_NAME: usize = 17;
 pub(crate) const TRUTH_FALSE: u8 = 1;
 pub(crate) const TRUTH_TRUE: u8 = 2;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
@@ -503,6 +504,33 @@ pub(crate) unsafe extern "C" fn helper(
                 .heap
                 .allocate_closure(closure, roots(slots, ctx.parent, ctx.captured))?;
             ctx.write(slots, *dest, ScalarValue::Small(value))
+        })(),
+        TYPE_NAME => (|| {
+            let RawInstr::Native {
+                native,
+                args,
+                dest: target,
+            } = ctx.program.code.get(pc)?
+            else {
+                return None;
+            };
+            if !matches!(
+                NativeFunction::decode(ctx.program, *native),
+                Some(NativeFunction::TypeName)
+            ) {
+                return None;
+            }
+            let [src] = args.as_slice() else {
+                return None;
+            };
+            let value = ctx.read(slots, *src)?;
+            let value = ctx.heap.allocate_type_name(
+                ctx.program,
+                &value,
+                roots(slots, ctx.parent, ctx.captured),
+            )?;
+            let target = target.unwrap_or((0, u64::try_from(dest).ok()?));
+            ctx.write(slots, target, ScalarValue::Small(value))
         })(),
         _ => (|| {
             let method = StringMethod::from_operation(operation)?;

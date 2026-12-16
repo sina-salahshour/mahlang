@@ -34,7 +34,7 @@ use call::Arguments;
 use frame::Frame;
 use heap::Heap;
 use method::{MethodCall, Target};
-use native::{Backend, Binary, matches_range, negate};
+use native::{Backend, Binary, NativeFunction, matches_range, negate};
 use value::{Scalar, ScalarValue};
 
 #[derive(Clone, Copy)]
@@ -311,13 +311,8 @@ impl FallbackSite {
 }
 
 fn program_blocker(program: &Program) -> Option<FallbackSite> {
-    for native in &program.natives {
-        if native.arity != 1
-            || !matches!(
-                program.strings[native.name].as_str(),
-                "io.write" | "io.print"
-            )
-        {
+    for (index, native) in program.natives.iter().enumerate() {
+        if NativeFunction::decode(program, index).is_none() {
             return Some(FallbackSite::Native(native.name));
         }
     }
@@ -647,18 +642,31 @@ fn run(
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
             RawInstr::Native { native, args, dest } => {
-                let [value] = args.as_slice() else {
+                let [src] = args.as_slice() else {
                     return None;
                 };
-                heap.write_value(program, frame.get(slot(*value)?)?, output)?;
-                if program.strings[program.natives.get(*native)?.name] == "io.print" {
-                    output.push('\n');
-                }
+                let value = frame.get(slot(*src)?)?;
+                let native = NativeFunction::decode(program, *native)?;
+                let value = match native {
+                    NativeFunction::Print | NativeFunction::Write => {
+                        heap.write_value(program, value, output)?;
+                        if matches!(native, NativeFunction::Print) {
+                            output.push('\n');
+                        }
+                        if output.len() > OUTPUT_LIMIT {
+                            return None;
+                        }
+                        Scalar::NONE
+                    }
+                    NativeFunction::TypeName => {
+                        heap.allocate_type_name(program, value, frame.roots(Some(&retval)))?
+                    }
+                };
+                let value = ScalarValue::Small(value);
                 if let Some(dest) = dest {
-                    *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(Scalar::NONE);
-                }
-                if output.len() > OUTPUT_LIMIT {
-                    return None;
+                    frame.write(&mut heap, *dest, value)?;
+                } else {
+                    retval = value;
                 }
             }
             _ => return None,

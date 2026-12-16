@@ -101,12 +101,12 @@ extern.fs.native_write_bytes	17		internal native=fs.write_bytes params=(path:Str
 extern.fs.native_write_text	12		internal native=fs.write_text params=(path:String,text:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.write_text
 extern.http.new_promise	11		internal native=promise.new params=() ->Promise<Unknown>	missing				No direct implementation for promise.new
 extern.http.settle	11		internal native=promise.resolve params=(promise:Promise<Unknown>,value:Unknown) ->Bool	missing				No direct implementation for promise.resolve
-extern.http.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.http.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 extern.json.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
 extern.json.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
 extern.json.fields	7		internal native=value.fields params=(value:Unknown) ->Unknown	missing				No direct implementation for value.fields
 extern.json.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
-extern.json.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.json.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 extern.json.variant	7		internal native=value.variant params=(value:Unknown) ->Unknown	missing				No direct implementation for value.variant
 extern.math.acos	5		export native=math.acos params=(x:Number) ->Number	missing				No direct implementation for math.acos
 extern.math.asin	5		export native=math.asin params=(x:Number) ->Number	missing				No direct implementation for math.asin
@@ -154,7 +154,7 @@ extern.regex.code_point	7		internal native=string.code_point params=(c:String) -
 extern.regex.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
 extern.regex.native_find	9		internal native=regex.find params=(source:String,text:String,start:Number) ->Unknown	missing				No direct implementation for regex.find
 extern.regex.native_find_all	9		internal native=regex.find_all params=(source:String,text:String) ->Vector<Vector<Unknown>>	missing				No direct implementation for regex.find_all
-extern.regex.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.regex.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 extern.socket.native_accept	18		internal native=socket.accept params=(id:Number,timeout:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.accept
 extern.socket.native_close	18		internal native=socket.close params=(id:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.close
 extern.socket.native_connect	18		internal native=socket.connect params=(host:String,port:Number,timeout:Unknown) ->Promise<Vector<Unknown>>	missing				No direct implementation for socket.connect
@@ -187,12 +187,12 @@ extern.thread.native_send	21		internal native=thread.channel_send params=(id:Num
 extern.thread.native_spawn	21		internal native=thread.spawn params=(name:Unknown,workers:Number,capacity:Unknown) ->Vector<Unknown>	missing				No direct implementation for thread.spawn
 extern.thread.native_submit	21		internal native=thread.submit params=(t:Unknown,f:Unknown,args:Vector<Unknown>) ->Promise<Unknown>	missing				No direct implementation for thread.submit
 extern.thread.native_try_recv	21		internal native=thread.channel_try_recv params=(id:Number) ->Option<Unknown>	missing				No direct implementation for thread.channel_try_recv
-extern.thread.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.thread.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 extern.time.monotonic_ms	11		internal native=time.monotonic_ms params=() ->Number	missing				No direct implementation for time.monotonic_ms
 extern.time.now_ms	11		internal native=time.now_ms params=() ->Number	missing				No direct implementation for time.now_ms
 extern.url.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
 extern.url.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
-extern.url.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	missing				No direct implementation for value.type_name
+extern.url.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 scheduler.await	0		await non-Promise-error pending-suspend settled-result failed-rethrow waiter-order	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
 scheduler.detach_eager	0		detach same-vm function/method expression positional/keyword run-until-suspension	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
 scheduler.io_completion	10		io.read_line completion-queue ready-result-or-next-timer failure-mapping	missing				Task scheduling and Promise event delivery have no direct LLVM implementation

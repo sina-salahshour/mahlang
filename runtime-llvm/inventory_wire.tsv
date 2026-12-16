@@ -72,7 +72,7 @@ variant.deferpop	0	0x43	pop-last-closure-for-LIFO-run	missing				No direct LLVM 
 variant.deferscopepop	0	0x44	pop-empty-scope	missing				No direct LLVM implementation
 variant.deferdepth	4	0x45	save-current-scope-count	missing				No direct LLVM implementation
 variant.deferabove	4	0x46	compare-current-count-to-saved-depth true-if-deeper	missing				No direct LLVM implementation
-variant.native	0	0x50	native-index exact-arity optional-destination ignore-return-or-write-value	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Only selected I/O natives are implemented
+variant.native	0	0x50	native-index exact-arity optional-destination ignore-return-or-write-value	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/abi.rs::helper	test_native_type_name_writes_explicit_and_return_slots	Selected I/O natives and value.type_name, including explicit, captured and implicit return slots	Other native targets and execution inside transactions remain open
 variant.throw	4	0x60	checked-Error-or-RuntimeError same-frame-handler unwind-callers fail-task	partial	runtime-llvm/src/frame.rs::Frame::catch_throw	test_explicit_throws_are_caught_in_same_frame	Direct same-frame catches and rethrows for explicit error values	Invalid throws, runtime faults, unwinding across frames and uncaught diagnostics remain open
 variant.sharedget	21	0x70	mode=0:copy mode=1:transaction-working-value invalid-mode:link-error	missing				No direct LLVM implementation
 variant.sharedset	21	0x71	define-or-replace outside-atomic inside-atomic-write-set	missing				No direct LLVM implementation

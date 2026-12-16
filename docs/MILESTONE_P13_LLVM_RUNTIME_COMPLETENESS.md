@@ -5,8 +5,8 @@
 | **Weighted P13 estimate** | **21%** |
 | Current phase | P13.2 semantics in progress |
 | Completed phase gates | 1 of 5 |
-| Catalog status | 413 partial, 961 missing, 0 complete |
-| Rows with LLVM fixture evidence | 263 of 1,374 |
+| Catalog status | 419 partial, 955 missing, 0 complete |
+| Rows with LLVM fixture evidence | 264 of 1,374 |
 | Reference VM fallback allowed at release | No |
 | Last reviewed | 2026-12-16 |
 
@@ -265,6 +265,11 @@ call, the compiler's runtime helper publishes the caller's live slots to
 the shared lexical frame. It reloads those slots after the callee returns
 and preserves the frame when the defining function exits. Both LLVM
 runners verify shared writes before and after the defining function returns.
+
+ABI version 17 keeps the `value.type_name` native in compiled functions.
+The driver and runtime helper share type lookup and display-name formatting.
+Fixtures verify `None`, `Option`, names for the other supported values,
+and results written to local slots, captured slots, and the return register.
 
 ### Decoder and instruction execution
 
@@ -537,10 +542,11 @@ bundle contains the compressed Rust fallback, and the standalone Rust bundle is
 OpenAPI. These are whole-process fallback timings. Direct Rust execution
 of the same release bytecode took about 15 ms and 36 ms respectively.
 
-After adding same-frame catches, a fresh 197,075-byte release artifact
-from the same demo and dependency revisions advanced to the native
-declaration check. Both `--render /` and `--openapi` stopped at the
-unsupported `value.type_name` declaration with fallback disabled.
+After adding same-frame catches and `value.type_name`, both `--render /`
+and `--openapi` on a fresh 197,075-byte release artifact stop at
+`string.chars` with fallback disabled. This is the first unsupported
+native declaration in the preflight check for the same demo and
+dependency revisions.
 
 Keep the current phase estimates and exit-gate status in the progress
 sheet at the top of this checklist. Use completed inventory rows and exit

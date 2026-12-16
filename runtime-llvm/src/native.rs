@@ -29,6 +29,27 @@ const SLOT_LIMIT: usize = 256;
 const INSTRUCTION_LIMIT: usize = 256;
 const FUNCTION_LIMIT: usize = 64;
 
+pub(crate) enum NativeFunction {
+    Print,
+    Write,
+    TypeName,
+}
+
+impl NativeFunction {
+    pub(crate) fn decode(program: &Program, index: usize) -> Option<Self> {
+        let native = program.natives.get(index)?;
+        if native.arity != 1 {
+            return None;
+        }
+        Some(match program.strings.get(native.name)?.as_str() {
+            "io.print" => Self::Print,
+            "io.write" => Self::Write,
+            "value.type_name" => Self::TypeName,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone)]
 enum Instruction<S> {
     Copy {
@@ -91,6 +112,10 @@ enum Instruction<S> {
         op: StringMethod,
         recv: S,
         arg: Option<S>,
+    },
+    TypeName {
+        src: S,
+        dest: Option<S>,
     },
     Struct {
         type_index: usize,
@@ -702,6 +727,23 @@ fn decode_instruction<S>(
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
         },
+        RawInstr::Native { native, args, dest }
+            if matches!(
+                NativeFunction::decode(program, *native),
+                Some(NativeFunction::TypeName)
+            ) =>
+        {
+            let [src] = args.as_slice() else {
+                return None;
+            };
+            Instruction::TypeName {
+                src: slot(*src)?,
+                dest: match dest {
+                    Some(dest) => Some(slot(*dest)?),
+                    None => None,
+                },
+            }
+        }
         _ => return None,
     })
 }
@@ -985,6 +1027,18 @@ fn resume(
                 }
             }
             Instruction::ReturnValue { dest } => write!(dest, retval.as_ref()?.clone()),
+            Instruction::TypeName { src, dest } => {
+                let value = ScalarValue::Small(heap.allocate_type_name(
+                    program,
+                    &read!(src),
+                    frame.roots(retval.as_ref()),
+                )?);
+                if let Some(dest) = dest {
+                    write!(dest, value);
+                } else {
+                    retval = Some(value);
+                }
+            }
             Instruction::Return { slot } => {
                 let value = read!(slot);
                 frame.finish(heap)?;
@@ -1052,6 +1106,9 @@ fn emit_ir(
                 }
                 Instruction::StringMethod { .. } => {
                     emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL_METHOD, slots);
+                }
+                Instruction::TypeName { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::TYPE_NAME, slots);
                 }
                 Instruction::Struct { .. }
                 | Instruction::Enum { .. }
@@ -1211,6 +1268,9 @@ fn emit_ir(
             }
             Instruction::MethodCall => {
                 emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL_METHOD, slots);
+            }
+            Instruction::TypeName { .. } => {
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::TYPE_NAME, slots);
             }
             Instruction::Call => {
                 emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL, slots);

@@ -203,7 +203,7 @@ native.time.monotonic_ms	11		arity=0	missing				No direct LLVM implementation
 native.time.now_ms	11		arity=0	missing				No direct LLVM implementation
 native.time.sleep_async	0		arity=1	missing				No direct LLVM implementation
 native.value.fields	7		arity=1	missing				No direct LLVM implementation
-native.value.type_name	7		arity=1	missing				No direct LLVM implementation
+native.value.type_name	7		arity=1	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name	test_native_type_name_uses_display_names_and_distinguishes_none	Names for LLVM-managed values, including demangled record names and None, in compiled JIT and AOT functions	Promise, Type and Bytes values and parity across later artifact minors remain open
 native.value.variant	7		arity=1	missing				No direct LLVM implementation
 section.strings	0	0x01	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Scalar program with an I/O native name in JIT and AOT across applicable minors	String layouts and malformed payload variants need parity fixtures
 section.constants	0	0x02	required	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Integer literal loaded in the native call in JIT and AOT across applicable minors	Additional constant kinds and malformed payloads need parity fixtures

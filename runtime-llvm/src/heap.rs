@@ -262,6 +262,23 @@ impl Heap {
         self.allocate(Object::String(ManagedString::new(value)), roots)
     }
 
+    pub(crate) fn allocate_type_name(
+        &mut self,
+        program: &Program,
+        value: &ScalarValue,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        let name = if value
+            .small()
+            .is_some_and(|value| value.tag == Scalar::NONE.tag)
+        {
+            "None"
+        } else {
+            display_type(self.dispatch_type(program, value)?)
+        };
+        self.allocate_string(name, roots)
+    }
+
     pub(crate) fn allocate_struct(
         &mut self,
         program: &Program,
