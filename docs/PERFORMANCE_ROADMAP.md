@@ -345,6 +345,8 @@ also handles field access, mutation, and struct and enum pattern checks
 while the compiled function stays active. ABI version 7 allocates structs,
 user enums, and implicit `Option` values directly from frame-local slots.
 ABI version 8 adds vector and map construction from frame-local slots.
+ABI version 9 executes built-in indexing and assignment from compiled
+functions, with registered methods using the normal call path.
 Construction from captured operands still uses the local continuation.
 The top-level
 driver handles scalar binary operations, string methods, bounded loops,
@@ -380,7 +382,7 @@ diagnostics still need parity.
 
 Vector and Map construction allocates managed containers in both compiled
 functions and the local continuation. The collector traces their elements.
-The LLVM continuation supports vector reads and
+The LLVM runtime supports vector reads and
 assignment by signed integer Number indexes (including whole-valued Decimals
 and negative indexes, with `none` for out-of-range reads), plus Map reads and
 assignment for String, Bool, and numeric keys. Collection elements preserve

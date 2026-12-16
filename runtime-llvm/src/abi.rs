@@ -5,10 +5,11 @@ use std::ffi::c_void;
 use mah_vm::decode::{Addr, Program, RawInstr};
 
 use crate::heap::{Heap, ManagedString};
+use crate::method::{self, MethodCall, Target};
 use crate::native::Binary;
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 8;
+pub(crate) const VERSION: u64 = 9;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -16,6 +17,7 @@ pub(crate) const BINARY: usize = 7;
 pub(crate) const NEGATE: usize = 8;
 pub(crate) const RECORD: usize = 9;
 pub(crate) const ALLOCATE_AGGREGATE: usize = 10;
+pub(crate) const INDEX_METHOD: usize = 11;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
 
 #[derive(Clone, Copy)]
@@ -180,13 +182,7 @@ pub(crate) unsafe extern "C" fn helper(
         ALLOCATE_AGGREGATE => (|| {
             // Only frame-local operands reach this helper. Keep the original
             // native slots rooted until allocation has published the result.
-            let read = |&(depth, slot): &Addr| {
-                if depth != 0 {
-                    return None;
-                }
-                let value = *slots.get(usize::try_from(slot).ok()?)?;
-                Some(ScalarValue::from_native(value, ctx.heap))
-            };
+            let read = |&addr| read_local(slots, ctx.heap, addr);
             let roots = slots.iter().copied();
             let value = match ctx.program.code.get(pc)? {
                 RawInstr::Struct {
@@ -225,6 +221,27 @@ pub(crate) unsafe extern "C" fn helper(
             *slots.get_mut(dest)? = value;
             Some(())
         })(),
+        INDEX_METHOD => (|| {
+            let instruction = ctx.program.code.get(pc)?;
+            let call = MethodCall::read(ctx.program, instruction, ctx.heap, |addr| {
+                read_local(slots, ctx.heap, addr)
+            })?;
+            // A registered method must run through the normal call path.
+            let Target::Native(qualifier @ Some("Index" | "IndexAssign")) =
+                ctx.heap.methods.resolve(ctx.program, ctx.heap, &call)?
+            else {
+                return None;
+            };
+            let value = method::call_native(
+                ctx.program,
+                ctx.heap,
+                call,
+                qualifier,
+                slots.iter().copied(),
+            )?;
+            *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
+            Some(())
+        })(),
         _ => (|| {
             let method = StringMethod::from_operation(operation)?;
             if ctx.overridden_string_methods & method.mask() != 0 {
@@ -242,4 +259,12 @@ pub(crate) unsafe extern "C" fn helper(
         })(),
     };
     u8::from(result.is_some())
+}
+
+fn read_local(slots: &[Scalar], heap: &Heap, (depth, slot): Addr) -> Option<ScalarValue> {
+    if depth != 0 {
+        return None;
+    }
+    let value = *slots.get(usize::try_from(slot).ok()?)?;
+    Some(ScalarValue::from_native(value, heap))
 }

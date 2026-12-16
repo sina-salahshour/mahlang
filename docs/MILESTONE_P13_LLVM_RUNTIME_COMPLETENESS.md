@@ -192,6 +192,12 @@ aliasing, and duplicate numeric keys with stable insertion order.
 Construction from captured operands still uses the local continuation.
 Invalid map key diagnostics require direct parity.
 
+ABI version 9 keeps positional built-in Index and IndexAssign calls in
+compiled functions. The helper resolves the method against the current
+registry. Calls to registered methods enter the local continuation.
+Fixtures cover Unicode string indexing, Decimal keys and values, and
+mutation through aliases in JIT and AOT.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all

@@ -1560,6 +1560,41 @@ print(result[2] == result[5], result[3] == result[6])
                     compile_to_bytes(text=source, target=target), expected, native=(1, 1),
                 )
 
+    def test_collection_indexing_and_assignment_stay_compiled(self):
+        source = """
+fn update(items, labels, text, amount) {
+    let old = items.index(-1)
+    items[-1.0] = amount
+    labels[1.50] = items[-1]
+    [old, labels[1.5], text[-2], items[1.25], labels["missing"]]
+}
+let items = ["first", "last"]
+let alias = items
+let labels = [1.5: 0]
+print(update(items, labels, "A🌿B", 9223372036854775808))
+print(alias, labels)
+"""
+        expected = (
+            b"[last, 9223372036854775808, " + "🌿".encode() + b", none, none]\n"
+            b"[first, 9223372036854775808] [1.5: 9223372036854775808]\n"
+        )
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(1, 1),
+                )
+
+    def test_compiled_index_call_preserves_registered_dispatch(self):
+        source = """
+struct Grid { base }
+impl Index for Grid {
+    fn index(self, key) { self.base + key }
+}
+fn lookup(grid, key) { grid[key] }
+print(lookup(Grid { base: 4 }, 5))
+"""
+        self.compare_direct_runners(compile_to_bytes(text=source), b"9\n")
+
     def test_field_errors_preserve_output_and_location_without_fallback(self):
         cases = [
             (
