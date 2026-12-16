@@ -2,20 +2,20 @@
 
 use std::ffi::c_void;
 
-use mah_vm::decode::{Program, RawInstr};
+use mah_vm::decode::{Addr, Program, RawInstr};
 
 use crate::heap::{Heap, ManagedString};
 use crate::native::Binary;
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 7;
+pub(crate) const VERSION: u64 = 8;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
 pub(crate) const BINARY: usize = 7;
 pub(crate) const NEGATE: usize = 8;
 pub(crate) const RECORD: usize = 9;
-pub(crate) const ALLOCATE_RECORD: usize = 10;
+pub(crate) const ALLOCATE_AGGREGATE: usize = 10;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
 
 #[derive(Clone, Copy)]
@@ -177,40 +177,50 @@ pub(crate) unsafe extern "C" fn helper(
             *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
             Some(())
         })(),
-        ALLOCATE_RECORD => (|| {
-            let (type_index, variant, values) = match ctx.program.code.get(pc)? {
+        ALLOCATE_AGGREGATE => (|| {
+            // Only frame-local operands reach this helper. Keep the original
+            // native slots rooted until allocation has published the result.
+            let read = |&(depth, slot): &Addr| {
+                if depth != 0 {
+                    return None;
+                }
+                let value = *slots.get(usize::try_from(slot).ok()?)?;
+                Some(ScalarValue::from_native(value, ctx.heap))
+            };
+            let roots = slots.iter().copied();
+            let value = match ctx.program.code.get(pc)? {
                 RawInstr::Struct {
                     type_idx, values, ..
-                } => (*type_idx, None, values),
+                } => {
+                    let fields = values.iter().map(read).collect::<Option<_>>()?;
+                    ctx.heap
+                        .allocate_struct(ctx.program, *type_idx, fields, roots)?
+                }
                 RawInstr::Enum {
                     type_idx,
                     variant,
                     values,
                     ..
-                } => (*type_idx, Some(*variant), values),
-                _ => return None,
-            };
-            // Only frame-local operands reach this helper. Keep the original
-            // native slots rooted until allocation has published the result.
-            let fields = values
-                .iter()
-                .map(|&(depth, slot)| {
-                    if depth != 0 {
+                } => {
+                    let fields = values.iter().map(read).collect::<Option<_>>()?;
+                    ctx.heap
+                        .allocate_enum(ctx.program, *type_idx, *variant, fields, roots)?
+                }
+                RawInstr::Vector { items, .. } => {
+                    let items = items.iter().map(read).collect::<Option<_>>()?;
+                    ctx.heap.allocate_vector(items, roots)?
+                }
+                RawInstr::Map { pairs, .. } => {
+                    let pairs = pairs.chunks_exact(2);
+                    if !pairs.remainder().is_empty() {
                         return None;
                     }
-                    let value = *slots.get(usize::try_from(slot).ok()?)?;
-                    Some(ScalarValue::from_native(value, ctx.heap))
-                })
-                .collect::<Option<Vec<_>>>()?;
-            let roots = slots.iter().copied();
-            let value = match variant {
-                Some(variant) => {
-                    ctx.heap
-                        .allocate_enum(ctx.program, type_index, variant, fields, roots)?
+                    let entries = pairs
+                        .map(|pair| Some((read(&pair[0])?, read(&pair[1])?)))
+                        .collect::<Option<_>>()?;
+                    ctx.heap.allocate_map(entries, roots)?
                 }
-                None => ctx
-                    .heap
-                    .allocate_struct(ctx.program, type_index, fields, roots)?,
+                _ => return None,
             };
             *slots.get_mut(dest)? = value;
             Some(())

@@ -943,9 +943,7 @@ fn emit_ir(
             }
             Instruction::MatchFail
             | Instruction::MatchRange { .. }
-            | Instruction::MatchType { .. }
-            | Instruction::Vector { .. }
-            | Instruction::Map { .. } => {
+            | Instruction::MatchType { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::StringConstant { index, dest }
@@ -966,8 +964,19 @@ fn emit_ir(
             Instruction::SetField { recv, src, .. } => {
                 emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, src, 0);
             }
-            Instruction::Struct { dest, .. } | Instruction::Enum { dest, .. } => {
-                emit_scalar_helper(&mut ir, pc, frame_count, abi::ALLOCATE_RECORD, 0, 0, dest);
+            Instruction::Struct { dest, .. }
+            | Instruction::Enum { dest, .. }
+            | Instruction::Vector { dest, .. }
+            | Instruction::Map { dest, .. } => {
+                emit_scalar_helper(
+                    &mut ir,
+                    pc,
+                    frame_count,
+                    abi::ALLOCATE_AGGREGATE,
+                    0,
+                    0,
+                    dest,
+                );
             }
             Instruction::Not { src, dest } => {
                 emit_truthiness(&mut ir, pc, src);

@@ -186,6 +186,12 @@ from frame-local operands in compiled functions. JIT and AOT fixtures cover
 fresh identity and managed fields through allocation loops. Captured
 operands still use the local continuation.
 
+ABI version 8 adds vector and map construction from frame-local operands.
+JIT and AOT fixtures cover empty and nested collections, fresh identity,
+aliasing, and duplicate numeric keys with stable insertion order.
+Construction from captured operands still uses the local continuation.
+Invalid map key diagnostics require direct parity.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all

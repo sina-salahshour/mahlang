@@ -1528,6 +1528,38 @@ print(update(sample, 1.25), alias.amount, unwrap(some(1.25)), unwrap(none), unwr
                     compile_to_bytes(text=source, target=target), expected, native=(3, 7),
                 )
 
+    def test_collection_construction_stays_compiled_across_collection(self):
+        source = """
+fn build(key, alternate, value) {
+    let shared = [value, 9223372036854775808]
+    let map = [key: "discarded", true: "boolean", "tail": shared, 1: "whole", alternate: shared]
+    let last = [:]
+    let i = 0
+    while i < 256 {
+        last = [i: [i]]
+        i = i + 1
+    }
+    [map, shared, [], [:], last, [], [:]]
+}
+let result = build(1.50, 1.5, "live")
+let map = result[0]
+let shared = result[1]
+print(map.keys(), map[1.5] == shared, map["tail"] == shared, map[true])
+shared[0] = "changed"
+print(result[1], result[2], result[3], result[4])
+print(result[2] == result[5], result[3] == result[6])
+"""
+        expected = (
+            b"[1.5, true, tail, 1] true true boolean\n"
+            b"[changed, 9223372036854775808] [] [:] [255: [255]]\n"
+            b"false false\n"
+        )
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(1, 1),
+                )
+
     def test_field_errors_preserve_output_and_location_without_fallback(self):
         cases = [
             (
