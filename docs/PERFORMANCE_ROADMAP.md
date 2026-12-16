@@ -396,11 +396,11 @@ The direct String method subset is `len`, `char_at`, `split`, `lines`, `starts_w
 Single and global string replacement, `parse_number`, `pad_start`, and
 `pad_end` are also supported. `index_of` returns the implicit `Option` enum,
 whose variants can also be constructed and matched directly.
-These operations are still partial. Invalid-key and
-out-of-range assignment diagnostics, collection methods beyond `len`,
-`push`, `push_start`, `pop`, `pop_start`, `has`, `remove`, `keys`, and
-`values`, and shallow `copy`; deep copy and several other runtime types remain
-unsupported. Struct and enum fields preserve exact Decimal values and
+Invalid map keys in literals and indexing, incorrect sequence index types,
+and out-of-range Vector assignments report direct terminal diagnostics.
+Direct collection methods include `len`, `push`, `push_start`, `pop`,
+`pop_start`, `has`, `remove`, `keys`, `values`, and shallow `copy`.
+Slice reads and deep copy remain open. Struct and enum fields preserve exact Decimal values and
 callable handles through reads, writes, and aliases. The default formatter
 prints records, options, closures, vectors, and maps, including when a
 string is concatenated with a supported value. Missing fields and invalid

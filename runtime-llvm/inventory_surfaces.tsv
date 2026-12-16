@@ -45,7 +45,7 @@ cli.toolchain.test.timeout	0		--timeout	partial	mah/llvm_vm.py			Entry point or 
 cli.toolchain.test.vm	0		--vm choices=python,rust,llvm	partial	mah/llvm_vm.py			Entry point or configuration is present; direct parity across its argument and error variants is unverified
 error.kind.ArgumentError	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.kind.DivisionByZero	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.kind.IndexOutOfRange	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.kind.IndexOutOfRange	4		message	partial	runtime-llvm/src/heap.rs::Heap	test_collection_errors_preserve_output_and_location_without_fallback	Terminal diagnostics for fractional and out-of-range Vector writes	Other bounds failures and checked errors remain open
 error.kind.InputError	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.kind.Internal	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.kind.MatchFailed	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
@@ -79,7 +79,7 @@ error.surface.checked	4		throws-clause catch-all type/variant-match rethrow	miss
 error.surface.defer	4		scope-exit LIFO normal exceptional replacement-error	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.filesystem	12		not-found permission invalid-encoding invalid-handle	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.http	18		protocol client/server timeout connection/stream	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.surface.index_and_slice	0		negative fractional out-of-range missing-key slice-bound invalid-key	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.surface.index_and_slice	0		negative fractional out-of-range missing-key slice-bound invalid-key	partial	runtime-llvm/src/heap.rs::Heap	test_collection_errors_preserve_output_and_location_without_fallback	Invalid keys and index types, Vector write bounds, and rejected slice assignment with direct location parity	Slice reads, bounds, and checked error handling remain open
 error.surface.input_eof	0		legacy-InputError async-EndOfInput stdout-flush	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.native_link	0		unknown-name arity-mismatch load-time exit=2	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.numeric_domain	0		range precision division-by-zero operand-type	missing				The LLVM backend does not implement this complete observable runtime error path directly

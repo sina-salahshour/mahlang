@@ -190,7 +190,10 @@ ABI version 8 adds vector and map construction from frame-local operands.
 JIT and AOT fixtures cover empty and nested collections, fresh identity,
 aliasing, and duplicate numeric keys with stable insertion order.
 Construction from captured operands still uses the local continuation.
-Invalid map key diagnostics require direct parity.
+Invalid map keys in literals, reads, and writes report terminal errors
+with source locations when DEBUG data is available. The same applies to
+invalid index types, out-of-range Vector writes, and Vector slice
+assignment. Valid slice reads still need direct support.
 
 ABI version 9 keeps positional built-in Index and IndexAssign calls in
 compiled functions. The helper resolves the method against the current

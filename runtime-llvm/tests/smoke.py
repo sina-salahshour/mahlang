@@ -1595,6 +1595,37 @@ print(lookup(Grid { base: 4 }, 5))
 """
         self.compare_direct_runners(compile_to_bytes(text=source), b"9\n")
 
+    def test_collection_errors_preserve_output_and_location_without_fallback(self):
+        prefix = 'print("before")\n'
+        read = "fn read(items, key) { items[key] }\n" + prefix
+        update = "fn update(items, key) { items[key] = 2 }\n" + prefix
+        map_key = "Map keys must be a String, Number, or Bool, got Vector"
+        out_of_range = "is out of range for a Vector of length 1 (use push to add items)"
+        cases = [
+            (prefix + "let key = []\nlet map = [key: 1]\n", map_key, "#3:11"),
+            ("fn make(key) { [key: 1] }\n" + prefix + "make([])\n", map_key, "#1:16"),
+            (read + 'read("🌿", false)\n', "String index must be a Number, got Bool", "#1:28"),
+            (read + "read([1], false)\n", "Vector index must be a Number, got Bool", "#1:28"),
+            (read + "read([:], [])\n", map_key, "#1:28"),
+            (update + "update([:], [])\n", map_key, "#1:30"),
+            (update + "update([1], -2)\n", f"Vector index -2 {out_of_range}", "#1:30"),
+            (update + "update([1], 0.5)\n", f"Vector index 0.5 {out_of_range}", "#1:30"),
+            (
+                update + "update([1], 0..1)\n",
+                "Can't assign to a Vector slice (v[a..b] = ...); assign items one at a time",
+                "#1:30",
+            ),
+        ]
+        for source, message, position in cases:
+            for target in ("debug", "release"):
+                with self.subTest(message=message, position=position, target=target):
+                    location = f" at position {position}" if target == "debug" else ""
+                    self.compare_direct_runners(
+                        compile_to_bytes(text=source, target=target),
+                        b"before\n",
+                        error=f"RuntimeError: {message}{location}\n".encode(),
+                    )
+
     def test_field_errors_preserve_output_and_location_without_fallback(self):
         cases = [
             (

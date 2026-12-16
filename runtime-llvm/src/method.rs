@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use mah_vm::decimal::Decimal;
 use mah_vm::decode::{Addr, Program, RawInstr};
 
+use crate::Execution;
 use crate::abi::StringMethod;
 use crate::call::Arguments;
 use crate::frame::Closure;
@@ -245,12 +246,13 @@ pub(crate) fn call_native(
     heap: &mut Heap,
     call: MethodCall<'_>,
     qualifier: Option<&str>,
+    pc: usize,
     roots: impl IntoIterator<Item = Scalar>,
-) -> Option<ScalarValue> {
+) -> Execution<ScalarValue> {
     let recv = call.recv.small()?;
     let args = call.args.into_positional()?;
     let none = ScalarValue::Small(Scalar::NONE);
-    Some(match (qualifier, call.name, args.as_slice()) {
+    Some(Ok(match (qualifier, call.name, args.as_slice()) {
         (None, "len", []) => ScalarValue::from_number(Decimal::from_i64(
             i64::try_from(heap.collection_len(recv)?).ok()?,
         )),
@@ -294,9 +296,17 @@ pub(crate) fn call_native(
                 heap.string_method(program, recv, method, args, roots)?
             }
         }
-        (Some("Index"), "index", [key]) => heap.index(recv, key, roots)?,
+        (Some("Index"), "index", [key]) => match heap.index(recv, key, roots) {
+            Some(value) => value,
+            None => return Some(Err(heap.index_fault(program, recv, key, false, pc)?)),
+        },
         (Some("IndexAssign"), "index_assign", [key, value]) => {
-            heap.index_assign(recv, key.clone(), value.clone())?;
+            if heap
+                .index_assign(recv, key.clone(), value.clone())
+                .is_none()
+            {
+                return Some(Err(heap.index_fault(program, recv, key, true, pc)?));
+            }
             none
         }
         (Some("Printable"), "to_string", []) => {
@@ -305,5 +315,5 @@ pub(crate) fn call_native(
             ScalarValue::Small(heap.allocate_string(&output, roots)?)
         }
         _ => return None,
-    })
+    }))
 }

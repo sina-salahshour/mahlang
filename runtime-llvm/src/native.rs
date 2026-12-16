@@ -736,13 +736,17 @@ fn resume(
                     frame.read(heap, addr)
                 })?;
                 retval = Some(match heap.methods.resolve(program, heap, &call)? {
-                    Target::Native(qualifier) => method::call_native(
+                    Target::Native(qualifier) => match method::call_native(
                         program,
                         heap,
                         call,
                         qualifier,
+                        pc,
                         frame.roots(retval.as_ref()),
-                    )?,
+                    )? {
+                        Ok(value) => value,
+                        Err(fault) => return Some(Err(fault)),
+                    },
                     Target::Registered(closure, include_receiver) => {
                         if visitor_active {
                             return None;
@@ -869,7 +873,10 @@ fn resume(
                     .chunks_exact(2)
                     .map(|pair| Some((frame.read(heap, pair[0])?, frame.read(heap, pair[1])?)))
                     .collect::<Option<_>>()?;
-                let value = heap.allocate_map(pairs, frame.roots(retval.as_ref()))?;
+                let value = match heap.allocate_map(pairs, frame.roots(retval.as_ref()))? {
+                    Ok(value) => value,
+                    Err(key) => return Some(Err(heap.map_key_fault(program, &key, pc)?)),
+                };
                 write!(dest, ScalarValue::Small(value));
             }
             Instruction::GetField { recv, name, dest } => {

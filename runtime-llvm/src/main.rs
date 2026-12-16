@@ -408,13 +408,17 @@ fn run(
                 let call =
                     MethodCall::read(program, instruction, &heap, |addr| frame.read(&heap, addr))?;
                 retval = match heap.methods.resolve(program, &heap, &call)? {
-                    Target::Native(qualifier) => method::call_native(
+                    Target::Native(qualifier) => match method::call_native(
                         program,
                         &mut heap,
                         call,
                         qualifier,
+                        pc,
                         frame.roots(Some(&retval)),
-                    )?,
+                    )? {
+                        Ok(value) => value,
+                        Err(fault) => return Some(Err(fault)),
+                    },
                     Target::Registered(closure, include_receiver) => {
                         *fallback_site = FallbackSite::JitOrAotCall {
                             pc,
@@ -609,7 +613,10 @@ fn run(
                     .chunks_exact(2)
                     .map(|pair| (pair[0].clone(), pair[1].clone()))
                     .collect();
-                let value = heap.allocate_map(pairs, frame.roots(Some(&retval)))?;
+                let value = match heap.allocate_map(pairs, frame.roots(Some(&retval)))? {
+                    Ok(value) => value,
+                    Err(key) => return Some(Err(heap.map_key_fault(program, &key, pc)?)),
+                };
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
             RawInstr::Native { native, args, dest } => {

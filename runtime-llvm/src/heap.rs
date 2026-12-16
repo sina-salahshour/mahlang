@@ -334,11 +334,11 @@ impl Heap {
         &mut self,
         pairs: Vec<(ScalarValue, ScalarValue)>,
         roots: impl IntoIterator<Item = Scalar>,
-    ) -> Option<Scalar> {
+    ) -> Option<Result<Scalar, ScalarValue>> {
         let mut entries: Vec<(ScalarValue, ScalarValue)> = Vec::with_capacity(pairs.len());
         for (key, value) in pairs {
             if !valid_map_key(&key, self) {
-                return None;
+                return Some(Err(key));
             }
             if let Some((_, previous)) = entries
                 .iter_mut()
@@ -349,7 +349,7 @@ impl Heap {
                 entries.push((key, value));
             }
         }
-        self.allocate(Object::Map(entries), roots)
+        self.allocate(Object::Map(entries), roots).map(Ok)
     }
 
     fn allocate(
@@ -1049,6 +1049,70 @@ impl Heap {
             _ => return None,
         }
         Some(())
+    }
+
+    pub(crate) fn map_key_fault(
+        &self,
+        program: &Program,
+        key: &ScalarValue,
+        pc: usize,
+    ) -> Option<RuntimeFault> {
+        let type_name = self.dispatch_type(program, key)?;
+        let message = format!("Map keys must be a String, Number, or Bool, got {type_name}");
+        Some(RuntimeFault { pc, message })
+    }
+
+    fn range_handle(&self, program: &Program, key: &ScalarValue) -> Option<Scalar> {
+        let handle = key.small()?;
+        if matches!(self.object(handle), Some(Object::Struct { .. }))
+            && matches!(
+                self.dispatch_type(program, key),
+                Some("Range" | "FromRange" | "ToRange")
+            )
+        {
+            return Some(handle);
+        }
+        None
+    }
+
+    pub(crate) fn index_fault(
+        &self,
+        program: &Program,
+        recv: Scalar,
+        key: &ScalarValue,
+        assign: bool,
+        pc: usize,
+    ) -> Option<RuntimeFault> {
+        let label = match self.object(recv)? {
+            Object::Map(_) if !valid_map_key(key, self) => {
+                return self.map_key_fault(program, key, pc);
+            }
+            Object::String(_) if !assign => "String",
+            Object::Vector(_) => "Vector",
+            _ => return None,
+        };
+        let message = if self.range_handle(program, key).is_some() {
+            if !assign {
+                return None;
+            }
+            "Can't assign to a Vector slice (v[a..b] = ...); assign items one at a time".to_owned()
+        } else if let Some(number) = key.number() {
+            let Object::Vector(items) = self.object(recv)? else {
+                return None;
+            };
+            if !assign || sequence_index(items.len(), key)?.is_some() {
+                return None;
+            }
+            format!(
+                "Vector index {} is out of range for a Vector of length {} (use push to add items)",
+                number.format(),
+                items.len(),
+            )
+        } else {
+            let type_name = self.dispatch_type(program, key)?;
+            format!("{label} index must be a Number, got {type_name}")
+        };
+        Some(RuntimeFault { pc, message })
     }
 
     pub(crate) fn matches_struct(

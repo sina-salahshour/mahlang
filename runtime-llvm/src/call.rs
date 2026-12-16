@@ -153,7 +153,7 @@ impl Arguments {
                 roots.push(key);
                 pairs.push((ScalarValue::Small(key), value));
             }
-            let rest = heap.allocate_map(pairs, roots)?;
+            let rest = heap.allocate_map(pairs, roots)?.ok()?;
             frame.push(ScalarValue::Small(rest));
         }
         Some(frame)

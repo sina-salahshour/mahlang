@@ -214,7 +214,7 @@ pub(crate) unsafe extern "C" fn helper(
                     let entries = pairs
                         .map(|pair| Some((read(&pair[0])?, read(&pair[1])?)))
                         .collect::<Option<_>>()?;
-                    ctx.heap.allocate_map(entries, roots)?
+                    ctx.heap.allocate_map(entries, roots)?.ok()?
                 }
                 _ => return None,
             };
@@ -237,8 +237,10 @@ pub(crate) unsafe extern "C" fn helper(
                 ctx.heap,
                 call,
                 qualifier,
+                pc,
                 slots.iter().copied(),
-            )?;
+            )?
+            .ok()?;
             *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
             Some(())
         })(),
