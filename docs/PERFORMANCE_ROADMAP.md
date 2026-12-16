@@ -295,8 +295,11 @@ to measure arithmetic-job throughput with the same heap sizes.
 ### P13 LLVM runtime completeness
 
 See [the P13 milestone checklist](MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.md)
-for the detailed remaining work and weighted overall progress sheet (currently
-estimated at 21% with P13.1 complete).
+for the detailed work and the current coverage. As of December 16, P13.1
+is complete and P13.2 is in progress. One of five phase gates has passed.
+The catalog has 405 partial rows and 969 missing rows, with recorded LLVM
+fixture evidence for 252 of 1,374 rows. The provisional weighted estimate
+remains 21% while the P13.2 exit gate is open.
 
 **Goal:** make the standalone LLVM backend execute every valid, currently
 supported Mah program without delegating execution or tests to the Rust VM.
@@ -360,6 +363,8 @@ ABI version 14 keeps callers compiled across supported nested function
 calls. Caller slots and the lexical parent stay rooted during the callee.
 ABI version 15 applies the same path to supported native methods,
 registered methods, and callable fields.
+ABI version 16 creates closures in compiled functions and synchronizes
+captured caller slots around nested calls and function return.
 The top-level driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in

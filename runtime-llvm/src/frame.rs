@@ -24,10 +24,18 @@ pub(crate) struct Frame {
 
 impl Frame {
     pub(crate) fn new(slots: Vec<ScalarValue>, parent: Option<Scalar>) -> Self {
+        Self::with_capture(slots, parent, None)
+    }
+
+    pub(crate) fn with_capture(
+        slots: Vec<ScalarValue>,
+        parent: Option<Scalar>,
+        captured: Option<Scalar>,
+    ) -> Self {
         Self {
             slots,
             parent,
-            captured: None,
+            captured,
         }
     }
 

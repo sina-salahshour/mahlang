@@ -135,7 +135,7 @@ while i < 4 {
         )
         self.assertEqual(result.stdout, b"3.5 3 1 8 true true\n")
 
-    def test_nested_local_call_preserves_decimal_arguments(self):
+    def test_nested_compiled_closure_preserves_decimal_arguments(self):
         source = """
 fn outer(x) {
     fn inner(n) { n + 1 }
@@ -143,13 +143,34 @@ fn outer(x) {
 }
 print(outer(9223372036854775808))
 """
-        result = self.compare(
-            compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 2 function(s) compiled, 2 native call(s)\n"
-                   b"LLVM: 1 guard exit(s) resumed locally\n"),
-            no_fallback=True,
+        self.compare_direct_runners(
+            compile_to_bytes(text=source), b"9223372036854775809\n", native=(2, 2),
         )
-        self.assertEqual(result.stdout, b"9223372036854775809\n")
+
+    def test_compiled_closures_share_live_slots_before_and_after_return(self):
+        source = """
+fn build(start) {
+    let state = start
+    fn step(next) {
+        let before = state
+        state = next
+        before
+    }
+    fn read() { return state }
+    let first = step(2.5)
+    [step, read, first, state]
+}
+let bundle = build(1.25)
+let step = bundle[0]
+let read = bundle[1]
+print(bundle[2], bundle[3], step(9223372036854775808), read())
+"""
+        expected = b"1.25 2.5 2.5 9223372036854775808\n"
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(3, 4),
+                )
 
     def test_nested_compiled_calls_preserve_caller_roots_and_keyword_arguments(self):
         source = """
@@ -857,7 +878,7 @@ print(label())
             )
             self.assertEqual(result.stdout, b"165\n9223372036854775932\nmanaged\n")
             self.assertIn(b"4 native call(s)\n", result.stderr)
-            self.assertIn(b"1 guard exit(s) resumed locally\n", result.stderr)
+            self.assertEqual(result.stderr, b"LLVM AOT: 3 function(s) compiled, 4 native call(s)\n")
 
     @unittest.skipUnless(AOT_RUNNER.is_file(), "build the AOT launcher with make llvm")
     def test_bundle_skips_the_llvm_launcher_for_unsupported_programs(self):
@@ -1233,7 +1254,7 @@ fn outer(n, name) {
     let before = n + 4
     fn twice(x) { x * 2 }
     fn identity(text) { text }
-    let result = twice(before)
+    let result = twice(...[before])
     if identity(name) { return result + 1 }
     return result
 }

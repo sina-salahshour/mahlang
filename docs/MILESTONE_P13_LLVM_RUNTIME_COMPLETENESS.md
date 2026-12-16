@@ -2,17 +2,21 @@
 
 | Overall progress sheet | Estimate |
 |---|---:|
-| **P13 complete** | **21%** |
+| **Weighted P13 estimate** | **21%** |
 | Current phase | P13.2 semantics in progress |
 | Completed phase gates | 1 of 5 |
+| Catalog status | 405 partial, 969 missing, 0 complete |
+| Rows with LLVM fixture evidence | 252 of 1,374 |
 | Reference VM fallback allowed at release | No |
-| Last reviewed | 2026-12-03 |
+| Last reviewed | 2026-12-16 |
 
 The weighted estimate uses phase weights of 15%, 45%, 25%, 10%, and 5%
 for P13.1 through P13.5. P13.1 has passed its inventory gate. The remaining
 phase estimates are 10%, 5%, 0%, and 0%. The weighted total is 20.75%,
-rounded to 21%. LLVM implementation coverage is tracked separately in the
-catalog.
+rounded to 21%. The review verified the additional P13.2 coverage below.
+The weighted estimate remains provisional while those rows are partial
+and the phase gate is open. The inventory counts record the current
+implementation evidence separately.
 
 ## Objective and invariants
 
@@ -139,7 +143,14 @@ complete based only on structural presence.
 
 ## P13.2 — Complete bytecode and value semantics
 
-**Status: in progress (estimated 10%).**
+**Status: in progress (estimated 10%, exit gate open).**
+
+The compiled paths now cover nested calls and method dispatch, closures
+with shared captures, arithmetic, managed truth tests, aggregate construction
+and access, String and Vector slices, and selected pattern checks. Terminal
+diagnostics have direct coverage for the failures listed below. Checked
+handlers, unwinding and `defer`, reflection, decorators, and full operand
+and artifact-version parity still block the phase exit.
 
 Direct function calls bind positional and named arguments, mark omitted
 defaults for evaluation in the callee, and build managed positional and
@@ -233,6 +244,12 @@ invocation so it cannot replay a partially executed call.
 ABI version 15 keeps callers compiled while invoking supported native
 methods, registered methods, and callable fields. The direct String fast
 path shares the normal method resolver when a specialization cannot apply.
+
+ABI version 16 creates closures in compiled functions. Before a nested
+call, the compiler's runtime helper publishes the caller's live slots to
+the shared lexical frame. It reloads those slots after the callee returns
+and preserves the frame when the defining function exits. Both LLVM
+runners verify shared writes before and after the defining function returns.
 
 ### Decoder and instruction execution
 

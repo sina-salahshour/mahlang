@@ -693,18 +693,12 @@ fn resume(
     backend: &mut Backend,
     program: &Program,
     mut pc: usize,
-    mut slots: Vec<ScalarValue>,
-    parent: Option<Scalar>,
+    mut frame: Frame,
+    mut retval: Option<ScalarValue>,
     heap: &mut Heap,
     depth: usize,
     visitor_active: bool,
 ) -> Execution<ScalarValue> {
-    let mut retval = slots.pop().filter(|value| {
-        value
-            .small()
-            .is_some_and(|value| value.tag != abi::UNSET_TAG)
-    });
-    let mut frame = Frame::new(slots, parent);
     macro_rules! read {
         ($slot:expr) => {
             frame.read(heap, $slot)?
@@ -1012,6 +1006,9 @@ fn emit_ir(
                 Instruction::Copy { .. } => {
                     emit_instruction_helper(&mut ir, pc, frame_count, abi::COPY_CAPTURED, 0);
                 }
+                Instruction::Closure { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::MAKE_CLOSURE, 0);
+                }
                 Instruction::Binary { .. } => {
                     emit_instruction_helper(&mut ir, pc, frame_count, abi::BINARY, 0);
                 }
@@ -1192,12 +1189,13 @@ fn emit_ir(
             Instruction::Call => {
                 emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL, slots);
             }
+            Instruction::Closure { .. } => {
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::MAKE_CLOSURE, 0);
+            }
             Instruction::ReturnValue { dest } => {
                 writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
             }
-            Instruction::Closure { .. }
-            | Instruction::RegisterMethod
-            | Instruction::Spread { .. } => {
+            Instruction::RegisterMethod | Instruction::Spread { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),
@@ -1445,6 +1443,7 @@ impl Backend {
             backend: self,
             depth,
             parent: closure.parent,
+            captured: None,
             visitor,
             overridden_string_methods,
             call_failure: None,
@@ -1459,9 +1458,13 @@ impl Backend {
                 poll,
             )
         };
+        if result & GUARD_EXIT == 0 && context.call_failure.is_none() {
+            context.publish_frame(&frame)?;
+        }
         let Context {
             heap,
             parent,
+            captured,
             call_failure,
             ..
         } = context;
@@ -1474,15 +1477,20 @@ impl Backend {
         }
         if result & GUARD_EXIT != 0 {
             self.guard_exits += 1;
+            let retval = frame
+                .pop()
+                .filter(|value| value.tag != abi::UNSET_TAG)
+                .map(|value| ScalarValue::from_native(value, heap));
+            let slots = frame
+                .into_iter()
+                .map(|value| ScalarValue::from_native(value, heap))
+                .collect();
             return resume(
                 self,
                 program,
                 result & !GUARD_EXIT,
-                frame
-                    .into_iter()
-                    .map(|value| ScalarValue::from_native(value, heap))
-                    .collect(),
-                parent,
+                Frame::with_capture(slots, parent, captured),
+                retval,
                 heap,
                 depth,
                 visitor_active,

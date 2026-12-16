@@ -79,6 +79,7 @@ ABI version 12 adds captured operands for moves, returns, and aggregate construc
 ABI version 13 extends capture access to arithmetic, fields, patterns, and built-in indexing.
 ABI version 14 adds nested function calls from compiled code.
 ABI version 15 adds nested method and callable-field dispatch.
+ABI version 16 adds closure creation and shared lexical frames in compiled functions.
 Allocation helpers and enabled loop polls expose frame roots and the
 current bytecode PC. A nonmoving mark-and-sweep collector traces the active
 and suspended frames and follows struct fields. Use `--profile` to see

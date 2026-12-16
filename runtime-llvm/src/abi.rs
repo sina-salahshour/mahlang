@@ -12,7 +12,7 @@ use crate::native::{Backend, Binary, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
 use crate::{Execution, RuntimeFault};
 
-pub(crate) const VERSION: u64 = 15;
+pub(crate) const VERSION: u64 = 16;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -25,6 +25,7 @@ pub(crate) const MATCH_VALUE: usize = 12;
 pub(crate) const TRUTHINESS: usize = 13;
 pub(crate) const COPY_CAPTURED: usize = 14;
 pub(crate) const CALL: usize = 15;
+pub(crate) const MAKE_CLOSURE: usize = 16;
 pub(crate) const TRUTH_FALSE: u8 = 1;
 pub(crate) const TRUTH_TRUE: u8 = 2;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
@@ -109,12 +110,36 @@ pub(crate) struct Context<'a, 'backend> {
     pub(crate) backend: &'backend mut Backend,
     pub(crate) depth: usize,
     pub(crate) parent: Option<Scalar>,
+    pub(crate) captured: Option<Scalar>,
     pub(crate) visitor: Option<&'a mut RootVisitor<'a>>,
     pub(crate) overridden_string_methods: u8,
     pub(crate) call_failure: Option<CallFailure>,
 }
 
 impl Context<'_, '_> {
+    pub(crate) fn publish_frame(&mut self, slots: &[Scalar]) -> Option<()> {
+        if let Some(frame) = self.captured {
+            let (_, locals) = slots.split_last()?;
+            let values = locals
+                .iter()
+                .map(|&value| ScalarValue::from_native(value, self.heap))
+                .collect();
+            *self.heap.frame_slots_mut(frame)? = values;
+        }
+        Some(())
+    }
+
+    fn reload_frame(&mut self, slots: &mut [Scalar]) -> Option<()> {
+        if let Some(frame) = self.captured {
+            let values = self.heap.lexical_slots(frame, 1)?.to_vec();
+            for (index, value) in values.into_iter().enumerate() {
+                self.write(slots, (0, u64::try_from(index).ok()?), value)?;
+            }
+            self.heap.frame_slots_mut(frame)?.clear();
+        }
+        Some(())
+    }
+
     fn read(&self, slots: &[Scalar], (depth, slot): Addr) -> Option<ScalarValue> {
         let index = usize::try_from(slot).ok()?;
         if depth == 0 {
@@ -134,7 +159,8 @@ impl Context<'_, '_> {
     ) -> Option<()> {
         let index = usize::try_from(slot).ok()?;
         if depth == 0 {
-            *slots.get_mut(index)? = value.into_native(self.heap, roots(slots, self.parent))?;
+            *slots.get_mut(index)? =
+                value.into_native(self.heap, roots(slots, self.parent, self.captured))?;
         } else {
             *self.heap.lexical_slot_mut(self.parent?, depth, index)? = value;
         }
@@ -173,11 +199,21 @@ impl Context<'_, '_> {
         if self.visitor.is_some() {
             return None;
         }
-        let result = self.heap.with_roots(roots(slots, self.parent), |heap| {
-            self.backend
-                .call_values_at_depth(self.program, closure, args, heap, self.depth + 1)
-        });
-        self.finish_call(slots, dest, result)
+        self.publish_frame(slots)?;
+        let result = self
+            .heap
+            .with_roots(roots(slots, self.parent, self.captured), |heap| {
+                self.backend
+                    .call_values_at_depth(self.program, closure, args, heap, self.depth + 1)
+            });
+        // Store the returned value before reboxing any captured Decimals so
+        // the return register roots handles during the reload.
+        self.finish_call(slots, dest, result)?;
+        if self.reload_frame(slots).is_none() {
+            self.call_failure = Some(CallFailure::Unsupported);
+            return None;
+        }
+        Some(())
     }
 
     fn call_method(&mut self, slots: &mut [Scalar], pc: usize, dest: usize) -> Option<()> {
@@ -203,7 +239,7 @@ impl Context<'_, '_> {
                     call,
                     qualifier,
                     pc,
-                    roots(slots, self.parent),
+                    roots(slots, self.parent, self.captured),
                 );
                 self.finish_call(slots, dest, result)
             }
@@ -211,8 +247,12 @@ impl Context<'_, '_> {
     }
 }
 
-fn roots(slots: &[Scalar], parent: Option<Scalar>) -> impl Iterator<Item = Scalar> + '_ {
-    slots.iter().copied().chain(parent)
+fn roots(
+    slots: &[Scalar],
+    parent: Option<Scalar>,
+    captured: Option<Scalar>,
+) -> impl Iterator<Item = Scalar> + '_ {
+    slots.iter().copied().chain(parent).chain(captured)
 }
 
 pub(crate) unsafe extern "C" fn helper(
@@ -233,7 +273,11 @@ pub(crate) unsafe extern "C" fn helper(
     if let Some(visit) = &mut ctx.visitor {
         // All slots are initialized. Scanning every tagged handle is
         // conservative. Stale values can keep objects alive during this call.
-        for slot in slots.iter_mut().chain(ctx.parent.iter_mut()) {
+        for slot in slots
+            .iter_mut()
+            .chain(ctx.parent.iter_mut())
+            .chain(ctx.captured.iter_mut())
+        {
             if slot.tag == Scalar::HANDLE_TAG {
                 visit(pc, slot, ctx.heap);
             }
@@ -243,7 +287,9 @@ pub(crate) unsafe extern "C" fn helper(
         POLL => Some(()),
         LOAD_STRING => (|| {
             let value = ctx.program.strings.get(argument)?;
-            *slots.get_mut(aux)? = ctx.heap.allocate_string(value, roots(slots, ctx.parent))?;
+            *slots.get_mut(aux)? = ctx
+                .heap
+                .allocate_string(value, roots(slots, ctx.parent, ctx.captured))?;
             Some(())
         })(),
         LOAD_DECIMAL => (|| {
@@ -253,7 +299,9 @@ pub(crate) unsafe extern "C" fn helper(
             else {
                 return None;
             };
-            *slots.get_mut(aux)? = ctx.heap.allocate_decimal(value, roots(slots, ctx.parent))?;
+            *slots.get_mut(aux)? = ctx
+                .heap
+                .allocate_decimal(value, roots(slots, ctx.parent, ctx.captured))?;
             Some(())
         })(),
         BINARY | NEGATE => (|| {
@@ -267,7 +315,7 @@ pub(crate) unsafe extern "C" fn helper(
                             &left,
                             &right,
                             ctx.heap,
-                            roots(slots, ctx.parent),
+                            roots(slots, ctx.parent, ctx.captured),
                             pc,
                         )?
                         .ok()?;
@@ -322,7 +370,7 @@ pub(crate) unsafe extern "C" fn helper(
             // Source values and their lexical environment stay rooted until
             // the entire aggregate is ready to publish to the destination.
             let read = |&addr| ctx.read(slots, addr);
-            let roots = roots(slots, ctx.parent);
+            let roots = roots(slots, ctx.parent, ctx.captured);
             let (value, dest) = match ctx.program.code.get(pc)? {
                 RawInstr::Struct {
                     type_idx,
@@ -433,6 +481,28 @@ pub(crate) unsafe extern "C" fn helper(
             })?;
             let closure = ctx.heap.closure(callee.small()?)?;
             ctx.invoke(slots, dest, closure, args)
+        })(),
+        MAKE_CLOSURE => (|| {
+            if ctx.visitor.is_some() {
+                return None;
+            }
+            let RawInstr::Closure { func, dest } = ctx.program.code.get(pc)? else {
+                return None;
+            };
+            if ctx.captured.is_none() {
+                ctx.captured = Some(
+                    ctx.heap
+                        .allocate_frame(ctx.parent, roots(slots, ctx.parent, ctx.captured))?,
+                );
+            }
+            let closure = Closure {
+                function: *func,
+                parent: ctx.captured,
+            };
+            let value = ctx
+                .heap
+                .allocate_closure(closure, roots(slots, ctx.parent, ctx.captured))?;
+            ctx.write(slots, *dest, ScalarValue::Small(value))
         })(),
         _ => (|| {
             let method = StringMethod::from_operation(operation)?;
