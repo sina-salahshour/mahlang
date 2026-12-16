@@ -342,8 +342,10 @@ comparisons, logical not, jumps, and optional-parameter checks. Exact
 Decimal arithmetic, general comparisons, eager Boolean operators, and
 supported string binary operations use runtime helpers. ABI version 6
 also handles field access, mutation, and struct and enum pattern checks
-while the compiled function stays active. Aggregate creation still uses
-local continuation code. The top-level
+while the compiled function stays active. ABI version 7 allocates structs,
+user enums, and implicit `Option` values directly from frame-local slots.
+Construction from captured operands still uses the local continuation.
+The top-level
 driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in

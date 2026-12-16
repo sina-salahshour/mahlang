@@ -1460,11 +1460,41 @@ print(update(node, "after"), alias.value)
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=(b"LLVM JIT: 2 function(s) compiled, 2 native call(s)\n"
-                   b"LLVM: 1 guard exit(s) resumed locally\n"),
+            stats=b"LLVM JIT: 2 function(s) compiled, 2 native call(s)\n",
             no_fallback=True,
         )
         self.assertEqual(result.stdout, b"after after\n")
+
+    def test_record_construction_stays_compiled_across_collection(self):
+        source = """
+struct Empty {}
+struct Entry { label, amount, callback }
+enum Result { Hit { entry }, Miss }
+fn increment(x) { x + 1 }
+fn build(amount, callback, present) {
+    if !present { return none }
+    let entry = Entry { label: "amount=" + amount, amount: amount, callback: callback }
+    let saved = Result.Hit { entry: entry }
+    let i = 0
+    while i < 256 {
+        let temporary = Result.Hit { entry: Entry { label: "temp", amount: i, callback: callback } }
+        i = temporary.entry.amount + 1
+    }
+    some(saved)
+}
+fn empty() { Empty {} }
+fn miss() { Result.Miss }
+let result = build(9223372036854775808, increment, true)
+let alias = result.value.entry
+print(alias.label, alias.amount, alias.callback(4))
+print(empty() == empty(), miss() == miss(), build(1, increment, false) == none)
+"""
+        expected = b"amount=9223372036854775808 9223372036854775808 5\nfalse false true\n"
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(4, 7),
+                )
 
     def test_record_field_access_and_matching_stay_compiled(self):
         source = """

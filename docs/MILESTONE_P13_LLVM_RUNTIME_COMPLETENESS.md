@@ -181,6 +181,11 @@ preserve prior output, and exit directly in programs without handlers.
 Checked errors, cyclic formatting, and custom `Printable` behavior still
 need direct coverage.
 
+ABI version 7 constructs structs, user enums, and implicit `Option` values
+from frame-local operands in compiled functions. JIT and AOT fixtures cover
+fresh identity and managed fields through allocation loops. Captured
+operands still use the local continuation.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all

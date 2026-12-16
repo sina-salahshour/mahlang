@@ -941,8 +941,7 @@ fn emit_ir(
                 )
                 .unwrap();
             }
-            Instruction::Enum { .. }
-            | Instruction::MatchFail
+            Instruction::MatchFail
             | Instruction::MatchRange { .. }
             | Instruction::MatchType { .. }
             | Instruction::Vector { .. }
@@ -966,6 +965,9 @@ fn emit_ir(
             }
             Instruction::SetField { recv, src, .. } => {
                 emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, src, 0);
+            }
+            Instruction::Struct { dest, .. } | Instruction::Enum { dest, .. } => {
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::ALLOCATE_RECORD, 0, 0, dest);
             }
             Instruction::Not { src, dest } => {
                 emit_truthiness(&mut ir, pc, src);
@@ -1073,8 +1075,7 @@ fn emit_ir(
             | Instruction::Call
             | Instruction::MethodCall
             | Instruction::RegisterMethod
-            | Instruction::Spread { .. }
-            | Instruction::Struct { .. } => {
+            | Instruction::Spread { .. } => {
                 writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
             }
             Instruction::Return { slot } => writeln!(ir, "  ret i64 {slot}").unwrap(),

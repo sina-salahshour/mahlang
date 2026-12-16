@@ -94,7 +94,7 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::DetachMethod { .. } => ("detachmethod", Unsupported),
         RawInstr::DetachMethodKw { .. } => ("detachmethodkw", Unsupported),
         RawInstr::Await { .. } => ("await", Unsupported),
-        RawInstr::Struct { .. } => ("struct", Driver),
+        RawInstr::Struct { .. } => ("struct", Partial),
         RawInstr::Enum { .. } => ("enum", Partial),
         RawInstr::GetField { .. } => ("getfield", Partial),
         RawInstr::SetField { .. } => ("setfield", Partial),
