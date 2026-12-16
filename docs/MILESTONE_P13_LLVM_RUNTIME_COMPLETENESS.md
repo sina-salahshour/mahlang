@@ -5,8 +5,8 @@
 | **Weighted P13 estimate** | **21%** |
 | Current phase | P13.2 semantics in progress |
 | Completed phase gates | 1 of 5 |
-| Catalog status | 432 partial, 942 missing, 0 complete |
-| Rows with LLVM fixture evidence | 273 of 1,374 |
+| Catalog status | 449 partial, 925 missing, 0 complete |
+| Rows with LLVM fixture evidence | 288 of 1,374 |
 | Reference VM fallback allowed at release | No |
 | Last reviewed | 2026-12-16 |
 
@@ -284,6 +284,14 @@ incorrect lengths. The Unicode `std:url.parse` fixture runs directly on
 JIT. The AOT image reached its 64-function limit before emitting
 `url.parse`.
 
+ABI version 19 stores Type values directly in frame slots, with identity
+defined by the kind and index. `hooks.set_type` registers data by the
+struct's internal name. `hooks.of` retrieves that data for struct
+instances while the collector keeps registered values alive. The JIT
+and AOT fixture covers captured Type writes, replacement, lookup after
+collection, and exclusion of same-name enums. Full decorator execution
+and the `std:reflect` wrappers still need direct parity.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all
@@ -555,10 +563,10 @@ bundle contains the compressed Rust fallback, and the standalone Rust bundle is
 OpenAPI. These are whole-process fallback timings. Direct Rust execution
 of the same release bytecode took about 15 ms and 36 ms respectively.
 
-After adding `string.code_point`, both `--render /` and `--openapi` on a
-fresh release artifact stop at `hooks.of` with fallback
-disabled. This is the first unsupported native declaration in the
-preflight check for the same demo and dependency revisions.
+After adding `hooks.of` and `hooks.set_type`, both `--render /` and
+`--openapi` on a fresh release artifact stop at `socket.connect` with
+fallback disabled. The preflight check sees the socket declaration
+before either offline command executes.
 
 Keep the current phase estimates and exit-gate status in the progress
 sheet at the top of this checklist. Use completed inventory rows and exit

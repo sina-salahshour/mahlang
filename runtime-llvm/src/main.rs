@@ -34,7 +34,7 @@ use call::Arguments;
 use frame::Frame;
 use heap::Heap;
 use method::{MethodCall, Target};
-use native::{Backend, Binary, NativeFunction, matches_range, negate};
+use native::{Backend, Binary, NativeArgs, NativeFunction, matches_range, negate};
 use value::{Scalar, ScalarValue};
 
 #[derive(Clone, Copy)]
@@ -80,7 +80,7 @@ fn instruction_coverage(instruction: &RawInstr) -> (&'static str, Coverage) {
         RawInstr::CallSpread { .. } => ("callspread", Partial),
         RawInstr::CallMethodSpread { .. } => ("callmethodspread", Partial),
         RawInstr::Spread { .. } => ("spread", Partial),
-        RawInstr::LoadType { .. } => ("loadtype", Unsupported),
+        RawInstr::LoadType { .. } => ("loadtype", Function),
         RawInstr::Decorate { .. } => ("decorate", Unsupported),
         RawInstr::ParamHooks { .. } => ("paramhooks", Unsupported),
         RawInstr::SharedGet { .. } => ("sharedget", Unsupported),
@@ -139,7 +139,7 @@ const INSTRUCTION_CATALOG: &[(&str, Coverage)] = &[
     ("callspread", Coverage::Partial),
     ("callmethodspread", Coverage::Partial),
     ("spread", Coverage::Partial),
-    ("loadtype", Coverage::Unsupported),
+    ("loadtype", Coverage::Function),
     ("decorate", Coverage::Unsupported),
     ("paramhooks", Coverage::Unsupported),
     ("sharedget", Coverage::Unsupported),
@@ -385,6 +385,10 @@ fn run(
                     ),
                     _ => ScalarValue::from_const(constant, &program.strings)?,
                 };
+            }
+            RawInstr::LoadType { kind, index, dest } => {
+                let value = ScalarValue::Small(Scalar::type_value(*kind, *index)?);
+                frame.write(&mut heap, *dest, value)?;
             }
             RawInstr::Move { src, dest } => {
                 *frame.get_mut(slot(*dest)?)? = frame.get(slot(*src)?)?.clone()
@@ -642,13 +646,13 @@ fn run(
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
             RawInstr::Native { native, args, dest } => {
-                let [src] = args.as_slice() else {
-                    return None;
-                };
-                let value = frame.get(slot(*src)?)?;
+                let args = NativeArgs::decode(args)?.try_map(|src| frame.get(slot(src)?))?;
                 let native = NativeFunction::decode(program, *native)?;
                 let value = match native {
                     NativeFunction::Print | NativeFunction::Write => {
+                        let NativeArgs::One(value) = args else {
+                            return None;
+                        };
                         heap.write_value(program, value, output)?;
                         if matches!(native, NativeFunction::Print) {
                             output.push('\n');
@@ -661,7 +665,7 @@ fn run(
                     NativeFunction::Value(op) => match op.evaluate(
                         program,
                         &mut heap,
-                        value,
+                        args,
                         frame.roots(Some(&retval)),
                         pc,
                     )? {

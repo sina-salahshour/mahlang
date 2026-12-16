@@ -138,14 +138,14 @@ extern.reflect.native_construct_variant	14		internal native=reflect.construct_va
 extern.reflect.native_fields	7		internal native=value.fields params=(value:Unknown) ->Unknown	missing				No direct implementation for value.fields
 extern.reflect.native_get_field	16		internal native=hooks.get_field params=(value:Unknown,name:String) ->Unknown	missing				No direct implementation for hooks.get_field
 extern.reflect.native_has	16		internal native=hooks.has params=(value:Unknown,trait_name:String) ->Bool	missing				No direct implementation for hooks.has
-extern.reflect.native_hooks_of	16		internal native=hooks.of params=(value:Unknown) ->Unknown	missing				No direct implementation for hooks.of
+extern.reflect.native_hooks_of	16		internal native=hooks.of params=(value:Unknown) ->Unknown	partial	runtime-llvm/src/heap.rs::Heap::hooks_of			Primitive has direct parity; std:reflect integration remains open
 extern.reflect.native_implements	14		internal native=reflect.implements params=(t:Type<Unknown>,trait_name:String) ->Bool	missing				No direct implementation for reflect.implements
 extern.reflect.native_methods	14		internal native=reflect.methods params=(t:Type<Unknown>) ->Vector<Unknown>	missing				No direct implementation for reflect.methods
 extern.reflect.native_same_fn	16		internal native=hooks.same_fn params=(a:Unknown,b:Unknown) ->Bool	missing				No direct implementation for hooks.same_fn
 extern.reflect.native_schema	14		internal native=reflect.schema params=(t:Type<Unknown>) ->Unknown	missing				No direct implementation for reflect.schema
 extern.reflect.native_set_field	16		internal native=hooks.set_field params=(value:Unknown,name:String,new:Unknown) ->Unknown	missing				No direct implementation for hooks.set_field
 extern.reflect.native_set_param	16		internal native=hooks.set_param params=(f:Unknown,index:Number,data:Unknown) ->Unknown	missing				No direct implementation for hooks.set_param
-extern.reflect.native_set_type	16		internal native=hooks.set_type params=(t:Type<Unknown>,data:Unknown) ->Unknown	missing				No direct implementation for hooks.set_type
+extern.reflect.native_set_type	16		internal native=hooks.set_type params=(t:Type<Unknown>,data:Unknown) ->Unknown	partial	runtime-llvm/src/heap.rs::Heap::set_type_hooks			Primitive has direct parity; std:reflect integration remains open
 extern.reflect.native_signature	14		internal native=reflect.signature params=(f:Unknown) ->Vector<Unknown>	missing				No direct implementation for reflect.signature
 extern.reflect.native_type_of	14		internal native=reflect.type_of params=(value:Unknown) ->Type<Unknown>	missing				No direct implementation for reflect.type_of
 extern.reflect.native_variant	7		internal native=value.variant params=(value:Unknown) ->Unknown	missing				No direct implementation for value.variant

@@ -2328,6 +2328,128 @@ print(parsed.host, parsed.path)
             (result.returncode, result.stdout), (0, "example.com /é🌿\n".encode())
         )
 
+    def test_type_hook_lookup_preserves_registered_data_across_collection(self):
+        code = [
+            Instr("struct", (3, (), (0, 0))),
+            Instr("native", (1, ((0, 0),), (0, 1))),
+            Instr("native", (0, ((0, 1),), None)),
+            Instr("closure", (1, (0, 2))),
+            Instr("closure", (2, (0, 3))),
+            Instr("loadk", (0, (0, 4))),
+            Instr("vector", (((0, 4),), (0, 4))),
+            Instr("call", ((0, 2), ((0, 4),))),
+            Instr("native", (0, ((0, 5),), None)),
+            # Replace the only frame root for the data, then trigger collection.
+            Instr("loadk", (1, (0, 4))),
+            Instr("native", (3, ((0, 4),), (0, 4))),
+        ]
+        for setup in [
+            Instr("struct", (3, (), (0, 0))),
+            Instr("struct", (4, (), (0, 0))),
+            Instr("enum", (5, 0, (), (0, 0))),
+            Instr("loadtype", (1, 0, (0, 0))),
+        ]:
+            code.extend([
+                setup,
+                Instr("call", ((0, 3), ((0, 0),))),
+                Instr("retval", ((0, 1),)),
+                Instr("native", (0, ((0, 1),), None)),
+            ])
+        code.extend([
+            Instr("loadk", (2, (0, 4))),
+            Instr("call", ((0, 2), ((0, 4),))),
+            Instr("struct", (3, (), (0, 0))),
+            Instr("native", (1, ((0, 0),), None)),
+            Instr("retval", ((0, 1),)),
+            Instr("native", (0, ((0, 1),), None)),
+            Instr("halt"),
+        ])
+        install_entry = len(code)
+        code.extend([
+            Instr("loadtype", (0, 3, (1, 5))),
+            Instr("native", (2, ((1, 5), (0, 0)), (0, 0))),
+            Instr("ret", ((0, 0),)),
+        ])
+        lookup_entry = len(code)
+        code.extend([
+            Instr("native", (1, ((0, 0),), None)),
+            Instr("retval", ((0, 0),)),
+            Instr("ret", ((0, 0),)),
+        ])
+        artifact = encode(Program(
+            minor=16,
+            strings=["io.print", "hooks.of", "hooks.set_type", "string.chars",
+                     "__mah_m1_Item", "__mah_m2_Item", "Entry", "value", "registered",
+                     "".join(chr(0x4E00 + i) for i in range(160)), "1.25"],
+            constants=[Const(TAG_STR, 8), Const(TAG_STR, 9), Const(TAG_DEC, 10)],
+            types=[TypeDecl(0, 4, []), TypeDecl(0, 5, []), TypeDecl(1, 4, variants=[(6, [])])],
+            natives=[NativeRef(0, 1), NativeRef(1, 1), NativeRef(2, 2), NativeRef(3, 1)],
+            functions=[FunctionDecl(0, 6, 0, params=[]),
+                       FunctionDecl(install_entry, 1, 1, params=[(7, False)]),
+                       FunctionDecl(lookup_entry, 1, 1, params=[(7, False)])],
+            code=code,
+        ))
+        self.compare_direct_runners(
+            artifact, b"none\nItem\n[registered]\nnone\nnone\nnone\n1.25\n", native=(2, 6)
+        )
+
+    def test_type_constants_compare_and_print_by_kind_and_index(self):
+        primitive_names = ["Number", "String", "Bool", "Function", "Vector", "Map", "None", "Type", "Bytes"]
+        code = [
+            Instr("loadtype", (0, 0, (0, 0))),
+            Instr("loadtype", (0, 0, (0, 1))),
+            Instr("loadtype", (1, 0, (0, 2))),
+            Instr("eq", ((0, 0), (0, 1), (0, 1))),
+            Instr("eq", ((0, 0), (0, 2), (0, 2))),
+            Instr("not", ((0, 0), (0, 0))),
+            Instr("vector", (((0, 0), (0, 1), (0, 2)), (0, 0))),
+            Instr("native", (0, ((0, 0),), None)),
+        ]
+        for index in range(len(primitive_names)):
+            code.extend([
+                Instr("loadtype", (1, index, (0, 0))),
+                Instr("native", (0, ((0, 0),), None)),
+            ])
+        code.append(Instr("halt"))
+        artifact = encode(Program(
+            minor=17,
+            strings=["io.print"],
+            constants=[],
+            types=[],
+            natives=[NativeRef(0, 1)],
+            functions=[FunctionDecl(0, 3, 0, params=[])],
+            code=code,
+        ))
+        self.compare_direct_runners(
+            artifact, ("[false, true, false]\n" + "\n".join(primitive_names) + "\n").encode()
+        )
+
+    def test_type_hook_registration_rejects_non_struct_types(self):
+        cases = [
+            (Instr("loadk", (0, (0, 0))), "expected a Type, got Bool"),
+            (Instr("loadtype", (1, 0, (0, 0))), "Number isn't a struct"),
+            (Instr("loadtype", (0, 3, (0, 0))), "Choice isn't a struct"),
+        ]
+        for setup, message in cases:
+            with self.subTest(message=message):
+                artifact = encode(Program(
+                    minor=16,
+                    strings=["hooks.set_type", "__mah_m2_Choice", "Entry"],
+                    constants=[Const(TAG_FALSE), Const(TAG_NONE)],
+                    types=[TypeDecl(1, 1, variants=[(2, [])])],
+                    natives=[NativeRef(0, 2)],
+                    functions=[FunctionDecl(0, 2, 0, params=[])],
+                    code=[
+                        setup,
+                        Instr("loadk", (1, (0, 1))),
+                        Instr("native", (0, ((0, 0), (0, 1)), None)),
+                        Instr("halt"),
+                    ],
+                ))
+                self.compare_direct_runners(
+                    artifact, b"", error=f"RuntimeError: hooks.set_type: {message}\n".encode()
+                )
+
     def test_implicit_option_construction_matching_and_formatting_match_all_runners(self):
         source = """
 fn unwrap_or_zero(argument) {

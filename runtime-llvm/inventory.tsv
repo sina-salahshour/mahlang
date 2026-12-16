@@ -71,7 +71,7 @@ opcode.matchrange	2	0x37	A A? A? B A	partial	runtime-llvm/src/abi.rs::helper, ru
 opcode.vector	3	0x38	A* A	partial	runtime-llvm/src/abi.rs::helper, runtime-llvm/src/heap.rs::Heap	test_collection_construction_stays_compiled_across_collection	Empty and nested vectors, distinct identity, and aliases through compiled JIT and AOT allocation loops	Additional artifact versions and lexical destination shapes need parity
 opcode.map	3	0x39	A* A	partial	runtime-llvm/src/abi.rs::helper, runtime-llvm/src/heap.rs::Heap	test_collection_construction_stays_compiled_across_collection	Empty and populated maps, last value for equivalent Decimal keys, stable key order, and aliases in JIT and AOT	Additional artifact versions, lexical destination shapes, and checked errors remain open
 opcode.matchtype	4	0x3a	A T A	partial	runtime-llvm/src/abi.rs::helper, runtime-llvm/src/heap.rs::Heap	test_type_and_builtin_enum_checks_stay_compiled	Struct, enum, and Option matches and mismatches, including negative Promise and RuntimeError checks	Positive Promise and RuntimeError matches and additional artifact versions remain open
-opcode.loadtype	14	0x3b	N N A	missing				No direct LLVM implementation
+opcode.loadtype	14	0x3b	N N A	partial	runtime-llvm/src/value.rs::Scalar::type_value	test_type_hook_lookup_preserves_registered_data_across_collection	Compiled type descriptor loads include writes to a captured slot; the driver covers primitive descriptors	Reflection and Type method coverage remain open
 opcode.spread	14	0x3c	A A B	partial	runtime-llvm/src/heap.rs::Heap::spread	test_function_keywords_defaults_and_rest_match_all_runners	Positional and keyword spreads in both LLVM runners	Direct binding and spread failure diagnostics still require parity evidence
 opcode.decorate	15	0x3d	N N N A*	missing				No direct LLVM implementation
 opcode.paramhooks	16	0x3e	N N A	missing				No direct LLVM implementation
@@ -117,11 +117,11 @@ native.fs.write_text	12		arity=2	missing				No direct LLVM implementation
 native.hooks.adopt	16		arity=2	missing				No direct LLVM implementation
 native.hooks.get_field	16		arity=2	missing				No direct LLVM implementation
 native.hooks.has	16		arity=2	missing				No direct LLVM implementation
-native.hooks.of	16		arity=1	missing				No direct LLVM implementation
+native.hooks.of	16		arity=1	partial	runtime-llvm/src/heap.rs::Heap::hooks_of	test_type_hook_lookup_preserves_registered_data_across_collection	Registered lookup survives collection and distinguishes unregistered structs, same-name enums and non-struct values	End-to-end decorator execution remains open
 native.hooks.same_fn	16		arity=2	missing				No direct LLVM implementation
 native.hooks.set_field	16		arity=3	missing				No direct LLVM implementation
 native.hooks.set_param	16		arity=3	missing				No direct LLVM implementation
-native.hooks.set_type	16		arity=2	missing				No direct LLVM implementation
+native.hooks.set_type	16		arity=2	partial	runtime-llvm/src/heap.rs::Heap::set_type_hooks	test_type_hook_lookup_preserves_registered_data_across_collection	Initial registration and replacement in compiled JIT and AOT, including managed and Decimal data	Catchable TypeMismatch and end-to-end decorator execution remain open
 native.io.input	0		arity=0	missing				No direct LLVM implementation
 native.io.print	0		arity=1	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Scalar output with newline in JIT and AOT across supported minors	Output accepts a subset of values and Printable dispatch is unsupported
 native.io.read_line	10		arity=1	missing				No direct LLVM implementation

@@ -19,6 +19,7 @@ impl Scalar {
     pub(crate) const BOOL_TAG: u64 = 1;
     pub(crate) const NUMBER_TAG: u64 = 2;
     pub(crate) const HANDLE_TAG: u64 = 3;
+    pub(crate) const TYPE_TAG: u64 = 4;
     pub(crate) const ZERO: Self = Self {
         payload: 0,
         tag: Self::NUMBER_TAG,
@@ -29,6 +30,29 @@ impl Scalar {
             payload: i64::from(value),
             tag: Self::BOOL_TAG,
         }
+    }
+
+    pub(crate) fn type_value(kind: u8, index: usize) -> Option<Self> {
+        if kind > 1 {
+            return None;
+        }
+        // Keep the payload nonzero even for the first type, so it is truthy.
+        let payload = i64::try_from(index)
+            .ok()?
+            .checked_mul(2)?
+            .checked_add(i64::from(kind) + 1)?;
+        Some(Self {
+            payload,
+            tag: Self::TYPE_TAG,
+        })
+    }
+
+    pub(crate) fn type_parts(self) -> Option<(u8, usize)> {
+        if self.tag != Self::TYPE_TAG {
+            return None;
+        }
+        let bits = usize::try_from(self.payload.checked_sub(1)?).ok()?;
+        Some(((bits & 1) as u8, bits >> 1))
     }
 
     pub(crate) fn from_const(value: &Const, strings: &[String]) -> Option<Self> {

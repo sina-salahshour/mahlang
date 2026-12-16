@@ -38,17 +38,49 @@ pub(crate) enum NativeFunction {
 impl NativeFunction {
     pub(crate) fn decode(program: &Program, index: usize) -> Option<Self> {
         let native = program.natives.get(index)?;
-        if native.arity != 1 {
-            return None;
-        }
-        Some(match program.strings.get(native.name)?.as_str() {
-            "io.print" => Self::Print,
-            "io.write" => Self::Write,
-            "value.type_name" => Self::Value(ValueNative::TypeName),
-            "string.chars" => Self::Value(ValueNative::StringChars),
-            "string.code_point" => Self::Value(ValueNative::StringCodePoint),
+        let (function, arity) = match program.strings.get(native.name)?.as_str() {
+            "io.print" => (Self::Print, 1),
+            "io.write" => (Self::Write, 1),
+            "value.type_name" => (Self::Value(ValueNative::TypeName), 1),
+            "string.chars" => (Self::Value(ValueNative::StringChars), 1),
+            "string.code_point" => (Self::Value(ValueNative::StringCodePoint), 1),
+            "hooks.of" => (Self::Value(ValueNative::HooksOf), 1),
+            "hooks.set_type" => (Self::Value(ValueNative::HooksSetType), 2),
+            _ => return None,
+        };
+        (native.arity == arity).then_some(function)
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum NativeArgs<T> {
+    One(T),
+    Two(T, T),
+}
+
+impl NativeArgs<Addr> {
+    pub(crate) fn decode(args: &[Addr]) -> Option<Self> {
+        Some(match args {
+            [one] => Self::One(*one),
+            [one, two] => Self::Two(*one, *two),
             _ => return None,
         })
+    }
+}
+
+impl<T> NativeArgs<T> {
+    pub(crate) fn try_map<U>(self, mut read: impl FnMut(T) -> Option<U>) -> Option<NativeArgs<U>> {
+        Some(match self {
+            Self::One(arg) => NativeArgs::One(read(arg)?),
+            Self::Two(first, second) => NativeArgs::Two(read(first)?, read(second)?),
+        })
+    }
+
+    pub(crate) fn as_ref(&self) -> NativeArgs<&T> {
+        match self {
+            Self::One(arg) => NativeArgs::One(arg),
+            Self::Two(first, second) => NativeArgs::Two(first, second),
+        }
     }
 }
 
@@ -57,6 +89,8 @@ pub(crate) enum ValueNative {
     TypeName,
     StringChars,
     StringCodePoint,
+    HooksOf,
+    HooksSetType,
 }
 
 impl ValueNative {
@@ -64,11 +98,20 @@ impl ValueNative {
         self,
         program: &Program,
         heap: &mut Heap,
-        value: &ScalarValue,
+        args: NativeArgs<&ScalarValue>,
         roots: impl IntoIterator<Item = Scalar>,
         pc: usize,
     ) -> Execution<ScalarValue> {
+        let value = match args {
+            NativeArgs::One(value) => value,
+            NativeArgs::Two(ty, hooks) if matches!(self, Self::HooksSetType) => {
+                return heap.set_type_hooks(program, ty, hooks, pc);
+            }
+            NativeArgs::Two(..) => return None,
+        };
         let result = match self {
+            Self::HooksOf => return Some(Ok(heap.hooks_of(program, value))),
+            Self::HooksSetType => return None,
             Self::TypeName => heap.allocate_type_name(program, value, roots)?,
             Self::StringChars | Self::StringCodePoint => {
                 let split = matches!(self, Self::StringChars);
@@ -114,6 +157,10 @@ enum Instruction<S> {
         dest: S,
     },
     Constant {
+        value: Scalar,
+        dest: S,
+    },
+    LoadType {
         value: Scalar,
         dest: S,
     },
@@ -172,7 +219,7 @@ enum Instruction<S> {
     },
     ValueNative {
         op: ValueNative,
-        src: S,
+        args: NativeArgs<S>,
         dest: Option<S>,
     },
     Struct {
@@ -595,6 +642,10 @@ fn decode_instruction<S>(
                 },
             }
         }
+        RawInstr::LoadType { kind, index, dest } => Instruction::LoadType {
+            value: Scalar::type_value(*kind, *index)?,
+            dest: slot(*dest)?,
+        },
         RawInstr::Not { a, dest } => Instruction::Not {
             src: slot(*a)?,
             dest: slot(*dest)?,
@@ -789,12 +840,9 @@ fn decode_instruction<S>(
             let NativeFunction::Value(op) = NativeFunction::decode(program, *native)? else {
                 return None;
             };
-            let [src] = args.as_slice() else {
-                return None;
-            };
             Instruction::ValueNative {
                 op,
-                src: slot(*src)?,
+                args: NativeArgs::decode(args)?.try_map(&mut slot)?,
                 dest: match dest {
                     Some(dest) => Some(slot(*dest)?),
                     None => None,
@@ -829,7 +877,9 @@ fn resume(
     loop {
         match decode_instruction(program, pc, Some)? {
             Instruction::Copy { src, dest } => write!(dest, read!(src)),
-            Instruction::Constant { value, dest } => write!(dest, ScalarValue::Small(value)),
+            Instruction::Constant { value, dest } | Instruction::LoadType { value, dest } => {
+                write!(dest, ScalarValue::Small(value));
+            }
             Instruction::DecimalConstant { value, dest, .. } => {
                 write!(dest, ScalarValue::Decimal(value))
             }
@@ -1084,13 +1134,18 @@ fn resume(
                 }
             }
             Instruction::ReturnValue { dest } => write!(dest, retval.as_ref()?.clone()),
-            Instruction::ValueNative { op, src, dest } => {
-                let value = read!(src);
-                let value =
-                    match op.evaluate(program, heap, &value, frame.roots(retval.as_ref()), pc)? {
-                        Ok(value) => value,
-                        Err(fault) => return Some(Err(fault)),
-                    };
+            Instruction::ValueNative { op, args, dest } => {
+                let args = args.try_map(|addr| frame.read(heap, addr))?;
+                let value = match op.evaluate(
+                    program,
+                    heap,
+                    args.as_ref(),
+                    frame.roots(retval.as_ref()),
+                    pc,
+                )? {
+                    Ok(value) => value,
+                    Err(fault) => return Some(Err(fault)),
+                };
                 if let Some(dest) = dest {
                     write!(dest, value);
                 } else {
@@ -1141,7 +1196,7 @@ fn emit_ir(
         writeln!(ir, "pc{pc}:").unwrap();
         if captured {
             match instr {
-                Instruction::Copy { .. } => {
+                Instruction::Copy { .. } | Instruction::LoadType { .. } => {
                     emit_instruction_helper(&mut ir, pc, frame_count, abi::COPY_CAPTURED, 0);
                 }
                 Instruction::Closure { .. } => {
@@ -1192,7 +1247,7 @@ fn emit_ir(
                 )
                 .unwrap();
             }
-            Instruction::Constant { value, dest } => {
+            Instruction::Constant { value, dest } | Instruction::LoadType { value, dest } => {
                 writeln!(
                     ir,
                     "  store {{i64, i64}} {{i64 {}, i64 {}}}, ptr %s{dest}\n  br label %pc{next}",

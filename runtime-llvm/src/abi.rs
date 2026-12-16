@@ -8,11 +8,11 @@ use crate::call::Arguments;
 use crate::frame::Closure;
 use crate::heap::{Heap, ManagedString};
 use crate::method::{self, MethodCall, Target};
-use crate::native::{Backend, Binary, NativeFunction, matches_range, negate};
+use crate::native::{Backend, Binary, NativeArgs, NativeFunction, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
 use crate::{Execution, RuntimeFault};
 
-pub(crate) const VERSION: u64 = 18;
+pub(crate) const VERSION: u64 = 19;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -465,12 +465,17 @@ pub(crate) unsafe extern "C" fn helper(
             };
         }
         COPY_CAPTURED => (|| {
-            let (src, dest) = match ctx.program.code.get(pc)? {
-                RawInstr::Move { src, dest } => (*src, *dest),
-                RawInstr::Ret { value } => (*value, (0, u64::try_from(dest).ok()?)),
+            let (value, dest) = match ctx.program.code.get(pc)? {
+                RawInstr::Move { src, dest } => (ctx.read(slots, *src)?, *dest),
+                RawInstr::Ret { value } => {
+                    (ctx.read(slots, *value)?, (0, u64::try_from(dest).ok()?))
+                }
+                RawInstr::LoadType { kind, index, dest } => (
+                    ScalarValue::Small(Scalar::type_value(*kind, *index)?),
+                    *dest,
+                ),
                 _ => return None,
             };
-            let value = ctx.read(slots, src)?;
             ctx.write(slots, dest, value)
         })(),
         CALL => (|| {
@@ -517,14 +522,11 @@ pub(crate) unsafe extern "C" fn helper(
             let NativeFunction::Value(op) = NativeFunction::decode(ctx.program, *native)? else {
                 return None;
             };
-            let [src] = args.as_slice() else {
-                return None;
-            };
-            let value = ctx.read(slots, *src)?;
+            let args = NativeArgs::decode(args)?.try_map(|src| ctx.read(slots, src))?;
             let result = op.evaluate(
                 ctx.program,
                 ctx.heap,
-                &value,
+                args.as_ref(),
                 roots(slots, ctx.parent, ctx.captured),
                 pc,
             );

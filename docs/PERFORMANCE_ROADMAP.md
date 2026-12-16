@@ -366,6 +366,7 @@ ABI version 17 resolves `value.type_name` from compiled functions,
 including captured values.
 ABI version 18 adds `string.chars` through the same native call path.
 That path also covers `string.code_point`.
+ABI version 19 adds Type values and struct hook registration and lookup.
 The top-level driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in

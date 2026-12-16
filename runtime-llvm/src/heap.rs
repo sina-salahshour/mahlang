@@ -61,6 +61,7 @@ pub(crate) struct Heap {
     live: usize,
     threshold: usize,
     pub(crate) methods: MethodRegistry,
+    type_hooks: HashMap<String, ScalarValue>,
     pub(crate) collections: usize,
     pub(crate) reclaimed: usize,
 }
@@ -74,6 +75,7 @@ impl Default for Heap {
             live: 0,
             threshold: MIN_THRESHOLD,
             methods: MethodRegistry::default(),
+            type_hooks: HashMap::new(),
             collections: 0,
             reclaimed: 0,
         }
@@ -136,6 +138,7 @@ impl Heap {
         Some(match value.tag {
             Scalar::BOOL_TAG => "Bool",
             Scalar::NUMBER_TAG => "Number",
+            Scalar::TYPE_TAG => "Type",
             Scalar::HANDLE_TAG => match self.object(value)? {
                 Object::Decimal(_) => "Number",
                 Object::Closure(_) => "Function",
@@ -151,6 +154,49 @@ impl Heap {
             0 => "Option",
             _ => return None,
         })
+    }
+
+    pub(crate) fn hooks_of(&self, program: &Program, value: &ScalarValue) -> ScalarValue {
+        if !self.type_hooks.is_empty()
+            && let Some(Object::Struct { type_index, .. }) =
+                value.small().and_then(|value| self.object(value))
+            && let Some(name) = program
+                .declared_type(*type_index)
+                .and_then(|ty| program.strings.get(ty.name))
+            && let Some(hooks) = self.type_hooks.get(name)
+        {
+            return hooks.clone();
+        }
+        ScalarValue::Small(Scalar::NONE)
+    }
+
+    pub(crate) fn set_type_hooks(
+        &mut self,
+        program: &Program,
+        ty: &ScalarValue,
+        hooks: &ScalarValue,
+        pc: usize,
+    ) -> Execution<ScalarValue> {
+        let Some((kind, index)) = ty.small().and_then(Scalar::type_parts) else {
+            let actual = self.dispatch_type(program, ty)?;
+            return Some(Err(RuntimeFault {
+                pc,
+                message: format!("hooks.set_type: expected a Type, got {actual}"),
+            }));
+        };
+        let name = type_value_name(program, kind, index)?;
+        if kind != 0
+            || !program
+                .declared_type(index)
+                .is_some_and(|ty| matches!(ty.body, TypeBody::Struct(_)))
+        {
+            return Some(Err(RuntimeFault {
+                pc,
+                message: format!("hooks.set_type: {} isn't a struct", display_type(name)),
+            }));
+        }
+        self.type_hooks.insert(name.to_owned(), hooks.clone());
+        Some(Ok(ScalarValue::Small(Scalar::NONE)))
     }
 
     pub(crate) fn frame_slots_mut(&mut self, handle: Scalar) -> Option<&mut Vec<ScalarValue>> {
@@ -507,6 +553,11 @@ impl Heap {
         let value = match value {
             ScalarValue::Decimal(value) => {
                 output.push_str(&value.format());
+                return Some(());
+            }
+            ScalarValue::Small(value) if value.tag == Scalar::TYPE_TAG => {
+                let (kind, index) = value.type_parts()?;
+                output.push_str(display_type(type_value_name(program, kind, index)?));
                 return Some(());
             }
             ScalarValue::Small(value) if value.tag != Scalar::HANDLE_TAG => {
@@ -1323,6 +1374,7 @@ impl Heap {
             .into_iter()
             .chain(self.suspended.iter().copied())
             .chain(self.methods.roots())
+            .chain(self.type_hooks.values().filter_map(ScalarValue::small))
         {
             mark(root, &mut marked, &mut pending);
         }
@@ -1399,6 +1451,17 @@ fn enum_type_name(program: &Program, type_index: usize) -> Option<&str> {
             .strings
             .get(program.declared_type(type_index)?.name)?,
     })
+}
+
+fn type_value_name(program: &Program, kind: u8, index: usize) -> Option<&str> {
+    const PRIMITIVE_NAMES: [&str; 9] = [
+        "Number", "String", "Bool", "Function", "Vector", "Map", "None", "Type", "Bytes",
+    ];
+    match kind {
+        0 => enum_type_name(program, index),
+        1 => PRIMITIVE_NAMES.get(index).copied(),
+        _ => None,
+    }
 }
 
 fn enum_variant_name(program: &Program, type_index: usize, variant: usize) -> Option<(&str, &str)> {
