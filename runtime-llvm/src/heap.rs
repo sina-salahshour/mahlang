@@ -1,14 +1,15 @@
 //! Nonmoving tracing heap for the standalone runtime.
 
 use std::cell::OnceCell;
+use std::ops::Range;
 
 use mah_vm::decimal::Decimal;
 use mah_vm::decode::{Program, TypeBody};
 
-use crate::RuntimeFault;
 use crate::frame::Closure;
 use crate::method::MethodRegistry;
 use crate::value::{Scalar, ScalarValue};
+use crate::{Execution, RuntimeFault};
 
 const MIN_THRESHOLD: usize = 64;
 
@@ -981,40 +982,74 @@ impl Heap {
 
     pub(crate) fn index(
         &mut self,
+        program: &Program,
         recv: Scalar,
         key: &ScalarValue,
+        pc: usize,
         roots: impl IntoIterator<Item = Scalar>,
-    ) -> Option<ScalarValue> {
-        match self.object(recv)? {
-            Object::String(string) => {
-                let character = sequence_index(string.char_count(), key)?
-                    .and_then(|index| string.text.chars().nth(index))
-                    .map(|character| character.to_string());
-                match character {
-                    Some(character) => self
-                        .allocate_string(&character, roots)
-                        .map(ScalarValue::Small),
-                    None => Some(ScalarValue::Small(Scalar::NONE)),
-                }
-            }
-            Object::Vector(items) => Some(
-                sequence_index(items.len(), key)?
-                    .and_then(|index| items.get(index).cloned())
-                    .unwrap_or(ScalarValue::Small(Scalar::NONE)),
-            ),
+    ) -> Execution<ScalarValue> {
+        let object = self.object(recv)?;
+        let none = ScalarValue::Small(Scalar::NONE);
+        let (length, label) = match object {
+            Object::String(string) => (string.char_count(), "String"),
+            Object::Vector(items) => (items.len(), "Vector"),
             Object::Map(pairs) => {
                 if !valid_map_key(key, self) {
-                    return None;
+                    return Some(Err(self.map_key_fault(program, key, pc)?));
                 }
-                pairs
+                let value = pairs
                     .iter()
                     .rev()
                     .find(|(candidate, _)| map_key_equal(candidate, key, self))
                     .map(|(_, value)| value.clone())
-                    .or(Some(ScalarValue::Small(Scalar::NONE)))
+                    .unwrap_or(none);
+                return Some(Ok(value));
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        let slice = self.range_handle(program, key);
+        let range = if let Some(slice) = slice {
+            match self.slice_bounds(program, slice, length) {
+                Ok(range) => range,
+                Err(bound) => {
+                    let shown = match bound.number() {
+                        Some(number) => number.format(),
+                        None => self.dispatch_type(program, &bound)?.to_owned(),
+                    };
+                    let message =
+                        format!("{label} slice bounds must be integer Numbers, got {shown}");
+                    return Some(Err(RuntimeFault { pc, message }));
+                }
+            }
+        } else {
+            match sequence_index(length, key) {
+                Some(Some(index)) => index..index + 1,
+                Some(None) => return Some(Ok(none)),
+                None => {
+                    let type_name = self.dispatch_type(program, key)?;
+                    let message = format!("{label} index must be a Number, got {type_name}");
+                    return Some(Err(RuntimeFault { pc, message }));
+                }
+            }
+        };
+        let value = match object {
+            Object::String(string) => {
+                let text: String = string
+                    .text
+                    .chars()
+                    .skip(range.start)
+                    .take(range.len())
+                    .collect();
+                ScalarValue::Small(self.allocate_string(&text, roots)?)
+            }
+            Object::Vector(items) if slice.is_some() => {
+                let slice = items[range].to_vec();
+                ScalarValue::Small(self.allocate_vector(slice, roots)?)
+            }
+            Object::Vector(items) => items[range.start].clone(),
+            _ => return None,
+        };
+        Some(Ok(value))
     }
 
     pub(crate) fn index_assign(
@@ -1075,32 +1110,48 @@ impl Heap {
         None
     }
 
-    pub(crate) fn index_fault(
+    fn slice_bounds(
+        &self,
+        program: &Program,
+        slice: Scalar,
+        length: usize,
+    ) -> Result<Range<usize>, ScalarValue> {
+        let bound = |name, default, inclusive| {
+            let Some(value) = self.named_field(program, slice, name) else {
+                return Ok(default);
+            };
+            value
+                .number()
+                .and_then(|number| number.slice_bound(length, inclusive))
+                .ok_or(value)
+        };
+        let inclusive = matches!(
+            self.named_field(program, slice, "inclusive"),
+            Some(ScalarValue::Small(value)) if value.tag == Scalar::BOOL_TAG && value.payload == 1
+        );
+        let start = bound("start", 0, false)?;
+        let stop = bound("end", length, inclusive)?;
+        Ok(start..stop.max(start))
+    }
+
+    pub(crate) fn index_assign_fault(
         &self,
         program: &Program,
         recv: Scalar,
         key: &ScalarValue,
-        assign: bool,
         pc: usize,
     ) -> Option<RuntimeFault> {
-        let label = match self.object(recv)? {
+        let items = match self.object(recv)? {
             Object::Map(_) if !valid_map_key(key, self) => {
                 return self.map_key_fault(program, key, pc);
             }
-            Object::String(_) if !assign => "String",
-            Object::Vector(_) => "Vector",
+            Object::Vector(items) => items,
             _ => return None,
         };
         let message = if self.range_handle(program, key).is_some() {
-            if !assign {
-                return None;
-            }
             "Can't assign to a Vector slice (v[a..b] = ...); assign items one at a time".to_owned()
         } else if let Some(number) = key.number() {
-            let Object::Vector(items) = self.object(recv)? else {
-                return None;
-            };
-            if !assign || sequence_index(items.len(), key)?.is_some() {
+            if sequence_index(items.len(), key)?.is_some() {
                 return None;
             }
             format!(
@@ -1110,7 +1161,7 @@ impl Heap {
             )
         } else {
             let type_name = self.dispatch_type(program, key)?;
-            format!("{label} index must be a Number, got {type_name}")
+            format!("Vector index must be a Number, got {type_name}")
         };
         Some(RuntimeFault { pc, message })
     }

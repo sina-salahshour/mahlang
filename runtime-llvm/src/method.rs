@@ -296,16 +296,13 @@ pub(crate) fn call_native(
                 heap.string_method(program, recv, method, args, roots)?
             }
         }
-        (Some("Index"), "index", [key]) => match heap.index(recv, key, roots) {
-            Some(value) => value,
-            None => return Some(Err(heap.index_fault(program, recv, key, false, pc)?)),
-        },
+        (Some("Index"), "index", [key]) => return heap.index(program, recv, key, pc, roots),
         (Some("IndexAssign"), "index_assign", [key, value]) => {
             if heap
                 .index_assign(recv, key.clone(), value.clone())
                 .is_none()
             {
-                return Some(Err(heap.index_fault(program, recv, key, true, pc)?));
+                return Some(Err(heap.index_assign_fault(program, recv, key, pc)?));
             }
             none
         }

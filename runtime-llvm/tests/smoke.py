@@ -1595,6 +1595,31 @@ print(lookup(Grid { base: 4 }, 5))
 """
         self.compare_direct_runners(compile_to_bytes(text=source), b"9\n")
 
+    def test_collection_slices_stay_compiled_with_exact_bounds(self):
+        source = """
+fn slice(value, range) { value[range] }
+fn ranges(items, text) {
+    [items[..=9223372036854775807], items[-9223372036854775809..],
+     items[4..1], items[1..3], items[..=-2], text[1..=2],
+     text[-2..], text[..1000000000000000000000000000000]]
+}
+let items = [0, [1], 2, 3]
+let selected = slice(items, 1..=2)
+selected[0][0] = 9
+selected[1] = 8
+print(items, selected)
+print(ranges(items, "a🌿éz"))
+"""
+        expected = (
+            "[0, [9], 2, 3] [[9], 8]\n"
+            "[[0, [9], 2, 3], [0, [9], 2, 3], [], [[9], 2], [0, [9], 2], 🌿é, éz, a🌿éz]\n"
+        ).encode()
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(2, 2),
+                )
+
     def test_collection_errors_preserve_output_and_location_without_fallback(self):
         prefix = 'print("before")\n'
         read = "fn read(items, key) { items[key] }\n" + prefix
@@ -1607,6 +1632,14 @@ print(lookup(Grid { base: 4 }, 5))
             (read + 'read("🌿", false)\n', "String index must be a Number, got Bool", "#1:28"),
             (read + "read([1], false)\n", "Vector index must be a Number, got Bool", "#1:28"),
             (read + "read([:], [])\n", map_key, "#1:28"),
+            (
+                read + 'read("abc", 0.5..2)\n',
+                "String slice bounds must be integer Numbers, got 0.5", "#1:28",
+            ),
+            (
+                read + 'read([1], .."end")\n',
+                "Vector slice bounds must be integer Numbers, got String", "#1:28",
+            ),
             (update + "update([:], [])\n", map_key, "#1:30"),
             (update + "update([1], -2)\n", f"Vector index -2 {out_of_range}", "#1:30"),
             (update + "update([1], 0.5)\n", f"Vector index 0.5 {out_of_range}", "#1:30"),

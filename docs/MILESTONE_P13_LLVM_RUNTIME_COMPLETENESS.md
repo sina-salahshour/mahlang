@@ -193,7 +193,10 @@ Construction from captured operands still uses the local continuation.
 Invalid map keys in literals, reads, and writes report terminal errors
 with source locations when DEBUG data is available. The same applies to
 invalid index types, out-of-range Vector writes, and Vector slice
-assignment. Valid slice reads still need direct support.
+assignment. String and Vector slice reads stay in compiled functions.
+Both runtimes use the same clamping rules for exact integer bounds,
+including bounds beyond machine-sized indices. Vector slices preserve
+nested aliases while allocating a new outer container.
 
 ABI version 9 keeps positional built-in Index and IndexAssign calls in
 compiled functions. The helper resolves the method against the current
