@@ -168,7 +168,9 @@ callees also enter native code when passed a Decimal. ABI version 5
 handles exact arithmetic, comparisons, and eager Boolean operations
 without unwinding the compiled frame on success. A counted loop
 that overflows a compact integer continues in native code with a Decimal.
-Direct error diagnostics and compiled lowering of nested calls remain open.
+Division by zero, Decimal traps, and operand type errors have direct
+terminal diagnostics on both LLVM runners. Checked error handling and
+compiled lowering of nested calls remain open.
 
 Struct and enum fields preserve exact Decimals and callable values through
 mutation and aliasing. Both LLVM runners have parity fixtures for default

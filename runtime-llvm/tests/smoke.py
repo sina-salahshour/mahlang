@@ -842,7 +842,8 @@ print(work(true, 1))
 """
         result = self.compare(
             compile_to_bytes(text=source),
-            stats=b"LLVM JIT: using interpreter fallback\n",
+            stats=b"",
+            no_fallback=True,
         )
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, b"before\n")
@@ -1303,12 +1304,18 @@ print(identity(1.25), identity(9223372036854775808), identity({huge}), literal()
                 self.compare_direct_runners(compile_to_bytes(text=source, target=target), expected, native=(2, 4))
 
     def test_fallback_preserves_output_and_error_location(self):
+        source = """
+fn identity(n) { n }
+print("once", identity(7))
+fn read(text) { text.char_at(9) }
+read("a")
+"""
         result = self.compare(
-            compile_to_bytes(text='fn identity(n) { n }\nprint("once", identity(7))\nfn divide(n) { 1 / n }\ndivide(0)\n'),
+            compile_to_bytes(text=source),
             stats=b"LLVM JIT: using interpreter fallback\n",
         )
         self.assertEqual(result.stdout, b"once 7\n")
-        self.assertIn(b"Division by zero at position #3", result.stderr)
+        self.assertIn(b"char_at index 9 is out of range for a String of length 1 at position #4", result.stderr)
 
     def test_malformed_file_reports_the_same_error_without_fallback(self):
         result = self.compare(b"invalid", no_fallback=True)
@@ -1706,6 +1713,30 @@ print(ranges(items, "a🌿éz"))
             error=b"RuntimeError: Tried to access field 'amount' on a non-struct value (Number) "
                   b"at position helper.mh#4:3\n",
         )
+
+    def test_numeric_errors_preserve_output_and_location_without_fallback(self):
+        cases = [
+            ("x / y", "2, 0", "Division by zero"),
+            ("x // y", "2, 0", "Division by zero"),
+            ("x % y", "2.5, 0", "Division by zero"),
+            ("x ** y", "0, -1", "Division by zero"),
+            ("x ** y", "-1, 0.5", "[<class 'decimal.InvalidOperation'>]"),
+            ("x * y", '"text", 1.5', "Cannot apply '*' to String and Number"),
+            ("x - y", "true, 2", "Cannot apply '-' to Bool and Number"),
+            ("x < y", '2, "text"', "Cannot compare Number and String with '<'"),
+            ("-x", '"text", 0', "Cannot negate String"),
+        ]
+        for expression, args, message in cases:
+            source = f'fn calc(x, y) {{ {expression} }}\nprint("before")\ncalc({args})\n'
+            for target in ("debug", "release"):
+                with self.subTest(expression=expression, args=args, target=target):
+                    column = 17 if expression == "-x" else 19
+                    location = f" at position #1:{column}" if target == "debug" else ""
+                    self.compare_direct_runners(
+                        compile_to_bytes(text=source, target=target),
+                        b"before\n",
+                        error=f"RuntimeError: {message}{location}\n".encode(),
+                    )
 
     def test_records_preserve_decimal_and_callable_fields_and_print_structurally(self):
         source = """

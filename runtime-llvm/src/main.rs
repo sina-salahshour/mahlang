@@ -33,7 +33,7 @@ use call::Arguments;
 use frame::Frame;
 use heap::Heap;
 use method::{MethodCall, Target};
-use native::{Backend, Binary, matches_range};
+use native::{Backend, Binary, matches_range, negate};
 use value::{Scalar, ScalarValue};
 
 #[derive(Clone, Copy)]
@@ -391,16 +391,17 @@ fn run(
                 let value = !frame.get(slot(*a)?)?.truthy(&heap)?;
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::boolean(value);
             }
-            RawInstr::Neg { a, dest } => {
-                let value = frame.get(slot(*a)?)?.number()?.neg().ok()?;
-                *frame.get_mut(slot(*dest)?)? = ScalarValue::from_number(value);
-            }
+            RawInstr::Neg { a, dest } => match negate(program, &heap, frame.get(slot(*a)?)?, pc)? {
+                Ok(value) => *frame.get_mut(slot(*dest)?)? = value,
+                Err(fault) => return Some(Err(fault)),
+            },
             RawInstr::BinOp { op, a, b, dest } => {
                 let (left, right) = (frame.get(slot(*a)?)?.clone(), frame.get(slot(*b)?)?.clone());
                 let roots = frame.roots(Some(&retval)).collect::<Vec<_>>();
-                let value =
-                    Binary::decode(op)?.evaluate(program, &left, &right, &mut heap, &roots)?;
-                *frame.get_mut(slot(*dest)?)? = value;
+                match Binary::decode(op)?.evaluate(program, &left, &right, &mut heap, &roots, pc)? {
+                    Ok(value) => *frame.get_mut(slot(*dest)?)? = value,
+                    Err(fault) => return Some(Err(fault)),
+                }
             }
             instruction @ (RawInstr::CallMethod { .. }
             | RawInstr::CallMethodKw { .. }

@@ -6,7 +6,7 @@ use mah_vm::decode::{Addr, Program, RawInstr};
 
 use crate::heap::{Heap, ManagedString};
 use crate::method::{self, MethodCall, Target};
-use crate::native::Binary;
+use crate::native::{Binary, negate};
 use crate::value::{Scalar, ScalarValue};
 
 pub(crate) const VERSION: u64 = 9;
@@ -142,13 +142,12 @@ pub(crate) unsafe extern "C" fn helper(
             let value = match (operation, ctx.program.code.get(pc)?) {
                 (BINARY, RawInstr::BinOp { op, .. }) => {
                     let right = ScalarValue::from_native(*slots.get(aux)?, ctx.heap);
-                    Binary::decode(op)?.evaluate(ctx.program, &left, &right, ctx.heap, slots)?
+                    Binary::decode(op)?.evaluate(ctx.program, &left, &right, ctx.heap, slots, pc)?
                 }
-                (NEGATE, RawInstr::Neg { .. }) => {
-                    ScalarValue::from_number(left.number()?.neg().ok()?)
-                }
+                (NEGATE, RawInstr::Neg { .. }) => negate(ctx.program, ctx.heap, &left, pc)?,
                 _ => return None,
-            };
+            }
+            .ok()?;
             *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
             Some(())
         })(),

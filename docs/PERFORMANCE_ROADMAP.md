@@ -354,8 +354,10 @@ Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in
 managed handles. A fractional argument enters compiled code even in a
 nested call. A counted loop that overflows a compact integer can carry
-on in compiled code with exact Decimal results. Arithmetic errors still
-require direct diagnostics.
+on in compiled code with exact Decimal results. Arithmetic diagnostics
+use the original bytecode source location. Division by zero, Decimal
+traps, and invalid arithmetic operands terminate directly in programs
+without handlers.
 Smoke tests compare behavior with the reference VM while setting
 `MAH_VM_FALLBACK` to an unavailable executable. This does not establish full
 instruction, value, or error-path parity.

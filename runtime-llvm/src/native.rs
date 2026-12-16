@@ -12,7 +12,6 @@ use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
 use mah_vm::decode::{Addr, BinOp, RawInstr};
 
-use crate::Execution;
 use crate::abi::{self, Context, EntryPoint, RootVisitor, StringMethod};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
@@ -23,6 +22,7 @@ use crate::method::{self, MethodCall, Target};
 #[cfg(feature = "jit")]
 use crate::orc::OrcJit;
 use crate::value::{Scalar, ScalarValue};
+use crate::{Execution, RuntimeFault};
 
 const SLOT_LIMIT: usize = 256;
 #[cfg(feature = "jit")]
@@ -200,14 +200,15 @@ impl Binary {
         b: &ScalarValue,
         heap: &mut Heap,
         roots: &[Scalar],
-    ) -> Option<ScalarValue> {
+        pc: usize,
+    ) -> Execution<ScalarValue> {
         if matches!(self, Self::And | Self::Or) {
             let (a, b) = (a.truthy(heap)?, b.truthy(heap)?);
-            return Some(ScalarValue::boolean(if matches!(self, Self::And) {
+            return Some(Ok(ScalarValue::boolean(if matches!(self, Self::And) {
                 a && b
             } else {
                 a || b
-            }));
+            })));
         }
         if matches!(self, Self::Eq | Self::Neq) {
             let equal = match (a.number(), b.number()) {
@@ -227,33 +228,32 @@ impl Binary {
                 },
                 _ => false,
             };
-            return Some(ScalarValue::boolean(if matches!(self, Self::Eq) {
+            return Some(Ok(ScalarValue::boolean(if matches!(self, Self::Eq) {
                 equal
             } else {
                 !equal
-            }));
+            })));
         }
         if matches!(self, Self::Lt | Self::Le | Self::Gt | Self::Ge) {
             let ordering = match (a.number(), b.number()) {
-                (Some(a), Some(b)) => a.cmp(&b),
-                (None, None) => match (a, b) {
-                    (ScalarValue::Small(a), ScalarValue::Small(b))
-                        if a.tag == Scalar::HANDLE_TAG && b.tag == Scalar::HANDLE_TAG =>
-                    {
-                        heap.string(*a)?.cmp(heap.string(*b)?)
-                    }
-                    _ => return None,
-                },
-                _ => return None,
+                (Some(a), Some(b)) => Some(a.cmp(&b)),
+                _ => a
+                    .small()
+                    .and_then(|a| heap.string(a))
+                    .zip(b.small().and_then(|b| heap.string(b)))
+                    .map(|(a, b)| a.cmp(b)),
+            };
+            let Some(ordering) = ordering else {
+                return Some(Err(self.type_fault(program, heap, a, b, pc)?));
             };
             use std::cmp::Ordering;
-            return Some(ScalarValue::boolean(match self {
+            return Some(Ok(ScalarValue::boolean(match self {
                 Self::Lt => ordering == Ordering::Less,
                 Self::Le => ordering != Ordering::Greater,
                 Self::Gt => ordering == Ordering::Greater,
                 Self::Ge => ordering != Ordering::Less,
                 _ => unreachable!(),
-            }));
+            })));
         }
         if matches!(self, Self::Mul) {
             let repeated = match (a, b) {
@@ -275,7 +275,7 @@ impl Binary {
             };
             if let Some((text, count)) = repeated {
                 if !count.is_integer() {
-                    return None;
+                    return Some(Err(self.type_fault(program, heap, a, b, pc)?));
                 }
                 let count = usize::try_from(count.to_i64().unwrap_or(0).max(0)).ok()?;
                 let capacity = text.len().checked_mul(count)?;
@@ -284,9 +284,9 @@ impl Binary {
                 for _ in 0..count {
                     output.push_str(&text);
                 }
-                return Some(ScalarValue::Small(
+                return Some(Ok(ScalarValue::Small(
                     heap.allocate_string(&output, roots.iter().copied())?,
-                ));
+                )));
             }
         }
         if matches!(self, Self::Add)
@@ -296,24 +296,97 @@ impl Binary {
             let mut joined = String::new();
             heap.write_value(program, a, &mut joined)?;
             heap.write_value(program, b, &mut joined)?;
-            return Some(ScalarValue::Small(
+            return Some(Ok(ScalarValue::Small(
                 heap.allocate_string(&joined, roots.iter().copied())?,
-            ));
+            )));
         }
-        let (a, b) = (a.number()?, b.number()?);
+        let (Some(a_num), Some(b_num)) = (a.number(), b.number()) else {
+            return Some(Err(self.type_fault(program, heap, a, b, pc)?));
+        };
+        if (matches!(self, Self::Div | Self::Idiv | Self::Mod) && b_num.is_zero())
+            || (matches!(self, Self::Pow) && a_num.is_zero() && b_num.is_negative())
+        {
+            return Some(Err(RuntimeFault {
+                pc,
+                message: "Division by zero".to_owned(),
+            }));
+        }
         let value = match self {
-            Self::Add => a.add(&b),
-            Self::Sub => a.sub(&b),
-            Self::Mul => a.mul(&b),
-            Self::Div => a.div(&b),
-            Self::Idiv => a.idiv(&b),
-            Self::Mod => a.rem(&b),
-            Self::Pow => a.pow(&b),
+            Self::Add => a_num.add(&b_num),
+            Self::Sub => a_num.sub(&b_num),
+            Self::Mul => a_num.mul(&b_num),
+            Self::Div => a_num.div(&b_num),
+            Self::Idiv => a_num.idiv(&b_num),
+            Self::Mod => a_num.rem(&b_num),
+            Self::Pow => a_num.pow(&b_num),
             Self::Eq | Self::Neq | Self::And | Self::Or => unreachable!(),
             Self::Lt | Self::Le | Self::Gt | Self::Ge => unreachable!(),
         };
-        Some(ScalarValue::from_number(value.ok()?))
+        Some(
+            value
+                .map(ScalarValue::from_number)
+                .map_err(|error| RuntimeFault {
+                    pc,
+                    message: error.message().to_owned(),
+                }),
+        )
     }
+
+    fn type_fault(
+        self,
+        program: &Program,
+        heap: &Heap,
+        left: &ScalarValue,
+        right: &ScalarValue,
+        pc: usize,
+    ) -> Option<RuntimeFault> {
+        let left = heap.dispatch_type(program, left)?;
+        let right = heap.dispatch_type(program, right)?;
+        let symbol = match self {
+            Self::Add => "+",
+            Self::Sub => "-",
+            Self::Mul => "*",
+            Self::Div => "/",
+            Self::Idiv => "//",
+            Self::Mod => "%",
+            Self::Pow => "**",
+            Self::Lt => "<",
+            Self::Le => "<=",
+            Self::Gt => ">",
+            Self::Ge => ">=",
+            Self::Eq | Self::Neq | Self::And | Self::Or => unreachable!(),
+        };
+        let message = if matches!(self, Self::Lt | Self::Le | Self::Gt | Self::Ge) {
+            format!("Cannot compare {left} and {right} with '{symbol}'")
+        } else {
+            format!("Cannot apply '{symbol}' to {left} and {right}")
+        };
+        Some(RuntimeFault { pc, message })
+    }
+}
+
+pub(crate) fn negate(
+    program: &Program,
+    heap: &Heap,
+    value: &ScalarValue,
+    pc: usize,
+) -> Execution<ScalarValue> {
+    let Some(number) = value.number() else {
+        let type_name = heap.dispatch_type(program, value)?;
+        return Some(Err(RuntimeFault {
+            pc,
+            message: format!("Cannot negate {type_name}"),
+        }));
+    };
+    Some(
+        number
+            .neg()
+            .map(ScalarValue::from_number)
+            .map_err(|error| RuntimeFault {
+                pc,
+                message: error.message().to_owned(),
+            }),
+    )
 }
 
 pub(crate) fn matches_range(
@@ -672,16 +745,17 @@ fn resume(
             Instruction::Not { src, dest } => {
                 write!(dest, ScalarValue::boolean(!read!(src).truthy(heap)?));
             }
-            Instruction::Neg { src, dest } => {
-                write!(
-                    dest,
-                    ScalarValue::from_number(read!(src).number()?.neg().ok()?)
-                );
-            }
+            Instruction::Neg { src, dest } => match negate(program, heap, &read!(src), pc)? {
+                Ok(value) => write!(dest, value),
+                Err(fault) => return Some(Err(fault)),
+            },
             Instruction::Binary { op, a, b, dest } => {
                 let (left, right) = (read!(a), read!(b));
                 let roots = frame.roots(retval.as_ref()).collect::<Vec<_>>();
-                write!(dest, op.evaluate(program, &left, &right, heap, &roots)?);
+                match op.evaluate(program, &left, &right, heap, &roots, pc)? {
+                    Ok(value) => write!(dest, value),
+                    Err(fault) => return Some(Err(fault)),
+                }
             }
             Instruction::Jump { target } => {
                 pc = target;
