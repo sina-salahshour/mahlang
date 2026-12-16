@@ -170,8 +170,8 @@ handles exact arithmetic, comparisons, and eager Boolean operations
 without unwinding the compiled frame on success. A counted loop
 that overflows a compact integer continues in native code with a Decimal.
 Division by zero, Decimal traps, and operand type errors have direct
-terminal diagnostics on both LLVM runners. Checked error handling and
-compiled lowering of nested calls remain open.
+terminal diagnostics on both LLVM runners. Checked error handling
+remains open.
 
 Struct and enum fields preserve exact Decimals and callable values through
 mutation and aliasing. Both LLVM runners have parity fixtures for default
@@ -223,6 +223,12 @@ ABI version 13 extends compiled capture access to arithmetic, field
 reads and writes, pattern tests, and built-in indexing. JIT and AOT
 fixtures verify that these operations observe the latest shared value
 and preserve exact Decimal results.
+
+ABI version 14 keeps callers compiled across supported nested function
+calls and roots suspended caller values. Fixtures exercise keyword
+recursion, default arguments, exact Decimal results, and caller roots
+through garbage collection. An unsupported callee aborts the LLVM
+invocation so it cannot replay a partially executed call.
 
 ### Decoder and instruction execution
 

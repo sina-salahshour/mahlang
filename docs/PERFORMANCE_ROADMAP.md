@@ -356,6 +356,8 @@ construction. The compiled function follows the defining frame's lexical
 links and keeps the environment rooted while allocating.
 ABI version 13 adds captured operands for arithmetic, field access,
 pattern checks, and built-in indexing.
+ABI version 14 keeps callers compiled across supported nested function
+calls. Caller slots and the lexical parent stay rooted during the callee.
 The top-level driver handles scalar binary operations, string methods, bounded loops,
 Unicode string indexing, structs, enums, vectors, and maps. The versioned
 native ABI carries exact Decimal arguments, constants, and results in
@@ -371,8 +373,9 @@ instruction, value, or error-path parity.
 
 The JIT driver and local continuation share a function argument binder
 for positional and named arguments, omitted defaults, positional and
-keyword rest parameters, and spread calls. AOT emits the same function
-entries for rest parameters. The no-fallback fixtures cover valid calls
+keyword rest parameters, and spread calls. Compiled functions use the
+same binder for nested positional, keyword, and prepared spread calls.
+The no-fallback fixtures cover recursion, defaults, and live caller roots
 in both build profiles. Argument errors still require direct parity.
 
 Closures hold heap-managed lexical frames with static links. Captured

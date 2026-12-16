@@ -4,12 +4,14 @@ use std::ffi::c_void;
 
 use mah_vm::decode::{Addr, Program, RawInstr};
 
+use crate::RuntimeFault;
+use crate::call::Arguments;
 use crate::heap::{Heap, ManagedString};
 use crate::method::{self, MethodCall, Target};
-use crate::native::{Binary, matches_range, negate};
+use crate::native::{Backend, Binary, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 13;
+pub(crate) const VERSION: u64 = 14;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -21,6 +23,7 @@ pub(crate) const INDEX_METHOD: usize = 11;
 pub(crate) const MATCH_VALUE: usize = 12;
 pub(crate) const TRUTHINESS: usize = 13;
 pub(crate) const COPY_CAPTURED: usize = 14;
+pub(crate) const CALL: usize = 15;
 pub(crate) const TRUTH_FALSE: u8 = 1;
 pub(crate) const TRUTH_TRUE: u8 = 2;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
@@ -94,15 +97,23 @@ pub(crate) type EntryPoint =
 /// visitor that moves objects must apply the same relocation to all aliases.
 pub(crate) type RootVisitor<'a> = dyn FnMut(usize, &mut Scalar, &mut Heap) + 'a;
 
-pub(crate) struct Context<'a> {
+pub(crate) enum CallFailure {
+    Unsupported,
+    Fault(RuntimeFault),
+}
+
+pub(crate) struct Context<'a, 'backend> {
     pub(crate) program: &'a Program,
     pub(crate) heap: &'a mut Heap,
+    pub(crate) backend: &'backend mut Backend,
+    pub(crate) depth: usize,
     pub(crate) parent: Option<Scalar>,
     pub(crate) visitor: Option<&'a mut RootVisitor<'a>>,
     pub(crate) overridden_string_methods: u8,
+    pub(crate) call_failure: Option<CallFailure>,
 }
 
-impl Context<'_> {
+impl Context<'_, '_> {
     fn read(&self, slots: &[Scalar], (depth, slot): Addr) -> Option<ScalarValue> {
         let index = usize::try_from(slot).ok()?;
         if depth == 0 {
@@ -147,7 +158,7 @@ pub(crate) unsafe extern "C" fn helper(
     // SAFETY: the entry point is called with an exclusive Context and
     // initialized frame of exactly count slots. LLVM suspends accesses to
     // both until this synchronous helper returns.
-    let ctx = unsafe { &mut *ctx.cast::<Context<'_>>() };
+    let ctx = unsafe { &mut *ctx.cast::<Context<'_, '_>>() };
     let slots = unsafe { std::slice::from_raw_parts_mut(frame, count) };
     if let Some(visit) = &mut ctx.visitor {
         // All slots are initialized. Scanning every tagged handle is
@@ -363,6 +374,37 @@ pub(crate) unsafe extern "C" fn helper(
             };
             let value = ctx.read(slots, src)?;
             ctx.write(slots, dest, value)
+        })(),
+        CALL => (|| {
+            // Nested calls need the suspended caller's roots. A moving
+            // visitor cannot update those roots through the current ABI.
+            if ctx.visitor.is_some() {
+                return None;
+            }
+            slots.get(dest)?;
+            let dest = (0, u64::try_from(dest).ok()?);
+            let instruction = ctx.program.code.get(pc)?;
+            let (callee, args) = Arguments::read(ctx.program, instruction, ctx.heap, |addr| {
+                ctx.read(slots, addr)
+            })?;
+            let closure = ctx.heap.closure(callee.small()?)?;
+            let result = ctx.heap.with_roots(roots(slots, ctx.parent), |heap| {
+                ctx.backend
+                    .call_values_at_depth(ctx.program, closure, args, heap, ctx.depth + 1)
+            });
+            // The callee may already have mutated the heap. Stop this
+            // invocation on failure so the continuation never retries it.
+            ctx.call_failure = Some(match result {
+                Some(Ok(value)) => {
+                    if ctx.write(slots, dest, value).is_some() {
+                        return Some(());
+                    }
+                    CallFailure::Unsupported
+                }
+                Some(Err(fault)) => CallFailure::Fault(fault),
+                None => CallFailure::Unsupported,
+            });
+            None
         })(),
         _ => (|| {
             let method = StringMethod::from_operation(operation)?;

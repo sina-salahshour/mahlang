@@ -151,6 +151,52 @@ print(outer(9223372036854775808))
         )
         self.assertEqual(result.stdout, b"9223372036854775809\n")
 
+    def test_nested_compiled_calls_preserve_caller_roots_and_keyword_arguments(self):
+        source = """
+fn accumulate(n, total = 0.25) {
+    if n <= 0 { return total }
+    let bucket = [:]
+    let i = 0
+    while i < 64 {
+        bucket = [i: [i]]
+        i = i + 1
+    }
+    accumulate(n - 1, total: total + bucket[63][0] - 62.5)
+}
+fn build(label) {
+    let keep = [label, 9223372036854775808]
+    let result = accumulate(8)
+    [keep, result]
+}
+print(build("rooted"))
+"""
+        expected = b"[[rooted, 9223372036854775808], 4.25]\n"
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(2, 10),
+                )
+
+    def test_unsupported_nested_compiled_call_is_not_replayed(self):
+        source = """
+struct State { count }
+fn callee(state) {
+    state.count = state.count + 1
+    if state.count == 1 { return "a".char_at(9) }
+    42
+}
+fn caller(state) { callee(state) }
+print("before")
+print(caller(State { count: 0 }))
+"""
+        result = self.compare(
+            compile_to_bytes(text=source),
+            stats=b"LLVM JIT: using interpreter fallback\n",
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, b"before\n")
+        self.assertIn(b"char_at index 9 is out of range", result.stderr)
+
     def test_enum_fields_and_variant_matching_stay_compiled(self):
         source = """
 enum Shape { Circle { r }, Square { s }, Empty }

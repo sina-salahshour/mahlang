@@ -12,7 +12,7 @@ use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
 use mah_vm::decode::{Addr, BinOp, RawInstr};
 
-use crate::abi::{self, Context, EntryPoint, RootVisitor, StringMethod};
+use crate::abi::{self, CallFailure, Context, EntryPoint, RootVisitor, StringMethod};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
 use crate::call::Arguments;
@@ -1205,11 +1205,13 @@ fn emit_ir(
             Instruction::IndexMethod => {
                 emit_instruction_helper(&mut ir, pc, frame_count, abi::INDEX_METHOD, slots);
             }
+            Instruction::Call => {
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL, slots);
+            }
             Instruction::ReturnValue { dest } => {
                 writeln!(ir, "  %rv{pc} = load {{i64, i64}}, ptr %s{slots}\n  %rvt{pc} = extractvalue {{i64, i64}} %rv{pc}, 1\n  %rvset{pc} = icmp ne i64 %rvt{pc}, {}\n  br i1 %rvset{pc}, label %rvstore{pc}, label %guard{pc}\nguard{pc}:\n  ret i64 {}\nrvstore{pc}:\n  store {{i64, i64}} %rv{pc}, ptr %s{dest}\n  br label %pc{next}", abi::UNSET_TAG, GUARD_EXIT | pc).unwrap();
             }
             Instruction::Closure { .. }
-            | Instruction::Call
             | Instruction::MethodCall
             | Instruction::RegisterMethod
             | Instruction::Spread { .. } => {
@@ -1373,7 +1375,7 @@ impl Backend {
         self.call_values_at_depth(program, closure, args, heap, 0)
     }
 
-    fn call_values_at_depth(
+    pub(crate) fn call_values_at_depth(
         &mut self,
         program: &Program,
         closure: Closure,
@@ -1453,12 +1455,16 @@ impl Backend {
 
         let visitor_active = visitor.is_some();
         let poll = visitor_active.then_some(abi::helper as abi::Helper);
+        let overridden_string_methods = self.overridden_string_methods;
         let mut context = Context {
             program,
             heap,
+            backend: self,
+            depth,
             parent: closure.parent,
             visitor,
-            overridden_string_methods: self.overridden_string_methods,
+            overridden_string_methods,
+            call_failure: None,
         };
         // SAFETY: generated code only accesses initialized frame slots. The
         // context and helper pointers are valid for this synchronous call.
@@ -1470,7 +1476,19 @@ impl Backend {
                 poll,
             )
         };
+        let Context {
+            heap,
+            parent,
+            call_failure,
+            ..
+        } = context;
         self.native_calls += 1;
+        if let Some(failure) = call_failure {
+            return match failure {
+                CallFailure::Unsupported => None,
+                CallFailure::Fault(fault) => Some(Err(fault)),
+            };
+        }
         if result & GUARD_EXIT != 0 {
             self.guard_exits += 1;
             return resume(
@@ -1479,18 +1497,15 @@ impl Backend {
                 result & !GUARD_EXIT,
                 frame
                     .into_iter()
-                    .map(|value| ScalarValue::from_native(value, context.heap))
+                    .map(|value| ScalarValue::from_native(value, heap))
                     .collect(),
-                context.parent,
-                context.heap,
+                parent,
+                heap,
                 depth,
                 visitor_active,
             );
         }
-        Some(Ok(ScalarValue::from_native(
-            *frame.get(result)?,
-            context.heap,
-        )))
+        Some(Ok(ScalarValue::from_native(*frame.get(result)?, heap)))
     }
 
     fn validated_frame_slots(func: &FunctionDecl, index: usize, depth: usize) -> Option<usize> {
