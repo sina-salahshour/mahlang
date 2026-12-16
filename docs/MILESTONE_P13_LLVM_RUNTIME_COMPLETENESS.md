@@ -176,7 +176,9 @@ structural formatting and for construction and matching of implicit
 `Option` variants. ABI version 6 keeps field reads, field writes, and
 struct and enum pattern checks in the compiled function. Debug and release
 fixtures verify those paths without guard exits. Field-operation
-diagnostics, cyclic formatting, and custom `Printable` behavior still
+failures report the reference diagnostic and bytecode source location,
+preserve prior output, and exit directly in programs without handlers.
+Checked errors, cyclic formatting, and custom `Printable` behavior still
 need direct coverage.
 
 ### Decoder and instruction execution

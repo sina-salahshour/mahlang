@@ -5,6 +5,7 @@ use std::cell::OnceCell;
 use mah_vm::decimal::Decimal;
 use mah_vm::decode::{Program, TypeBody};
 
+use crate::RuntimeFault;
 use crate::frame::Closure;
 use crate::method::MethodRegistry;
 use crate::value::{Scalar, ScalarValue};
@@ -952,6 +953,30 @@ impl Heap {
         };
         *fields.get_mut(index)? = value;
         Some(())
+    }
+
+    pub(crate) fn field_fault(
+        &self,
+        program: &Program,
+        recv: &ScalarValue,
+        name: usize,
+        pc: usize,
+    ) -> Option<RuntimeFault> {
+        let field = program.strings.get(name)?;
+        let type_name = self.dispatch_type(program, recv)?;
+        let is_record = recv.small().is_some_and(|value| {
+            value.tag == Scalar::NONE.tag
+                || matches!(
+                    self.object(value),
+                    Some(Object::Struct { .. } | Object::Enum { .. })
+                )
+        });
+        let message = if is_record {
+            format!("'{type_name}' has no field '{field}'")
+        } else {
+            format!("Tried to access field '{field}' on a non-struct value ({type_name})")
+        };
+        Some(RuntimeFault { pc, message })
     }
 
     pub(crate) fn index(

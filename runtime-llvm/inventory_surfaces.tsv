@@ -49,9 +49,9 @@ error.kind.IndexOutOfRange	4		message	missing				The LLVM backend does not imple
 error.kind.InputError	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.kind.Internal	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.kind.MatchFailed	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.kind.NoSuchField	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.kind.NoSuchField	4		message	partial	runtime-llvm/src/heap.rs::Heap	test_field_errors_preserve_output_and_location_without_fallback	Terminal diagnostics for reading or writing absent fields	Checked error handling and remaining receiver kinds are open
 error.kind.NoSuchMethod	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.kind.TypeMismatch	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.kind.TypeMismatch	4		message	partial	runtime-llvm/src/heap.rs::Heap	test_field_errors_preserve_output_and_location_without_fallback	Terminal diagnostics for field access on a non-record value	Other type mismatches and checked error handling are open
 error.std.async.TimeoutError	11		struct Error.message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.std.bytes.BytesError	17		struct Error.message	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.std.csv.CsvError	4		struct Error.message	missing				The LLVM backend does not implement this complete observable runtime error path directly
@@ -83,7 +83,7 @@ error.surface.index_and_slice	0		negative fractional out-of-range missing-key sl
 error.surface.input_eof	0		legacy-InputError async-EndOfInput stdout-flush	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.native_link	0		unknown-name arity-mismatch load-time exit=2	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.numeric_domain	0		range precision division-by-zero operand-type	missing				The LLVM backend does not implement this complete observable runtime error path directly
-error.surface.position	0		DEBUG file line column release-without-debug source-import-name	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.surface.position	0		DEBUG file line column release-without-debug source-import-name	partial	runtime-llvm/src/main.rs::RuntimeFault	test_field_errors_preserve_output_and_location_without_fallback	Field-error source positions for entry and imported files, plus release artifacts	Other diagnostics still need direct parity
 error.surface.process	13		spawn-failure nonzero-status invalid-environment capture	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.socket	18		dns bind read write close tls timeout EOF	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.task_failure	4		await-rethrow unobserved-detach error-value stack	missing				The LLVM backend does not implement this complete observable runtime error path directly

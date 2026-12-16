@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from mah.bytecode.encode import encode
 from mah.bytecode.format import MAJOR, MINOR, TAG_DEC, TAG_FALSE, TAG_INT, TAG_NONE, TAG_STR, TAG_TRUE
-from mah.bytecode.program import Const, FunctionDecl, Instr, NativeRef, Program, TypeDecl
+from mah.bytecode.program import Const, DebugInfo, FunctionDecl, Instr, NativeRef, Program, TypeDecl
 from mah.compiler.driver import compile_to_bytes
 
 
@@ -54,7 +54,7 @@ class BackendSmokeTests(unittest.TestCase):
             self.assertEqual(llvm.stderr, (stats or b"") + baseline.stderr)
             return llvm
 
-    def compare_direct_runners(self, bytecode, expected, *, native=None):
+    def compare_direct_runners(self, bytecode, expected, *, native=None, error=None):
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
             path = work / "case.mahc"
@@ -77,11 +77,14 @@ class BackendSmokeTests(unittest.TestCase):
             for backend, command in commands.items():
                 with self.subTest(backend=backend):
                     result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, timeout=30)
-                    stderr = b""
+                    stderr = error or b""
                     if native and backend in {"JIT", "AOT"}:
                         functions, calls = native
                         stderr = f"LLVM {backend}: {functions} function(s) compiled, {calls} native call(s)\n".encode()
-                    self.assertEqual((result.returncode, result.stdout, result.stderr), (0, expected, stderr))
+                    self.assertEqual(
+                        (result.returncode, result.stdout, result.stderr),
+                        (int(error is not None), expected, stderr),
+                    )
 
     def test_native_calls_with_current_debug_and_release_bytecode(self):
         source = """
@@ -1494,6 +1497,54 @@ print(update(sample, 1.25), alias.amount, unwrap(some(1.25)), unwrap(none), unwr
                 self.compare_direct_runners(
                     compile_to_bytes(text=source, target=target), expected, native=(3, 7),
                 )
+
+    def test_field_errors_preserve_output_and_location_without_fallback(self):
+        cases = [
+            (
+                'print("before")\nlet value = 1.25\nvalue.amount\n',
+                "Tried to access field 'amount' on a non-struct value (Number)", "#3:7",
+            ),
+            (
+                'struct Sample { amount }\nfn add(x) { x.missing = 5 }\n'
+                'print("before")\nadd(Sample { amount: 0 })\n',
+                "'Sample' has no field 'missing'", "#2:15",
+            ),
+            (
+                'fn read(x) { x.amount }\nfn nested(x) { read(x) }\n'
+                'print("before")\nnested(1.25)\n',
+                "Tried to access field 'amount' on a non-struct value (Number)", "#1:16",
+            ),
+            (
+                'fn write(x) { x.value = 2 }\nprint("before")\nwrite(none)\n',
+                "'Option' has no field 'value'", "#1:17",
+            ),
+        ]
+        for source, message, position in cases:
+            for target in ("debug", "release"):
+                with self.subTest(message=message, position=position, target=target):
+                    location = f" at position {position}" if target == "debug" else ""
+                    self.compare_direct_runners(
+                        compile_to_bytes(text=source, target=target),
+                        b"before\n",
+                        error=f"RuntimeError: {message}{location}\n".encode(),
+                    )
+
+        imported = encode(Program(
+            strings=["amount", "main.mh", "helper.mh"],
+            constants=[Const(TAG_INT, 1)],
+            types=[], natives=[], functions=[FunctionDecl(0, 2, 0)],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("getfield", ((0, 0), 0, (0, 1))),
+                Instr("halt"),
+            ],
+            debug=DebugInfo(files=[1, 2], runs=[(0, 0, 1, 1), (1, 1, 4, 3)]),
+        ))
+        self.compare_direct_runners(
+            imported, b"",
+            error=b"RuntimeError: Tried to access field 'amount' on a non-struct value (Number) "
+                  b"at position helper.mh#4:3\n",
+        )
 
     def test_records_preserve_decimal_and_callable_fields_and_print_structurally(self):
         source = """

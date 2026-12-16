@@ -12,6 +12,7 @@ use mah_vm::decode::FunctionDecl;
 use mah_vm::decode::Program;
 use mah_vm::decode::{Addr, BinOp, RawInstr};
 
+use crate::Execution;
 use crate::abi::{self, Context, EntryPoint, RootVisitor, StringMethod};
 #[cfg(feature = "aot-runner")]
 use crate::aot::NativeImage;
@@ -624,7 +625,7 @@ fn resume(
     heap: &mut Heap,
     depth: usize,
     visitor_active: bool,
-) -> Option<ScalarValue> {
+) -> Execution<ScalarValue> {
     let mut retval = slots.pop().filter(|value| {
         value
             .small()
@@ -699,9 +700,13 @@ fn resume(
                     frame.read(heap, addr)
                 })?;
                 let closure = heap.closure(callee.small()?)?;
-                retval = Some(frame.with_suspended(heap, retval.as_ref(), |heap| {
+                let result = frame.with_suspended(heap, retval.as_ref(), |heap| {
                     backend.call_values_at_depth(program, closure, args, heap, depth + 1)
-                })?);
+                })?;
+                retval = Some(match result {
+                    Ok(value) => value,
+                    Err(fault) => return Some(Err(fault)),
+                });
             }
             Instruction::Spread {
                 target,
@@ -731,9 +736,12 @@ fn resume(
                         } else {
                             call.args
                         };
-                        frame.with_suspended(heap, retval.as_ref(), |heap| {
+                        match frame.with_suspended(heap, retval.as_ref(), |heap| {
                             backend.call_values_at_depth(program, closure, args, heap, depth + 1)
-                        })?
+                        })? {
+                            Ok(value) => value,
+                            Err(fault) => return Some(Err(fault)),
+                        }
                     }
                 });
             }
@@ -849,16 +857,31 @@ fn resume(
                 write!(dest, ScalarValue::Small(value));
             }
             Instruction::GetField { recv, name, dest } => {
-                write!(dest, heap.get_field(program, read!(recv).small()?, name)?);
+                let recv = read!(recv);
+                let Some(value) = recv
+                    .small()
+                    .and_then(|recv| heap.get_field(program, recv, name))
+                else {
+                    return Some(Err(heap.field_fault(program, &recv, name, pc)?));
+                };
+                write!(dest, value);
             }
             Instruction::SetField { recv, name, src } => {
-                heap.set_field(program, read!(recv).small()?, name, read!(src))?;
+                let recv = read!(recv);
+                let value = read!(src);
+                if recv
+                    .small()
+                    .and_then(|recv| heap.set_field(program, recv, name, value))
+                    .is_none()
+                {
+                    return Some(Err(heap.field_fault(program, &recv, name, pc)?));
+                }
             }
             Instruction::ReturnValue { dest } => write!(dest, retval.as_ref()?.clone()),
             Instruction::Return { slot } => {
                 let value = read!(slot);
                 frame.finish(heap)?;
-                return Some(value);
+                return Some(Ok(value));
             }
         }
         pc += 1;
@@ -1191,7 +1214,7 @@ impl Backend {
         closure: Closure,
         args: Arguments,
         heap: &mut Heap,
-    ) -> Option<ScalarValue> {
+    ) -> Execution<ScalarValue> {
         self.call_values_at_depth(program, closure, args, heap, 0)
     }
 
@@ -1202,7 +1225,7 @@ impl Backend {
         args: Arguments,
         heap: &mut Heap,
         depth: usize,
-    ) -> Option<ScalarValue> {
+    ) -> Execution<ScalarValue> {
         let index = closure.function;
         let func = program.functions.get(index)?;
         Self::validated_frame_slots(func, index, depth)?;
@@ -1242,7 +1265,7 @@ impl Backend {
         heap: &'a mut Heap,
         visitor: Option<&'a mut RootVisitor<'a>>,
         depth: usize,
-    ) -> Option<ScalarValue> {
+    ) -> Execution<ScalarValue> {
         let index = closure.function;
         let func = program.functions.get(index)?;
         let slots = Self::validated_frame_slots(func, index, depth)?;
@@ -1308,7 +1331,10 @@ impl Backend {
                 visitor_active,
             );
         }
-        Some(ScalarValue::from_native(*frame.get(result)?, context.heap))
+        Some(Ok(ScalarValue::from_native(
+            *frame.get(result)?,
+            context.heap,
+        )))
     }
 
     fn validated_frame_slots(func: &FunctionDecl, index: usize, depth: usize) -> Option<usize> {
@@ -1388,6 +1414,7 @@ mod tests {
                 Some(&mut visit),
                 0,
             )
+            .unwrap()
             .unwrap()
             .small()
             .unwrap();

@@ -228,6 +228,36 @@ struct ExecutionStats {
     reclaimed: usize,
 }
 
+// None requests fallback. An error is a terminal result from the LLVM runtime.
+type Execution<T> = Option<Result<T, RuntimeFault>>;
+
+#[derive(Debug)]
+struct RuntimeFault {
+    pc: usize,
+    message: String,
+}
+
+impl RuntimeFault {
+    fn report(self, program: &Program) {
+        let location = program.debug.as_ref().and_then(|debug| {
+            let index = debug.runs.partition_point(|&(pc, ..)| pc <= self.pc);
+            let (_, file, line, col) = *debug.runs.get(index.checked_sub(1)?)?;
+            (line != 0).then_some((file, line, col, debug))
+        });
+        let message = self.message;
+        match location {
+            Some((0, line, col, _)) => {
+                eprintln!("RuntimeError: {message} at position #{line}:{col}")
+            }
+            Some((file, line, col, debug)) => {
+                let path = &program.strings[debug.files[file]];
+                eprintln!("RuntimeError: {message} at position {path}#{line}:{col}");
+            }
+            None => eprintln!("RuntimeError: {message}"),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum FallbackSite {
     Handlers,
@@ -304,7 +334,8 @@ fn run(
     bytecode: &[u8],
     baseline: Option<usize>,
     fallback_site: &mut FallbackSite,
-) -> Option<(String, ExecutionStats)> {
+    output: &mut String,
+) -> Execution<ExecutionStats> {
     if let Some(blocker) = program_blocker(program) {
         *fallback_site = blocker;
         return None;
@@ -319,7 +350,6 @@ fn run(
     let mut pc = usize::try_from(main.entry).ok()?;
     let mut retval = ScalarValue::Small(Scalar::NONE);
     let mut heap = Heap::default();
-    let mut output = String::new();
     let mut backend = None;
 
     for _ in 0..MAIN_INSTRUCTION_LIMIT {
@@ -343,7 +373,7 @@ fn run(
                         });
                 stats.collections = heap.collections;
                 stats.reclaimed = heap.reclaimed;
-                return Some((output, stats));
+                return Some(Ok(stats));
             }
             RawInstr::Loadk { k, dest } => {
                 let constant = program.constants.get(*k)?;
@@ -399,9 +429,12 @@ fn run(
                             call.args
                         };
                         let backend = backend.as_mut()?;
-                        frame.with_suspended(&mut heap, Some(&retval), |heap| {
+                        match frame.with_suspended(&mut heap, Some(&retval), |heap| {
                             backend.call_values(program, closure, args, heap)
-                        })?
+                        })? {
+                            Ok(value) => value,
+                            Err(fault) => return Some(Err(fault)),
+                        }
                     }
                 };
             }
@@ -449,9 +482,12 @@ fn run(
                     backend = Some(Backend::new(program, bytecode)?);
                 }
                 let backend = backend.as_mut()?;
-                retval = frame.with_suspended(&mut heap, Some(&retval), |heap| {
+                retval = match frame.with_suspended(&mut heap, Some(&retval), |heap| {
                     backend.call_values(program, closure, args, heap)
-                })?;
+                })? {
+                    Ok(value) => value,
+                    Err(fault) => return Some(Err(fault)),
+                };
             }
             RawInstr::Retval { dest } => *frame.get_mut(slot(*dest)?)? = retval.clone(),
             RawInstr::Struct {
@@ -487,16 +523,25 @@ fn run(
                 *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
             }
             RawInstr::GetField { obj, field, dest } => {
-                let value = heap.get_field(program, frame.get(slot(*obj)?)?.small()?, *field)?;
+                let recv = frame.get(slot(*obj)?)?;
+                let Some(value) = recv
+                    .small()
+                    .and_then(|recv| heap.get_field(program, recv, *field))
+                else {
+                    return Some(Err(heap.field_fault(program, recv, *field, pc)?));
+                };
                 *frame.get_mut(slot(*dest)?)? = value;
             }
             RawInstr::SetField { obj, field, src } => {
-                heap.set_field(
-                    program,
-                    frame.get(slot(*obj)?)?.small()?,
-                    *field,
-                    frame.get(slot(*src)?)?.clone(),
-                )?;
+                let recv = frame.get(slot(*obj)?)?;
+                let value = frame.get(slot(*src)?)?.clone();
+                if recv
+                    .small()
+                    .and_then(|recv| heap.set_field(program, recv, *field, value))
+                    .is_none()
+                {
+                    return Some(Err(heap.field_fault(program, recv, *field, pc)?));
+                }
             }
             RawInstr::MatchStruct {
                 value,
@@ -571,7 +616,7 @@ fn run(
                 let [value] = args.as_slice() else {
                     return None;
                 };
-                heap.write_value(program, frame.get(slot(*value)?)?, &mut output)?;
+                heap.write_value(program, frame.get(slot(*value)?)?, output)?;
                 if program.strings[program.natives.get(*native)?.name] == "io.print" {
                     output.push('\n');
                 }
@@ -639,7 +684,31 @@ fn run_file(path: &str, args: &[String], stats: bool, profile: bool) -> ExitCode
     };
     let baseline = profile.then(anonymous_executable_bytes).flatten();
     let mut fallback_site = FallbackSite::Frame;
-    if let Some((output, execution)) = run(&program, bytecode, baseline, &mut fallback_site) {
+    let mut output = String::new();
+    if let Some(execution) = run(
+        &program,
+        bytecode,
+        baseline,
+        &mut fallback_site,
+        &mut output,
+    ) {
+        let stdout = {
+            let mut stdout = io::stdout().lock();
+            stdout
+                .write_all(output.as_bytes())
+                .and_then(|()| stdout.flush())
+        };
+        if let Err(error) = stdout {
+            eprintln!("mah-llvm: {error}");
+            return ExitCode::FAILURE;
+        }
+        let execution = match execution {
+            Ok(execution) => execution,
+            Err(fault) => {
+                fault.report(&program);
+                return ExitCode::FAILURE;
+            }
+        };
         let ExecutionStats {
             functions: compiled,
             calls,
@@ -649,10 +718,6 @@ fn run_file(path: &str, args: &[String], stats: bool, profile: bool) -> ExitCode
             collections,
             reclaimed,
         } = execution;
-        if let Err(error) = io::stdout().lock().write_all(output.as_bytes()) {
-            eprintln!("mah-llvm: {error}");
-            return ExitCode::FAILURE;
-        }
         if stats || profile {
             eprintln!(
                 "LLVM {}: {compiled} function(s) compiled, {calls} native call(s)",

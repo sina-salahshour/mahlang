@@ -397,8 +397,11 @@ out-of-range assignment diagnostics, collection methods beyond `len`,
 unsupported. Struct and enum fields preserve exact Decimal values and
 callable handles through reads, writes, and aliases. The default formatter
 prints records, options, closures, vectors, and maps, including when a
-string is concatenated with a supported value. Cyclic formatting and custom
-`Printable` methods remain open. Field errors still require direct diagnostics.
+string is concatenated with a supported value. Missing fields and invalid
+field receivers report a direct runtime error with the original source
+location when debug information is available. The runtime preserves stdout
+produced before the failure. Checked errors, cyclic formatting, and custom
+`Printable` methods remain open.
 Enum and struct field operations, variant matching, type checks,
 numeric and string range checks, String multiplication/repetition,
 concatenation and comparison have
