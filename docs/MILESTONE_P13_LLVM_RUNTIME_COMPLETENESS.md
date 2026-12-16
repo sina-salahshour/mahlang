@@ -152,7 +152,8 @@ frames share live captured slots while the caller is suspended and
 retain those slots when closures escape. JIT and AOT parity covers
 multiple lexical depths, mutation through sibling closures, recursive
 named calls, function identity, and collection of unreachable closure
-cycles. Captured instructions still use the local continuation.
+cycles. Captured operands outside supported compiled instructions use the
+local continuation.
 
 The driver and local continuation register inherent, trait, and
 function-item methods, and dispatch through the registered target or a
@@ -185,13 +186,11 @@ need direct coverage.
 
 ABI version 7 constructs structs, user enums, and implicit `Option` values
 from frame-local operands in compiled functions. JIT and AOT fixtures cover
-fresh identity and managed fields through allocation loops. Captured
-operands still use the local continuation.
+fresh identity and managed fields through allocation loops.
 
 ABI version 8 adds vector and map construction from frame-local operands.
 JIT and AOT fixtures cover empty and nested collections, fresh identity,
 aliasing, and duplicate numeric keys with stable insertion order.
-Construction from captured operands still uses the local continuation.
 Invalid map keys in literals, reads, and writes report terminal errors
 with source locations when DEBUG data is available. The same applies to
 invalid index types, out-of-range Vector writes, and Vector slice
@@ -214,6 +213,11 @@ reference diagnostic in programs without handlers.
 ABI version 11 evaluates managed truth values for branches and logical
 negation without leaving compiled code. Fixtures cover empty Strings,
 exact Decimals, collections, and implicit `Option` values in JIT and AOT.
+
+ABI version 12 reads and writes captured variables for moves, returns, and
+aggregate construction in compiled functions. Both LLVM runners verify
+that sibling closures share live Decimal slots and preserve values in
+records, options, vectors, and maps without guard exits.
 
 ### Decoder and instruction execution
 

@@ -199,7 +199,7 @@ impl Binary {
         a: &ScalarValue,
         b: &ScalarValue,
         heap: &mut Heap,
-        roots: &[Scalar],
+        roots: impl IntoIterator<Item = Scalar>,
         pc: usize,
     ) -> Execution<ScalarValue> {
         if matches!(self, Self::And | Self::Or) {
@@ -285,7 +285,7 @@ impl Binary {
                     output.push_str(&text);
                 }
                 return Some(Ok(ScalarValue::Small(
-                    heap.allocate_string(&output, roots.iter().copied())?,
+                    heap.allocate_string(&output, roots)?,
                 )));
             }
         }
@@ -297,7 +297,7 @@ impl Binary {
             heap.write_value(program, a, &mut joined)?;
             heap.write_value(program, b, &mut joined)?;
             return Some(Ok(ScalarValue::Small(
-                heap.allocate_string(&joined, roots.iter().copied())?,
+                heap.allocate_string(&joined, roots)?,
             )));
         }
         let (Some(a_num), Some(b_num)) = (a.number(), b.number()) else {
@@ -751,8 +751,14 @@ fn resume(
             },
             Instruction::Binary { op, a, b, dest } => {
                 let (left, right) = (read!(a), read!(b));
-                let roots = frame.roots(retval.as_ref()).collect::<Vec<_>>();
-                match op.evaluate(program, &left, &right, heap, &roots, pc)? {
+                match op.evaluate(
+                    program,
+                    &left,
+                    &right,
+                    heap,
+                    frame.roots(retval.as_ref()),
+                    pc,
+                )? {
                     Ok(value) => write!(dest, value),
                     Err(fault) => return Some(Err(fault)),
                 }
@@ -1018,7 +1024,23 @@ fn emit_ir(
         let next = pc + 1;
         writeln!(ir, "pc{pc}:").unwrap();
         if captured {
-            writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap();
+            match instr {
+                Instruction::Copy { .. } => {
+                    emit_scalar_helper(&mut ir, pc, frame_count, abi::COPY_CAPTURED, 0, 0, 0);
+                }
+                Instruction::Struct { .. }
+                | Instruction::Enum { .. }
+                | Instruction::Vector { .. }
+                | Instruction::Map { .. } => {
+                    emit_scalar_helper(&mut ir, pc, frame_count, abi::ALLOCATE_AGGREGATE, 0, 0, 0);
+                }
+                Instruction::Return { .. } => {
+                    let operation = abi::COPY_CAPTURED;
+                    writeln!(ir, "  %read{pc} = call i8 %helper(ptr %ctx, ptr %frame, i64 {frame_count}, i64 {pc}, i64 {operation}, i64 0, i64 0, i64 {slots})").unwrap();
+                    writeln!(ir, "  %ok{pc} = icmp ne i8 %read{pc}, 0\n  %return{pc} = select i1 %ok{pc}, i64 {slots}, i64 {}\n  ret i64 %return{pc}", GUARD_EXIT | pc).unwrap();
+                }
+                _ => writeln!(ir, "  ret i64 {}", GUARD_EXIT | pc).unwrap(),
+            }
             continue;
         }
         match instr {
@@ -1062,19 +1084,11 @@ fn emit_ir(
             Instruction::SetField { recv, src, .. } => {
                 emit_scalar_helper(&mut ir, pc, frame_count, abi::RECORD, recv, src, 0);
             }
-            Instruction::Struct { dest, .. }
-            | Instruction::Enum { dest, .. }
-            | Instruction::Vector { dest, .. }
-            | Instruction::Map { dest, .. } => {
-                emit_scalar_helper(
-                    &mut ir,
-                    pc,
-                    frame_count,
-                    abi::ALLOCATE_AGGREGATE,
-                    0,
-                    0,
-                    dest,
-                );
+            Instruction::Struct { .. }
+            | Instruction::Enum { .. }
+            | Instruction::Vector { .. }
+            | Instruction::Map { .. } => {
+                emit_scalar_helper(&mut ir, pc, frame_count, abi::ALLOCATE_AGGREGATE, 0, 0, 0);
             }
             Instruction::Not { src, dest } => {
                 emit_truthiness(&mut ir, pc, src, frame_count);
@@ -1430,6 +1444,7 @@ impl Backend {
         let mut context = Context {
             program,
             heap,
+            parent: closure.parent,
             visitor,
             overridden_string_methods: self.overridden_string_methods,
         };
@@ -1454,7 +1469,7 @@ impl Backend {
                     .into_iter()
                     .map(|value| ScalarValue::from_native(value, context.heap))
                     .collect(),
-                closure.parent,
+                context.parent,
                 context.heap,
                 depth,
                 visitor_active,

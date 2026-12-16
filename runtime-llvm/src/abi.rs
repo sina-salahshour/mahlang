@@ -9,7 +9,7 @@ use crate::method::{self, MethodCall, Target};
 use crate::native::{Binary, matches_range, negate};
 use crate::value::{Scalar, ScalarValue};
 
-pub(crate) const VERSION: u64 = 11;
+pub(crate) const VERSION: u64 = 12;
 pub(crate) const POLL: usize = 0;
 pub(crate) const LOAD_STRING: usize = 1;
 pub(crate) const LOAD_DECIMAL: usize = 6;
@@ -20,6 +20,7 @@ pub(crate) const ALLOCATE_AGGREGATE: usize = 10;
 pub(crate) const INDEX_METHOD: usize = 11;
 pub(crate) const MATCH_VALUE: usize = 12;
 pub(crate) const TRUTHINESS: usize = 13;
+pub(crate) const COPY_CAPTURED: usize = 14;
 pub(crate) const TRUTH_FALSE: u8 = 1;
 pub(crate) const TRUTH_TRUE: u8 = 2;
 pub(crate) const UNSET_TAG: u64 = u64::MAX;
@@ -96,8 +97,41 @@ pub(crate) type RootVisitor<'a> = dyn FnMut(usize, &mut Scalar, &mut Heap) + 'a;
 pub(crate) struct Context<'a> {
     pub(crate) program: &'a Program,
     pub(crate) heap: &'a mut Heap,
+    pub(crate) parent: Option<Scalar>,
     pub(crate) visitor: Option<&'a mut RootVisitor<'a>>,
     pub(crate) overridden_string_methods: u8,
+}
+
+impl Context<'_> {
+    fn read(&self, slots: &[Scalar], (depth, slot): Addr) -> Option<ScalarValue> {
+        if depth == 0 {
+            return read_local(slots, self.heap, (depth, slot));
+        }
+        let index = usize::try_from(slot).ok()?;
+        self.heap
+            .lexical_slots(self.parent?, depth)?
+            .get(index)
+            .cloned()
+    }
+
+    fn write(
+        &mut self,
+        slots: &mut [Scalar],
+        (depth, slot): Addr,
+        value: ScalarValue,
+    ) -> Option<()> {
+        let index = usize::try_from(slot).ok()?;
+        if depth == 0 {
+            *slots.get_mut(index)? = value.into_native(self.heap, roots(slots, self.parent))?;
+        } else {
+            *self.heap.lexical_slot_mut(self.parent?, depth, index)? = value;
+        }
+        Some(())
+    }
+}
+
+fn roots(slots: &[Scalar], parent: Option<Scalar>) -> impl Iterator<Item = Scalar> + '_ {
+    slots.iter().copied().chain(parent)
 }
 
 pub(crate) unsafe extern "C" fn helper(
@@ -118,7 +152,7 @@ pub(crate) unsafe extern "C" fn helper(
     if let Some(visit) = &mut ctx.visitor {
         // All slots are initialized. Scanning every tagged handle is
         // conservative. Stale values can keep objects alive during this call.
-        for slot in &mut *slots {
+        for slot in slots.iter_mut().chain(ctx.parent.iter_mut()) {
             if slot.tag == Scalar::HANDLE_TAG {
                 visit(pc, slot, ctx.heap);
             }
@@ -128,7 +162,7 @@ pub(crate) unsafe extern "C" fn helper(
         POLL => Some(()),
         LOAD_STRING => (|| {
             let value = ctx.program.strings.get(argument)?;
-            *slots.get_mut(aux)? = ctx.heap.allocate_string(value, slots.iter().copied())?;
+            *slots.get_mut(aux)? = ctx.heap.allocate_string(value, roots(slots, ctx.parent))?;
             Some(())
         })(),
         LOAD_DECIMAL => (|| {
@@ -138,7 +172,7 @@ pub(crate) unsafe extern "C" fn helper(
             else {
                 return None;
             };
-            *slots.get_mut(aux)? = ctx.heap.allocate_decimal(value, slots.iter().copied())?;
+            *slots.get_mut(aux)? = ctx.heap.allocate_decimal(value, roots(slots, ctx.parent))?;
             Some(())
         })(),
         BINARY | NEGATE => (|| {
@@ -146,13 +180,20 @@ pub(crate) unsafe extern "C" fn helper(
             let value = match (operation, ctx.program.code.get(pc)?) {
                 (BINARY, RawInstr::BinOp { op, .. }) => {
                     let right = ScalarValue::from_native(*slots.get(aux)?, ctx.heap);
-                    Binary::decode(op)?.evaluate(ctx.program, &left, &right, ctx.heap, slots, pc)?
+                    Binary::decode(op)?.evaluate(
+                        ctx.program,
+                        &left,
+                        &right,
+                        ctx.heap,
+                        roots(slots, ctx.parent),
+                        pc,
+                    )?
                 }
                 (NEGATE, RawInstr::Neg { .. }) => negate(ctx.program, ctx.heap, &left, pc)?,
                 _ => return None,
             }
             .ok()?;
-            *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
+            *slots.get_mut(dest)? = value.into_native(ctx.heap, roots(slots, ctx.parent))?;
             Some(())
         })(),
         RECORD => (|| {
@@ -179,37 +220,45 @@ pub(crate) unsafe extern "C" fn helper(
                 )?),
                 _ => return None,
             };
-            *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
+            *slots.get_mut(dest)? = value.into_native(ctx.heap, roots(slots, ctx.parent))?;
             Some(())
         })(),
         ALLOCATE_AGGREGATE => (|| {
-            // Only frame-local operands reach this helper. Keep the original
-            // native slots rooted until allocation has published the result.
-            let read = |&addr| read_local(slots, ctx.heap, addr);
-            let roots = slots.iter().copied();
-            let value = match ctx.program.code.get(pc)? {
+            // Source values and their lexical environment stay rooted until
+            // the entire aggregate is ready to publish to the destination.
+            let read = |&addr| ctx.read(slots, addr);
+            let roots = roots(slots, ctx.parent);
+            let (value, dest) = match ctx.program.code.get(pc)? {
                 RawInstr::Struct {
-                    type_idx, values, ..
+                    type_idx,
+                    values,
+                    dest,
                 } => {
                     let fields = values.iter().map(read).collect::<Option<_>>()?;
-                    ctx.heap
-                        .allocate_struct(ctx.program, *type_idx, fields, roots)?
+                    (
+                        ctx.heap
+                            .allocate_struct(ctx.program, *type_idx, fields, roots)?,
+                        *dest,
+                    )
                 }
                 RawInstr::Enum {
                     type_idx,
                     variant,
                     values,
-                    ..
+                    dest,
                 } => {
                     let fields = values.iter().map(read).collect::<Option<_>>()?;
-                    ctx.heap
-                        .allocate_enum(ctx.program, *type_idx, *variant, fields, roots)?
+                    (
+                        ctx.heap
+                            .allocate_enum(ctx.program, *type_idx, *variant, fields, roots)?,
+                        *dest,
+                    )
                 }
-                RawInstr::Vector { items, .. } => {
+                RawInstr::Vector { items, dest } => {
                     let items = items.iter().map(read).collect::<Option<_>>()?;
-                    ctx.heap.allocate_vector(items, roots)?
+                    (ctx.heap.allocate_vector(items, roots)?, *dest)
                 }
-                RawInstr::Map { pairs, .. } => {
+                RawInstr::Map { pairs, dest } => {
                     let pairs = pairs.chunks_exact(2);
                     if !pairs.remainder().is_empty() {
                         return None;
@@ -217,12 +266,11 @@ pub(crate) unsafe extern "C" fn helper(
                     let entries = pairs
                         .map(|pair| Some((read(&pair[0])?, read(&pair[1])?)))
                         .collect::<Option<_>>()?;
-                    ctx.heap.allocate_map(entries, roots)?.ok()?
+                    (ctx.heap.allocate_map(entries, roots)?.ok()?, *dest)
                 }
                 _ => return None,
             };
-            *slots.get_mut(dest)? = value;
-            Some(())
+            ctx.write(slots, dest, ScalarValue::Small(value))
         })(),
         INDEX_METHOD => (|| {
             let instruction = ctx.program.code.get(pc)?;
@@ -241,10 +289,10 @@ pub(crate) unsafe extern "C" fn helper(
                 call,
                 qualifier,
                 pc,
-                slots.iter().copied(),
+                roots(slots, ctx.parent),
             )?
             .ok()?;
-            *slots.get_mut(dest)? = value.into_native(ctx.heap, slots.iter().copied())?;
+            *slots.get_mut(dest)? = value.into_native(ctx.heap, roots(slots, ctx.parent))?;
             Some(())
         })(),
         MATCH_VALUE => (|| {
@@ -288,6 +336,15 @@ pub(crate) unsafe extern "C" fn helper(
                 None => 0,
             };
         }
+        COPY_CAPTURED => (|| {
+            let (src, dest) = match ctx.program.code.get(pc)? {
+                RawInstr::Move { src, dest } => (*src, *dest),
+                RawInstr::Ret { value } => (*value, (0, u64::try_from(dest).ok()?)),
+                _ => return None,
+            };
+            let value = ctx.read(slots, src)?;
+            ctx.write(slots, dest, value)
+        })(),
         _ => (|| {
             let method = StringMethod::from_operation(operation)?;
             if ctx.overridden_string_methods & method.mask() != 0 {

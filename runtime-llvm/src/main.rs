@@ -404,8 +404,14 @@ fn run(
             },
             RawInstr::BinOp { op, a, b, dest } => {
                 let (left, right) = (frame.get(slot(*a)?)?.clone(), frame.get(slot(*b)?)?.clone());
-                let roots = frame.roots(Some(&retval)).collect::<Vec<_>>();
-                match Binary::decode(op)?.evaluate(program, &left, &right, &mut heap, &roots, pc)? {
+                match Binary::decode(op)?.evaluate(
+                    program,
+                    &left,
+                    &right,
+                    &mut heap,
+                    frame.roots(Some(&retval)),
+                    pc,
+                )? {
                     Ok(value) => *frame.get_mut(slot(*dest)?)? = value,
                     Err(fault) => return Some(Err(fault)),
                 }

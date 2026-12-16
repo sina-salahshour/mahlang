@@ -1610,6 +1610,31 @@ print(update(sample, 1.25), alias.amount, unwrap(some(1.25)), unwrap(none), unwr
                     compile_to_bytes(text=source, target=target), expected, native=(3, 7),
                 )
 
+    def test_captured_values_stay_compiled_through_moves_returns_and_construction(self):
+        source = """
+struct Sample { amount }
+let current = 1.25
+let label = "live"
+fn update(next) {
+    let before = current
+    current = next
+    [before, Sample { amount: current }, some(current), ["label": label, "value": current]]
+}
+fn read() { return current }
+print(update(9223372036854775808), read())
+print(update(2.5), read())
+"""
+        expected = (
+            b"[1.25, Sample { amount: 9223372036854775808 }, some(9223372036854775808), "
+            b"[label: live, value: 9223372036854775808]] 9223372036854775808\n"
+            b"[9223372036854775808, Sample { amount: 2.5 }, some(2.5), [label: live, value: 2.5]] 2.5\n"
+        )
+        for target in ("debug", "release"):
+            with self.subTest(target=target):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=source, target=target), expected, native=(2, 4),
+                )
+
     def test_collection_construction_stays_compiled_across_collection(self):
         source = """
 fn build(key, alternate, value) {
