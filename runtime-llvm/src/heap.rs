@@ -139,8 +139,8 @@ impl Heap {
                 Object::Decimal(_) => "Number",
                 Object::Closure(_) => "Function",
                 Object::String(_) => "String",
-                Object::Enum { type_index: 0, .. } => "Option",
-                Object::Struct { type_index, .. } | Object::Enum { type_index, .. } => program
+                Object::Enum { type_index, .. } => enum_type_name(program, *type_index)?,
+                Object::Struct { type_index, .. } => program
                     .strings
                     .get(program.declared_type(*type_index)?.name)?,
                 Object::Vector(_) => "Vector",
@@ -300,18 +300,25 @@ impl Heap {
                 _ => None,
             };
         }
-        let ty = program.declared_type(type_index)?;
-        let TypeBody::Enum(variants) = &ty.body else {
-            return None;
-        };
-        let (variant_name, field_names) = variants.get(variant)?;
-        if field_names.len() != fields.len() {
-            return None;
-        }
-        if program.strings.get(ty.name)? == "Option"
-            && program.strings.get(*variant_name)? == "none"
-        {
-            return Some(Scalar::NONE);
+        if type_index == 2 && program.minor >= 4 {
+            RUNTIME_ERROR_VARIANTS.get(variant)?;
+            if fields.len() != 1 {
+                return None;
+            }
+        } else {
+            let ty = program.declared_type(type_index)?;
+            let TypeBody::Enum(variants) = &ty.body else {
+                return None;
+            };
+            let (variant_name, field_names) = variants.get(variant)?;
+            if field_names.len() != fields.len() {
+                return None;
+            }
+            if program.strings.get(ty.name)? == "Option"
+                && program.strings.get(*variant_name)? == "none"
+            {
+                return Some(Scalar::NONE);
+            }
         }
         self.allocate(
             Object::Enum {
@@ -496,6 +503,16 @@ impl Heap {
                 output.push_str("some(");
                 self.write_value_at(program, fields.first()?, output, path)?;
                 output.push(')');
+            }
+            Object::Enum {
+                type_index: 2,
+                variant,
+                fields,
+            } if program.minor >= 4 => {
+                let name = RUNTIME_ERROR_VARIANTS.get(*variant)?;
+                write!(output, "RuntimeError.{name} {{ message: ").ok()?;
+                self.write_value_at(program, fields.first()?, output, path)?;
+                output.push_str(" }");
             }
             Object::Struct { type_index, fields } => {
                 let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
@@ -894,6 +911,9 @@ impl Heap {
                 variant: 1,
                 ..
             } => return (key == "value").then_some(0),
+            Object::Enum { type_index: 2, .. } if program.minor >= 4 => {
+                return (key == "message").then_some(0);
+            }
             Object::Struct { type_index, .. } => {
                 let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
                     return None;

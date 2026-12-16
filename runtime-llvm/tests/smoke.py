@@ -1113,6 +1113,7 @@ print(label(1.5), label(100000000000000000000), label(-6), label("c"), label("z"
             Instr("loadk", (0, (0, 1))),
             Instr("loadk", (1, (0, 1))),
             Instr("enum", (0, 1, ((0, 1),), (0, 1))),
+            Instr("enum", (2, 0, ((0, 1),), (0, 1))),
         ]:
             code.extend([
                 setup,
@@ -1147,8 +1148,9 @@ print(label(1.5), label(100000000000000000000), label(-6), label("c"), label("z"
             b"[false, false, false, false, false, false, false]\n"
             b"[false, false, true, false, false, false, false]\n"
             b"[false, false, true, false, false, false, false]\n"
+            b"[false, false, false, false, true, false, true]\n"
         )
-        self.compare_direct_runners(artifact, expected, native=(1, 5))
+        self.compare_direct_runners(artifact, expected, native=(1, 6))
 
     def test_unmatched_patterns_preserve_output_and_location_without_fallback(self):
         for source, position in [
@@ -1994,6 +1996,31 @@ print(labeled(updated))
             b"reading=Reading.Value { amount: 9223372036854775808 }\n"
         )
         self.compare_direct_runners(compile_to_bytes(text=source), expected)
+
+    def test_runtime_error_values_stay_compiled(self):
+        source = """
+fn make_error() { RuntimeError.DivisionByZero { message: "division" } }
+fn describe(value) {
+    match value {
+        RuntimeError.DivisionByZero { message } => { message }
+        RuntimeError.Internal { message } => { message }
+        _ => { "other" }
+    }
+}
+let error = make_error()
+let alias = error
+let duplicate = make_error()
+print(error == alias, error == duplicate)
+error.message = "updated"
+print(error, alias.message, describe(error), describe(duplicate))
+print(describe(RuntimeError.Internal { message: "internal" }), describe(none))
+"""
+        expected = (
+            b"true false\n"
+            b"RuntimeError.DivisionByZero { message: updated } updated updated division\n"
+            b"internal other\n"
+        )
+        self.compare_direct_runners(compile_to_bytes(text=source), expected, native=(2, 6))
 
     def test_implicit_option_construction_matching_and_formatting_match_all_runners(self):
         source = """

@@ -5,8 +5,8 @@
 | **Weighted P13 estimate** | **21%** |
 | Current phase | P13.2 semantics in progress |
 | Completed phase gates | 1 of 5 |
-| Catalog status | 405 partial, 969 missing, 0 complete |
-| Rows with LLVM fixture evidence | 252 of 1,374 |
+| Catalog status | 407 partial, 967 missing, 0 complete |
+| Rows with LLVM fixture evidence | 256 of 1,374 |
 | Reference VM fallback allowed at release | No |
 | Last reviewed | 2026-12-16 |
 
@@ -198,6 +198,12 @@ need direct coverage.
 ABI version 7 constructs structs, user enums, and implicit `Option` values
 from frame-local operands in compiled functions. JIT and AOT fixtures cover
 fresh identity and managed fields through allocation loops.
+
+The same aggregate helpers now construct explicit `RuntimeError` values.
+JIT and AOT fixtures cover the `DivisionByZero` and `Internal` variants,
+the `message` field, identity, default formatting, and variant and type
+matching. The next handler slice is to transfer an explicit thrown value
+to the matching catch arm in the same frame.
 
 ABI version 8 adds vector and map construction from frame-local operands.
 JIT and AOT fixtures cover empty and nested collections, fresh identity,
@@ -521,6 +527,10 @@ the compressed Rust fallback, and the standalone Rust bundle is
 58 ms cold to render the home page, and 41 ms warm and 75 ms cold for
 OpenAPI. These are whole-process fallback timings. Direct Rust execution
 of the same release bytecode took about 15 ms and 36 ms respectively.
+
+After adding explicit `RuntimeError` values, the fresh release
+`--render /` probe still reached the handler check and exited with
+`program has exception handlers` when fallback was unavailable.
 
 Keep the current phase estimates and exit-gate status in the progress
 sheet at the top of this checklist. Use completed inventory rows and exit
