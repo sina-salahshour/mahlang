@@ -43,7 +43,7 @@ cli.toolchain.test.filter	0		<filter> nargs=?	partial	mah/llvm_vm.py			Entry poi
 cli.toolchain.test.help	0		-h,--help nargs=0	partial	mah/llvm_vm.py			Entry point or configuration is present; direct parity across its argument and error variants is unverified
 cli.toolchain.test.timeout	0		--timeout	partial	mah/llvm_vm.py			Entry point or configuration is present; direct parity across its argument and error variants is unverified
 cli.toolchain.test.vm	0		--vm choices=python,rust,llvm	partial	mah/llvm_vm.py			Entry point or configuration is present; direct parity across its argument and error variants is unverified
-error.kind.ArgumentError	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.kind.ArgumentError	4		message	partial	runtime-llvm/src/native.rs::ValueNative::evaluate	test_native_string_code_point_reports_type_and_length_errors	Terminal code_point length diagnostics with preceding output and source position	Catchable ArgumentError and other argument errors remain open
 error.kind.DivisionByZero	4		message	partial	runtime-llvm/src/native.rs::Binary	test_numeric_errors_preserve_output_and_location_without_fallback	Direct terminal errors for division, integer division, remainder, and zero to a negative power	Checked error handling remains open
 error.kind.IndexOutOfRange	4		message	partial	runtime-llvm/src/heap.rs::Heap	test_collection_errors_preserve_output_and_location_without_fallback	Terminal diagnostics for fractional and out-of-range Vector writes	Other bounds failures and checked errors remain open
 error.kind.InputError	4		message	missing				The LLVM backend does not implement this complete observable runtime error path directly

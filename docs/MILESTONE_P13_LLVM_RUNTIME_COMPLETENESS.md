@@ -5,8 +5,8 @@
 | **Weighted P13 estimate** | **21%** |
 | Current phase | P13.2 semantics in progress |
 | Completed phase gates | 1 of 5 |
-| Catalog status | 425 partial, 949 missing, 0 complete |
-| Rows with LLVM fixture evidence | 267 of 1,374 |
+| Catalog status | 432 partial, 942 missing, 0 complete |
+| Rows with LLVM fixture evidence | 273 of 1,374 |
 | Reference VM fallback allowed at release | No |
 | Last reviewed | 2026-12-16 |
 
@@ -276,6 +276,13 @@ ABI version 18 shares the native call path between `value.type_name` and
 and reuses immutable one-character strings within each split. Fixtures
 cover collection during the split, terminal type errors, and a Unicode
 `std:csv` parse on both LLVM runners.
+
+`string.code_point` uses the same helper and returns a compact integer
+for one Unicode scalar. JIT and AOT fixtures cover supplementary values,
+combining marks, and terminal diagnostics for non-String inputs and
+incorrect lengths. The Unicode `std:url.parse` fixture runs directly on
+JIT. The AOT image reached its 64-function limit before emitting
+`url.parse`.
 
 ### Decoder and instruction execution
 
@@ -548,8 +555,8 @@ bundle contains the compressed Rust fallback, and the standalone Rust bundle is
 OpenAPI. These are whole-process fallback timings. Direct Rust execution
 of the same release bytecode took about 15 ms and 36 ms respectively.
 
-After adding `string.chars`, both `--render /` and `--openapi` on a
-fresh release artifact stop at `string.code_point` with fallback
+After adding `string.code_point`, both `--render /` and `--openapi` on a
+fresh release artifact stop at `hooks.of` with fallback
 disabled. This is the first unsupported native declaration in the
 preflight check for the same demo and dependency revisions.
 

@@ -103,7 +103,7 @@ extern.http.new_promise	11		internal native=promise.new params=() ->Promise<Unkn
 extern.http.settle	11		internal native=promise.resolve params=(promise:Promise<Unknown>,value:Unknown) ->Bool	missing				No direct implementation for promise.resolve
 extern.http.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 extern.json.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars			Primitive implemented; wrapper and wider module parity remain open
-extern.json.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
+extern.json.code_point	7		internal native=string.code_point params=(c:String) ->Number	partial	runtime-llvm/src/native.rs::ValueNative::evaluate			Primitive implemented; wrapper and wider module parity remain open
 extern.json.fields	7		internal native=value.fields params=(value:Unknown) ->Unknown	missing				No direct implementation for value.fields
 extern.json.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
 extern.json.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
@@ -150,7 +150,7 @@ extern.reflect.native_signature	14		internal native=reflect.signature params=(f:
 extern.reflect.native_type_of	14		internal native=reflect.type_of params=(value:Unknown) ->Type<Unknown>	missing				No direct implementation for reflect.type_of
 extern.reflect.native_variant	7		internal native=value.variant params=(value:Unknown) ->Unknown	missing				No direct implementation for value.variant
 extern.regex.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars			Primitive implemented; wrapper and wider module parity remain open
-extern.regex.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
+extern.regex.code_point	7		internal native=string.code_point params=(c:String) ->Number	partial	runtime-llvm/src/native.rs::ValueNative::evaluate			Primitive implemented; wrapper and wider module parity remain open
 extern.regex.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
 extern.regex.native_find	9		internal native=regex.find params=(source:String,text:String,start:Number) ->Unknown	missing				No direct implementation for regex.find
 extern.regex.native_find_all	9		internal native=regex.find_all params=(source:String,text:String) ->Vector<Vector<Unknown>>	missing				No direct implementation for regex.find_all
@@ -190,8 +190,8 @@ extern.thread.native_try_recv	21		internal native=thread.channel_try_recv params
 extern.thread.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 extern.time.monotonic_ms	11		internal native=time.monotonic_ms params=() ->Number	missing				No direct implementation for time.monotonic_ms
 extern.time.now_ms	11		internal native=time.now_ms params=() ->Number	missing				No direct implementation for time.now_ms
-extern.url.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars			Primitive implemented; wrapper and wider module parity remain open
-extern.url.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
+extern.url.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars	test_url_parses_unicode_in_jit_without_fallback	Unicode URL parsing invokes the wrapper on JIT	AOT URL coverage is blocked by its compiled function limit
+extern.url.code_point	7		internal native=string.code_point params=(c:String) ->Number	partial	runtime-llvm/src/native.rs::ValueNative::evaluate	test_url_parses_unicode_in_jit_without_fallback	Unicode URL parsing invokes the wrapper on JIT	AOT URL coverage is blocked by its compiled function limit
 extern.url.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 scheduler.await	0		await non-Promise-error pending-suspend settled-result failed-rethrow waiter-order	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
 scheduler.detach_eager	0		detach same-vm function/method expression positional/keyword run-until-suspension	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
@@ -570,21 +570,21 @@ service.time.now	11		module-abi fn params=() ->Number	missing				The compiled st
 service.time.parse	11		module-abi fn params=(text:String,pattern:String) ->DateTime!TimeError	missing				The compiled std:time module reaches fallback at time.now_ms
 service.time.parse_iso	11		module-abi fn params=(text:String) ->DateTime!TimeError	missing				The compiled std:time module reaches fallback at time.now_ms
 service.time.utc	11		module-abi fn params=(timestamp:Number) ->DateTime	missing				The compiled std:time module reaches fallback at time.now_ms
-service.url.Url	17		module-abi struct fields=(scheme:String,username:String,password:String,host:String,port:Unknown,path:String,query:Unknown,fragment:Unknown)	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.Printable.to_string	17		module-abi instance params=(self:_) ->_	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.inherent.authority	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.inherent.effective_port	17		module-abi instance params=(self:_) ->Unknown	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.inherent.origin	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.inherent.query_pairs	17		module-abi instance params=(self:_) ->Vector<Vector<String>>!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.inherent.request_target	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.inherent.resolve	17		module-abi instance params=(self:_,reference:String) ->Url!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.Url.inherent.with_query	17		module-abi instance params=(self:_,params:Unknown) ->Url	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.UrlError	17		module-abi struct fields=(kind:String,text:String,description:String)	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.UrlError.Error.message	17		module-abi instance params=(self:_) ->String	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.decode	17		module-abi fn params=(text:String) ->String!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.default_port	17		module-abi fn params=(scheme:String) ->Unknown	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.encode	17		module-abi fn params=(text:String,safe?:String) ->String	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.encode_query	17		module-abi fn params=(params:Unknown) ->String	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.is_valid	17		module-abi fn params=(text:String) ->Bool	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.parse	17		module-abi fn params=(text:String) ->Url!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
-service.url.parse_query	17		module-abi fn params=(query:String) ->Vector<Vector<String>>!UrlError	missing				The compiled std:url module reaches fallback at exception handlers
+service.url.Url	17		module-abi struct fields=(scheme:String,username:String,password:String,host:String,port:Unknown,path:String,query:Unknown,fragment:Unknown)	partial	mah/std/url.mh::Url	test_url_parses_unicode_in_jit_without_fallback	Reads host and Unicode path from a parsed URL on JIT	Remaining fields, methods and AOT parity need verification
+service.url.Url.Printable.to_string	17		module-abi instance params=(self:_) ->_	missing				Direct parity for this URL surface remains open
+service.url.Url.inherent.authority	17		module-abi instance params=(self:_) ->String	missing				Direct parity for this URL surface remains open
+service.url.Url.inherent.effective_port	17		module-abi instance params=(self:_) ->Unknown	missing				Direct parity for this URL surface remains open
+service.url.Url.inherent.origin	17		module-abi instance params=(self:_) ->String	missing				Direct parity for this URL surface remains open
+service.url.Url.inherent.query_pairs	17		module-abi instance params=(self:_) ->Vector<Vector<String>>!UrlError	missing				Direct parity for this URL surface remains open
+service.url.Url.inherent.request_target	17		module-abi instance params=(self:_) ->String	missing				Direct parity for this URL surface remains open
+service.url.Url.inherent.resolve	17		module-abi instance params=(self:_,reference:String) ->Url!UrlError	missing				Direct parity for this URL surface remains open
+service.url.Url.inherent.with_query	17		module-abi instance params=(self:_,params:Unknown) ->Url	missing				Direct parity for this URL surface remains open
+service.url.UrlError	17		module-abi struct fields=(kind:String,text:String,description:String)	missing				Direct parity for this URL surface remains open
+service.url.UrlError.Error.message	17		module-abi instance params=(self:_) ->String	missing				Direct parity for this URL surface remains open
+service.url.decode	17		module-abi fn params=(text:String) ->String!UrlError	missing				Direct parity for this URL surface remains open
+service.url.default_port	17		module-abi fn params=(scheme:String) ->Unknown	missing				Direct parity for this URL surface remains open
+service.url.encode	17		module-abi fn params=(text:String,safe?:String) ->String	missing				Direct parity for this URL surface remains open
+service.url.encode_query	17		module-abi fn params=(params:Unknown) ->String	missing				Direct parity for this URL surface remains open
+service.url.is_valid	17		module-abi fn params=(text:String) ->Bool	missing				Direct parity for this URL surface remains open
+service.url.parse	17		module-abi fn params=(text:String) ->Url!UrlError	partial	mah/std/url.mh::parse	test_url_parses_unicode_in_jit_without_fallback	An absolute URL with a Unicode path parses directly on JIT	AOT URL coverage is blocked by its compiled function limit; other inputs and failures remain open
+service.url.parse_query	17		module-abi fn params=(query:String) ->Vector<Vector<String>>!UrlError	missing				Direct parity for this URL surface remains open

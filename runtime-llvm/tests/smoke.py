@@ -2248,6 +2248,86 @@ print(csv.parse("key,value\\naccent,é🌿\\n"))
             "[[key, value], [accent, é🌿]]\n".encode(),
         )
 
+    def test_native_string_code_point_stays_compiled(self):
+        samples = ["\0", "A", "é", "\u0301", "🌿", "\U0010ffff"]
+        code = [
+            Instr("loadk", (0, (0, 0))),
+            Instr("native", (1, ((0, 0),), (0, 0))),
+            Instr("native", (0, ((0, 0),), None)),
+            Instr("closure", (1, (0, 1))),
+        ]
+        for index in range(len(samples)):
+            code.extend([
+                Instr("loadk", (index, (0, 0))),
+                Instr("call", ((0, 1), ((0, 0),))),
+                Instr("retval", ((0, 0),)),
+                Instr("native", (0, ((0, 0),), None)),
+            ])
+        code.append(Instr("halt"))
+        entry = len(code)
+        code.extend([
+            Instr("native", (1, ((0, 0),), None)),
+            Instr("retval", ((0, 0),)),
+            Instr("ret", ((0, 0),)),
+        ])
+        artifact = encode(Program(
+            minor=7,
+            strings=["io.print", "string.code_point", "text", *samples],
+            constants=[Const(TAG_STR, index) for index in range(3, 3 + len(samples))],
+            types=[],
+            natives=[NativeRef(0, 1), NativeRef(1, 1)],
+            functions=[FunctionDecl(0, 2, 0, params=[]),
+                       FunctionDecl(entry, 1, 1, params=[(2, False)])],
+            code=code,
+        ))
+        self.compare_direct_runners(
+            artifact, b"0\n0\n65\n233\n769\n127807\n1114111\n", native=(1, len(samples))
+        )
+
+    def test_native_string_code_point_reports_type_and_length_errors(self):
+        cases = [
+            (Const(TAG_FALSE), "expected a String, got Bool"),
+            (Const(TAG_STR, 5), "expected one character, got 0"),
+            (Const(TAG_STR, 6), "expected one character, got 3"),
+        ]
+        for value, message in cases:
+            with self.subTest(message=message):
+                artifact = encode(Program(
+                    minor=7,
+                    strings=["io.print", "string.code_point", "before", "main.mh", "value", "", "e\u0301🌿"],
+                    constants=[Const(TAG_STR, 2), value],
+                    types=[],
+                    natives=[NativeRef(0, 1), NativeRef(1, 1)],
+                    functions=[FunctionDecl(0, 2, 0, params=[]),
+                               FunctionDecl(6, 1, 1, params=[(4, False)])],
+                    code=[
+                        Instr("loadk", (0, (0, 0))),
+                        Instr("native", (0, ((0, 0),), None)),
+                        Instr("loadk", (1, (0, 0))),
+                        Instr("closure", (1, (0, 1))),
+                        Instr("call", ((0, 1), ((0, 0),))),
+                        Instr("halt"),
+                        Instr("native", (1, ((0, 0),), (0, 0))),
+                        Instr("ret", ((0, 0),)),
+                    ],
+                    debug=DebugInfo(files=[3], runs=[(0, 0, 1, 1), (6, 0, 5, 3)]),
+                ))
+                self.compare_direct_runners(
+                    artifact, b"before\n",
+                    error=f"RuntimeError: code_point: {message} at position #5:3\n".encode(),
+                )
+
+    def test_url_parses_unicode_in_jit_without_fallback(self):
+        source = """
+import url from "std:url"
+let parsed = url.parse("https://example.com/é🌿")
+print(parsed.host, parsed.path)
+"""
+        result = self.compare(compile_to_bytes(text=source, target="release"), no_fallback=True)
+        self.assertEqual(
+            (result.returncode, result.stdout), (0, "example.com /é🌿\n".encode())
+        )
+
     def test_implicit_option_construction_matching_and_formatting_match_all_runners(self):
         source = """
 fn unwrap_or_zero(argument) {

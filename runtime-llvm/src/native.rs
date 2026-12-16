@@ -46,6 +46,7 @@ impl NativeFunction {
             "io.write" => Self::Write,
             "value.type_name" => Self::Value(ValueNative::TypeName),
             "string.chars" => Self::Value(ValueNative::StringChars),
+            "string.code_point" => Self::Value(ValueNative::StringCodePoint),
             _ => return None,
         })
     }
@@ -55,6 +56,7 @@ impl NativeFunction {
 pub(crate) enum ValueNative {
     TypeName,
     StringChars,
+    StringCodePoint,
 }
 
 impl ValueNative {
@@ -66,21 +68,42 @@ impl ValueNative {
         roots: impl IntoIterator<Item = Scalar>,
         pc: usize,
     ) -> Execution<ScalarValue> {
-        let handle = match self {
+        let result = match self {
             Self::TypeName => heap.allocate_type_name(program, value, roots)?,
-            Self::StringChars => {
-                let Some(string) = value.small().filter(|&value| heap.string(value).is_some())
+            Self::StringChars | Self::StringCodePoint => {
+                let split = matches!(self, Self::StringChars);
+                let Some((handle, string)) = value
+                    .small()
+                    .and_then(|handle| Some((handle, heap.string_object(handle)?)))
                 else {
                     let type_name = heap.dispatch_type(program, value)?;
+                    let name = if split { "chars" } else { "code_point" };
                     return Some(Err(RuntimeFault {
                         pc,
-                        message: format!("chars: expected a String, got {type_name}"),
+                        message: format!("{name}: expected a String, got {type_name}"),
                     }));
                 };
-                heap.allocate_string_chars(string, roots)?
+                if split {
+                    heap.allocate_string_chars(handle, roots)?
+                } else {
+                    let mut chars = string.text.chars();
+                    let (Some(ch), None) = (chars.next(), chars.next()) else {
+                        return Some(Err(RuntimeFault {
+                            pc,
+                            message: format!(
+                                "code_point: expected one character, got {}",
+                                string.char_count()
+                            ),
+                        }));
+                    };
+                    Scalar {
+                        payload: i64::from(u32::from(ch)),
+                        tag: Scalar::NUMBER_TAG,
+                    }
+                }
             }
         };
-        Some(Ok(ScalarValue::Small(handle)))
+        Some(Ok(ScalarValue::Small(result)))
     }
 }
 
