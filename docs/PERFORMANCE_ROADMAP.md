@@ -470,6 +470,19 @@ A versioned extension ABI for separately distributed third-party native
 packages remains a follow-up. Package tree shaking and selective linking
 can be measured independently of the P13 completeness estimate.
 
+### P15 Browser WebAssembly
+
+**Status:** planned after native LLVM work. Add a browser AOT target that
+reuses the Mah compiler, LLVM lowering, and portable runtime code. Ship a
+WebAssembly module with a small JavaScript loader, and apply P14 tree
+shaking and selective linking to the browser entry points.
+
+The first application milestone is to render Night Shelf's home page in
+a browser, compare its output with native LLVM, and record compressed
+Wasm and JavaScript size, time to first render, and warm render time.
+The HTTP listener stays on the native server. The browser interface and
+implementation details will be decided when this milestone starts.
+
 ### P9 LLVM backend
 
 Build a separate LLVM runtime in [`runtime-llvm/`](../runtime-llvm/README.md)

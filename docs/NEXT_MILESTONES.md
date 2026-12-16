@@ -5,6 +5,9 @@ work. The [LLVM completeness checklist](MILESTONE_P13_LLVM_RUNTIME_COMPLETENESS.
 tracks P13, including the Mahtab and Night Shelf application benchmark.
 [P14](PERFORMANCE_ROADMAP.md#p14-tree-shaking-and-lean-aot-bundles) covers
 tree shaking and selective AOT linking.
+[P15](PERFORMANCE_ROADMAP.md#p15-browser-webassembly) adds a browser
+WebAssembly target after the native LLVM work, using Night Shelf's offline
+renderer as the first application benchmark.
 
 The following topics carry forward the remaining work from the
 [earlier milestone audit](_archive/NEXT_PHASES.md#milestone-audit).
