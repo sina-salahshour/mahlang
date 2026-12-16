@@ -78,7 +78,7 @@ extern.bytes.native_from_base64	17		internal native=bytes.from_base64 params=(te
 extern.bytes.native_from_hex	17		internal native=bytes.from_hex params=(text:String) ->Option<Bytes>	missing				No direct implementation for bytes.from_hex
 extern.bytes.native_from_vector	17		internal native=bytes.from_vector params=(items:Vector<Number>) ->Bytes	missing				No direct implementation for bytes.from_vector
 extern.bytes.native_new	17		internal native=bytes.new params=(size:Number,fill:Number) ->Bytes	missing				No direct implementation for bytes.new
-extern.csv.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.csv.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars	test_csv_parses_unicode_without_fallback	Unicode CSV parsing invokes the wrapper on JIT and AOT	Catchable TypeMismatch and other CSV caller paths remain open
 extern.fs.native_append_bytes	17		internal native=fs.append_bytes params=(path:String,data:Bytes) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.append_bytes
 extern.fs.native_append_text	12		internal native=fs.append_text params=(path:String,text:String) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.append_text
 extern.fs.native_close	12		internal native=fs.close params=(id:Number) ->Promise<Vector<Unknown>>	missing				No direct implementation for fs.close
@@ -102,7 +102,7 @@ extern.fs.native_write_text	12		internal native=fs.write_text params=(path:Strin
 extern.http.new_promise	11		internal native=promise.new params=() ->Promise<Unknown>	missing				No direct implementation for promise.new
 extern.http.settle	11		internal native=promise.resolve params=(promise:Promise<Unknown>,value:Unknown) ->Bool	missing				No direct implementation for promise.resolve
 extern.http.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
-extern.json.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.json.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars			Primitive implemented; wrapper and wider module parity remain open
 extern.json.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
 extern.json.fields	7		internal native=value.fields params=(value:Unknown) ->Unknown	missing				No direct implementation for value.fields
 extern.json.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
@@ -149,7 +149,7 @@ extern.reflect.native_set_type	16		internal native=hooks.set_type params=(t:Type
 extern.reflect.native_signature	14		internal native=reflect.signature params=(f:Unknown) ->Vector<Unknown>	missing				No direct implementation for reflect.signature
 extern.reflect.native_type_of	14		internal native=reflect.type_of params=(value:Unknown) ->Type<Unknown>	missing				No direct implementation for reflect.type_of
 extern.reflect.native_variant	7		internal native=value.variant params=(value:Unknown) ->Unknown	missing				No direct implementation for value.variant
-extern.regex.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.regex.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars			Primitive implemented; wrapper and wider module parity remain open
 extern.regex.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
 extern.regex.from_code_point	7		internal native=string.from_code_point params=(n:Number) ->String	missing				No direct implementation for string.from_code_point
 extern.regex.native_find	9		internal native=regex.find params=(source:String,text:String,start:Number) ->Unknown	missing				No direct implementation for regex.find
@@ -190,7 +190,7 @@ extern.thread.native_try_recv	21		internal native=thread.channel_try_recv params
 extern.thread.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 extern.time.monotonic_ms	11		internal native=time.monotonic_ms params=() ->Number	missing				No direct implementation for time.monotonic_ms
 extern.time.now_ms	11		internal native=time.now_ms params=() ->Number	missing				No direct implementation for time.now_ms
-extern.url.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	missing				No direct implementation for string.chars
+extern.url.chars	7		internal native=string.chars params=(s:String) ->Vector<String>	partial	runtime-llvm/src/heap.rs::Heap::allocate_string_chars			Primitive implemented; wrapper and wider module parity remain open
 extern.url.code_point	7		internal native=string.code_point params=(c:String) ->Number	missing				No direct implementation for string.code_point
 extern.url.type_name	7		internal native=value.type_name params=(value:Unknown) ->String	partial	runtime-llvm/src/heap.rs::Heap::allocate_type_name			Primitive implemented for supported LLVM values; wrapper and wider module parity remain open
 scheduler.await	0		await non-Promise-error pending-suspend settled-result failed-rethrow waiter-order	missing				Task scheduling and Promise event delivery have no direct LLVM implementation
@@ -265,15 +265,15 @@ service.collections.Set.inherent.of	4		module-abi static params=(values:Vector<T
 service.collections.Set.inherent.remove	4		module-abi instance params=(self:_,x:T) ->Bool	missing				The compiled std:collections module reaches fallback at method registration
 service.collections.Set.inherent.to_vector	4		module-abi instance params=(self:_) ->Vector<T>	missing				The compiled std:collections module reaches fallback at method registration
 service.collections.Set.inherent.union	4		module-abi instance params=(self:_,other:Set<T>) ->Set<T>	missing				The compiled std:collections module reaches fallback at method registration
-service.csv.CsvError	7		module-abi struct fields=(message:String,line:Number)	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.CsvError.Error.message	7		module-abi instance params=(self:_) ->String	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.FromCsvRow	7		module-abi trait methods=(from_csv_row)	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.FromCsvRow.from_csv_row	7		module-abi trait-required params=(row:Map<String,String>) ->Self	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.column	7		module-abi fn params=(row:Map<String,String>,name:String) ->String!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.parse	7		module-abi fn params=(text:String,delimiter?:String) ->Vector<Vector<String>>!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.parse_records	7		module-abi fn params=(text:String,delimiter?:String) ->Vector<Map<String,String>>!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.stringify	7		module-abi fn params=(rows:Vector<Vector<Unknown>>,delimiter?:String) ->String!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
-service.csv.stringify_records	7		module-abi fn params=(records:Vector<Map<String,Unknown>>,delimiter?:String,columns?:Unknown) ->String!CsvError	missing				The compiled std:csv module reaches fallback at string.chars
+service.csv.CsvError	7		module-abi struct fields=(message:String,line:Number)	missing				Direct parity for this CSV surface remains open
+service.csv.CsvError.Error.message	7		module-abi instance params=(self:_) ->String	missing				Direct parity for this CSV surface remains open
+service.csv.FromCsvRow	7		module-abi trait methods=(from_csv_row)	missing				Direct parity for this CSV surface remains open
+service.csv.FromCsvRow.from_csv_row	7		module-abi trait-required params=(row:Map<String,String>) ->Self	missing				Direct parity for this CSV surface remains open
+service.csv.column	7		module-abi fn params=(row:Map<String,String>,name:String) ->String!CsvError	missing				Direct parity for this CSV surface remains open
+service.csv.parse	7		module-abi fn params=(text:String,delimiter?:String) ->Vector<Vector<String>>!CsvError	partial	mah/std/csv.mh::parse	test_csv_parses_unicode_without_fallback	Unicode CSV rows parse through the standard-library entry point on JIT and AOT	Quoted and malformed cells, alternate delimiters, and error propagation still need direct parity
+service.csv.parse_records	7		module-abi fn params=(text:String,delimiter?:String) ->Vector<Map<String,String>>!CsvError	missing				Direct parity for this CSV surface remains open
+service.csv.stringify	7		module-abi fn params=(rows:Vector<Vector<Unknown>>,delimiter?:String) ->String!CsvError	missing				Direct parity for this CSV surface remains open
+service.csv.stringify_records	7		module-abi fn params=(records:Vector<Map<String,Unknown>>,delimiter?:String,columns?:Unknown) ->String!CsvError	missing				Direct parity for this CSV surface remains open
 service.fs.File	17		module-abi struct fields=(id:Number,path:String,mode:String)	missing				The compiled std:fs module reaches fallback at exception handlers
 service.fs.File.Printable.to_string	17		module-abi instance params=(self:_) ->_	missing				The compiled std:fs module reaches fallback at exception handlers
 service.fs.File.inherent.close	17		module-abi instance params=(self:_) ->_!FsError	missing				The compiled std:fs module reaches fallback at exception handlers

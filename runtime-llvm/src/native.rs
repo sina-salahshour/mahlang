@@ -32,7 +32,7 @@ const FUNCTION_LIMIT: usize = 64;
 pub(crate) enum NativeFunction {
     Print,
     Write,
-    TypeName,
+    Value(ValueNative),
 }
 
 impl NativeFunction {
@@ -44,9 +44,43 @@ impl NativeFunction {
         Some(match program.strings.get(native.name)?.as_str() {
             "io.print" => Self::Print,
             "io.write" => Self::Write,
-            "value.type_name" => Self::TypeName,
+            "value.type_name" => Self::Value(ValueNative::TypeName),
+            "string.chars" => Self::Value(ValueNative::StringChars),
             _ => return None,
         })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ValueNative {
+    TypeName,
+    StringChars,
+}
+
+impl ValueNative {
+    pub(crate) fn evaluate(
+        self,
+        program: &Program,
+        heap: &mut Heap,
+        value: &ScalarValue,
+        roots: impl IntoIterator<Item = Scalar>,
+        pc: usize,
+    ) -> Execution<ScalarValue> {
+        let handle = match self {
+            Self::TypeName => heap.allocate_type_name(program, value, roots)?,
+            Self::StringChars => {
+                let Some(string) = value.small().filter(|&value| heap.string(value).is_some())
+                else {
+                    let type_name = heap.dispatch_type(program, value)?;
+                    return Some(Err(RuntimeFault {
+                        pc,
+                        message: format!("chars: expected a String, got {type_name}"),
+                    }));
+                };
+                heap.allocate_string_chars(string, roots)?
+            }
+        };
+        Some(Ok(ScalarValue::Small(handle)))
     }
 }
 
@@ -113,7 +147,8 @@ enum Instruction<S> {
         recv: S,
         arg: Option<S>,
     },
-    TypeName {
+    ValueNative {
+        op: ValueNative,
         src: S,
         dest: Option<S>,
     },
@@ -727,16 +762,15 @@ fn decode_instruction<S>(
         RawInstr::Ret { value } => Instruction::Return {
             slot: slot(*value)?,
         },
-        RawInstr::Native { native, args, dest }
-            if matches!(
-                NativeFunction::decode(program, *native),
-                Some(NativeFunction::TypeName)
-            ) =>
-        {
+        RawInstr::Native { native, args, dest } => {
+            let NativeFunction::Value(op) = NativeFunction::decode(program, *native)? else {
+                return None;
+            };
             let [src] = args.as_slice() else {
                 return None;
             };
-            Instruction::TypeName {
+            Instruction::ValueNative {
+                op,
                 src: slot(*src)?,
                 dest: match dest {
                     Some(dest) => Some(slot(*dest)?),
@@ -1027,12 +1061,13 @@ fn resume(
                 }
             }
             Instruction::ReturnValue { dest } => write!(dest, retval.as_ref()?.clone()),
-            Instruction::TypeName { src, dest } => {
-                let value = ScalarValue::Small(heap.allocate_type_name(
-                    program,
-                    &read!(src),
-                    frame.roots(retval.as_ref()),
-                )?);
+            Instruction::ValueNative { op, src, dest } => {
+                let value = read!(src);
+                let value =
+                    match op.evaluate(program, heap, &value, frame.roots(retval.as_ref()), pc)? {
+                        Ok(value) => value,
+                        Err(fault) => return Some(Err(fault)),
+                    };
                 if let Some(dest) = dest {
                     write!(dest, value);
                 } else {
@@ -1107,8 +1142,8 @@ fn emit_ir(
                 Instruction::StringMethod { .. } => {
                     emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL_METHOD, slots);
                 }
-                Instruction::TypeName { .. } => {
-                    emit_instruction_helper(&mut ir, pc, frame_count, abi::TYPE_NAME, slots);
+                Instruction::ValueNative { .. } => {
+                    emit_instruction_helper(&mut ir, pc, frame_count, abi::VALUE_NATIVE, slots);
                 }
                 Instruction::Struct { .. }
                 | Instruction::Enum { .. }
@@ -1269,8 +1304,8 @@ fn emit_ir(
             Instruction::MethodCall => {
                 emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL_METHOD, slots);
             }
-            Instruction::TypeName { .. } => {
-                emit_instruction_helper(&mut ir, pc, frame_count, abi::TYPE_NAME, slots);
+            Instruction::ValueNative { .. } => {
+                emit_instruction_helper(&mut ir, pc, frame_count, abi::VALUE_NATIVE, slots);
             }
             Instruction::Call => {
                 emit_instruction_helper(&mut ir, pc, frame_count, abi::CALL, slots);

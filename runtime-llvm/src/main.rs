@@ -656,13 +656,19 @@ fn run(
                         if output.len() > OUTPUT_LIMIT {
                             return None;
                         }
-                        Scalar::NONE
+                        ScalarValue::Small(Scalar::NONE)
                     }
-                    NativeFunction::TypeName => {
-                        heap.allocate_type_name(program, value, frame.roots(Some(&retval)))?
-                    }
+                    NativeFunction::Value(op) => match op.evaluate(
+                        program,
+                        &mut heap,
+                        value,
+                        frame.roots(Some(&retval)),
+                        pc,
+                    )? {
+                        Ok(value) => value,
+                        Err(fault) => return Some(Err(fault)),
+                    },
                 };
-                let value = ScalarValue::Small(value);
                 if let Some(dest) = dest {
                     frame.write(&mut heap, *dest, value)?;
                 } else {

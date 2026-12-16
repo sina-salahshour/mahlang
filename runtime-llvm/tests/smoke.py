@@ -2174,6 +2174,80 @@ print(add(4))
         ))
         self.compare_direct_runners(artifact, b"Bool\nString\n", native=(1, 1))
 
+    def test_native_string_chars_preserves_code_points_across_collection(self):
+        samples = ["aé🌿e\u0301\u200d🌿", "".join(chr(0x4E00 + i) for i in range(160))]
+        code = [
+            Instr("loadk", (0, (0, 0))),
+            Instr("native", (1, ((0, 0),), (0, 1))),
+            Instr("native", (1, ((0, 0),), (0, 2))),
+            Instr("eq", ((0, 1), (0, 2), (0, 2))),
+            Instr("native", (0, ((0, 1),), None)),
+            Instr("native", (0, ((0, 2),), None)),
+            Instr("closure", (1, (0, 2))),
+        ]
+        for index in range(1, len(samples) + 1):
+            code.extend([
+                Instr("loadk", (index, (0, 0))),
+                Instr("call", ((0, 2), ((0, 0),))),
+                Instr("retval", ((0, 1),)),
+                Instr("native", (0, ((0, 1),), None)),
+            ])
+        code.append(Instr("halt"))
+        entry = len(code)
+        code.extend([
+            Instr("native", (1, ((0, 0),), None)),
+            Instr("retval", ((0, 0),)),
+            Instr("ret", ((0, 0),)),
+        ])
+        artifact = encode(Program(
+            minor=7,
+            strings=["io.print", "string.chars", "text", "", *samples],
+            constants=[Const(TAG_STR, index) for index in range(3, 4 + len(samples))],
+            types=[],
+            natives=[NativeRef(0, 1), NativeRef(1, 1)],
+            functions=[FunctionDecl(0, 3, 0, params=[]),
+                       FunctionDecl(entry, 1, 1, params=[(2, False)])],
+            code=code,
+        ))
+        expected = "[]\nfalse\n" + "".join(f"[{', '.join(sample)}]\n" for sample in samples)
+        self.compare_direct_runners(artifact, expected.encode(), native=(1, len(samples)))
+
+    def test_native_string_chars_reports_type_errors_with_source_location(self):
+        artifact = encode(Program(
+            minor=7,
+            strings=["io.print", "string.chars", "before", "main.mh", "value"],
+            constants=[Const(TAG_STR, 2), Const(TAG_NONE)],
+            types=[],
+            natives=[NativeRef(0, 1), NativeRef(1, 1)],
+            functions=[FunctionDecl(0, 2, 0, params=[]),
+                       FunctionDecl(6, 1, 1, params=[(4, False)])],
+            code=[
+                Instr("loadk", (0, (0, 0))),
+                Instr("native", (0, ((0, 0),), None)),
+                Instr("loadk", (1, (0, 0))),
+                Instr("closure", (1, (0, 1))),
+                Instr("call", ((0, 1), ((0, 0),))),
+                Instr("halt"),
+                Instr("native", (1, ((0, 0),), (0, 0))),
+                Instr("ret", ((0, 0),)),
+            ],
+            debug=DebugInfo(files=[3], runs=[(0, 0, 1, 1), (6, 0, 5, 3)]),
+        ))
+        self.compare_direct_runners(
+            artifact, b"before\n",
+            error=b"RuntimeError: chars: expected a String, got Option at position #5:3\n",
+        )
+
+    def test_csv_parses_unicode_without_fallback(self):
+        source = """
+import csv from "std:csv"
+print(csv.parse("key,value\\naccent,é🌿\\n"))
+"""
+        self.compare_direct_runners(
+            compile_to_bytes(text=source, target="release"),
+            "[[key, value], [accent, é🌿]]\n".encode(),
+        )
+
     def test_implicit_option_construction_matching_and_formatting_match_all_runners(self):
         source = """
 fn unwrap_or_zero(argument) {

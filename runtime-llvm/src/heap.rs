@@ -1,6 +1,7 @@
 //! Nonmoving tracing heap for the standalone runtime.
 
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::ops::Range;
 
 use mah_vm::decimal::Decimal;
@@ -277,6 +278,34 @@ impl Heap {
             display_type(self.dispatch_type(program, value)?)
         };
         self.allocate_string(name, roots)
+    }
+
+    pub(crate) fn allocate_string_chars(
+        &mut self,
+        value: Scalar,
+        roots: impl IntoIterator<Item = Scalar>,
+    ) -> Option<Scalar> {
+        let string = self.string_object(value)?;
+        let mut items = Vec::with_capacity(string.char_count());
+        let text = string.text.clone();
+        self.with_roots(roots, |heap| {
+            let mut chars = HashMap::new();
+            for ch in text.chars() {
+                let handle = if let Some(&handle) = chars.get(&ch) {
+                    handle
+                } else {
+                    // Reuse equal characters in this split and keep them live
+                    // while allocating the rest of the vector's elements.
+                    let mut utf8 = [0; 4];
+                    let string = ManagedString::new(ch.encode_utf8(&mut utf8));
+                    let handle = heap.allocate(Object::String(string), chars.values().copied())?;
+                    chars.insert(ch, handle);
+                    handle
+                };
+                items.push(ScalarValue::Small(handle));
+            }
+            heap.allocate_vector(items, std::iter::empty())
+        })
     }
 
     pub(crate) fn allocate_struct(
