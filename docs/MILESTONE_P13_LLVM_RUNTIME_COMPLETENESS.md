@@ -170,6 +170,12 @@ without unwinding the compiled frame on success. A counted loop
 that overflows a compact integer continues in native code with a Decimal.
 Direct error diagnostics and compiled lowering of nested calls remain open.
 
+Struct and enum fields preserve exact Decimals and callable values through
+mutation and aliasing. Both LLVM runners have parity fixtures for default
+structural formatting and for construction and matching of implicit
+`Option` variants. Field-operation diagnostics, cyclic formatting, and
+custom `Printable` behavior still need direct coverage.
+
 ### Decoder and instruction execution
 
 - [ ] Execute every validated instruction and operand shape for all

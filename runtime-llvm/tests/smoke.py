@@ -1467,6 +1467,47 @@ print(update(node, "after"), alias.value)
         )
         self.assertEqual(result.stdout, b"after after\n")
 
+    def test_records_preserve_decimal_and_callable_fields_and_print_structurally(self):
+        source = """
+struct Sample { amount, callback }
+enum Reading { Value { amount }, Empty }
+fn increment(x) { x + 1 }
+fn revise(sample, value) {
+    sample.amount = value
+    Reading.Value { amount: sample.amount }
+}
+fn labeled(value) { "reading=" + value }
+let sample = Sample { amount: 1.25, callback: increment }
+let alias = sample
+print(sample)
+let updated = revise(sample, 9223372036854775808)
+print(updated, alias.callback(4))
+print([alias, Reading.Empty], ["amount": alias.amount], [:])
+print(labeled(updated))
+"""
+        expected = (
+            b"Sample { amount: 1.25, callback: <fn increment> }\n"
+            b"Reading.Value { amount: 9223372036854775808 } 5\n"
+            b"[Sample { amount: 9223372036854775808, callback: <fn increment> }, Reading.Empty] "
+            b"[amount: 9223372036854775808] [:]\n"
+            b"reading=Reading.Value { amount: 9223372036854775808 }\n"
+        )
+        self.compare_direct_runners(compile_to_bytes(text=source), expected)
+
+    def test_implicit_option_construction_matching_and_formatting_match_all_runners(self):
+        source = """
+fn unwrap_or_zero(argument) {
+    match argument {
+        some(number) => { number }
+        none => { 0 }
+    }
+}
+let match_index = "a🌿b".index_of("🌿")
+let missing = "a🌿b".index_of("absent")
+print(match_index, missing, some(1.25), unwrap_or_zero(match_index), unwrap_or_zero(missing))
+"""
+        self.compare_direct_runners(compile_to_bytes(text=source), b"some(1) none some(1.25) 1 0\n")
+
 
 if __name__ == "__main__":
     unittest.main()

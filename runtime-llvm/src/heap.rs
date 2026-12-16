@@ -39,12 +39,12 @@ enum Object {
     String(ManagedString),
     Struct {
         type_index: usize,
-        fields: Vec<Scalar>,
+        fields: Vec<ScalarValue>,
     },
     Enum {
         type_index: usize,
         variant: usize,
-        fields: Vec<Scalar>,
+        fields: Vec<ScalarValue>,
     },
     Vector(Vec<ScalarValue>),
     Map(Vec<(ScalarValue, ScalarValue)>),
@@ -137,6 +137,7 @@ impl Heap {
                 Object::Decimal(_) => "Number",
                 Object::Closure(_) => "Function",
                 Object::String(_) => "String",
+                Object::Enum { type_index: 0, .. } => "Option",
                 Object::Struct { type_index, .. } | Object::Enum { type_index, .. } => program
                     .strings
                     .get(program.declared_type(*type_index)?.name)?,
@@ -263,7 +264,7 @@ impl Heap {
         &mut self,
         program: &Program,
         type_index: usize,
-        fields: Vec<Scalar>,
+        fields: Vec<ScalarValue>,
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<Scalar> {
         let TypeBody::Struct(names) = &program.declared_type(type_index)?.body else {
@@ -280,9 +281,23 @@ impl Heap {
         program: &Program,
         type_index: usize,
         variant: usize,
-        fields: Vec<Scalar>,
+        fields: Vec<ScalarValue>,
         roots: impl IntoIterator<Item = Scalar>,
     ) -> Option<Scalar> {
+        if type_index == 0 {
+            return match (variant, fields.len()) {
+                (0, 0) => Some(Scalar::NONE),
+                (1, 1) => self.allocate(
+                    Object::Enum {
+                        type_index,
+                        variant,
+                        fields,
+                    },
+                    roots,
+                ),
+                _ => None,
+            };
+        }
         let ty = program.declared_type(type_index)?;
         let TypeBody::Enum(variants) = &ty.body else {
             return None;
@@ -343,7 +358,9 @@ impl Heap {
     ) -> Option<Scalar> {
         if self.live >= self.threshold {
             let edges = match &object {
-                Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields.clone(),
+                Object::Struct { fields, .. } | Object::Enum { fields, .. } => {
+                    fields.iter().filter_map(ScalarValue::small).collect()
+                }
                 Object::Vector(items) => items.iter().filter_map(ScalarValue::small).collect(),
                 Object::Map(pairs) => pairs
                     .iter()
@@ -410,8 +427,163 @@ impl Heap {
         }
     }
 
+    pub(crate) fn write_value(
+        &self,
+        program: &Program,
+        value: &ScalarValue,
+        output: &mut String,
+    ) -> Option<()> {
+        self.write_value_at(program, value, output, &mut Vec::new())
+    }
+
+    fn write_value_at(
+        &self,
+        program: &Program,
+        value: &ScalarValue,
+        output: &mut String,
+        path: &mut Vec<usize>,
+    ) -> Option<()> {
+        use std::fmt::Write as _;
+
+        let type_name = self.dispatch_type(program, value)?;
+        if self.methods.overrides_printable(type_name) {
+            return None;
+        }
+        let value = match value {
+            ScalarValue::Decimal(value) => {
+                output.push_str(&value.format());
+                return Some(());
+            }
+            ScalarValue::Small(value) if value.tag != Scalar::HANDLE_TAG => {
+                return value.write(output);
+            }
+            ScalarValue::Small(value) => *value,
+        };
+        let object = self.object(value)?;
+        match object {
+            Object::String(string) => {
+                output.push_str(&string.text);
+                return Some(());
+            }
+            Object::Decimal(value) => {
+                output.push_str(&value.format());
+                return Some(());
+            }
+            Object::Closure(closure) => {
+                let function = program.functions.get(closure.function)?;
+                if let Some(name) = function.name {
+                    write!(output, "<fn {}>", program.strings.get(name)?).ok()?;
+                } else {
+                    output.push_str("<fn>");
+                }
+                return Some(());
+            }
+            _ => {}
+        }
+        let index = handle_index(value)?;
+        if path.len() == 128 || path.contains(&index) {
+            return None;
+        }
+        path.push(index);
+        match object {
+            Object::Enum {
+                type_index: 0,
+                variant: 1,
+                fields,
+            } => {
+                output.push_str("some(");
+                self.write_value_at(program, fields.first()?, output, path)?;
+                output.push(')');
+            }
+            Object::Struct { type_index, fields } => {
+                let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
+                    return None;
+                };
+                output.push_str(display_type(type_name));
+                self.write_fields(program, names, fields, output, path)?;
+            }
+            Object::Enum {
+                type_index,
+                variant,
+                fields,
+            } => {
+                let TypeBody::Enum(variants) = &program.declared_type(*type_index)?.body else {
+                    return None;
+                };
+                let (name, names) = variants.get(*variant)?;
+                let name = program.strings.get(*name)?;
+                if type_name == "Option" && name == "some" {
+                    output.push_str("some(");
+                    let index = names.iter().position(|name| {
+                        program
+                            .strings
+                            .get(*name)
+                            .is_some_and(|name| name == "value")
+                    })?;
+                    self.write_value_at(program, fields.get(index)?, output, path)?;
+                    output.push(')');
+                } else {
+                    write!(output, "{}.{name}", display_type(type_name)).ok()?;
+                    if !fields.is_empty() {
+                        self.write_fields(program, names, fields, output, path)?;
+                    }
+                }
+            }
+            Object::Vector(items) => {
+                output.push('[');
+                for (index, item) in items.iter().enumerate() {
+                    if index != 0 {
+                        output.push_str(", ");
+                    }
+                    self.write_value_at(program, item, output, path)?;
+                }
+                output.push(']');
+            }
+            Object::Map(pairs) => {
+                output.push('[');
+                if pairs.is_empty() {
+                    output.push(':');
+                }
+                for (index, (key, value)) in pairs.iter().enumerate() {
+                    if index != 0 {
+                        output.push_str(", ");
+                    }
+                    self.write_value_at(program, key, output, path)?;
+                    output.push_str(": ");
+                    self.write_value_at(program, value, output, path)?;
+                }
+                output.push(']');
+            }
+            _ => return None,
+        }
+        path.pop();
+        Some(())
+    }
+
+    fn write_fields(
+        &self,
+        program: &Program,
+        names: &[usize],
+        fields: &[ScalarValue],
+        output: &mut String,
+        path: &mut Vec<usize>,
+    ) -> Option<()> {
+        output.push_str(" { ");
+        for (index, (&name, field)) in names.iter().zip(fields).enumerate() {
+            if index != 0 {
+                output.push_str(", ");
+            }
+            output.push_str(program.strings.get(name)?);
+            output.push_str(": ");
+            self.write_value_at(program, field, output, path)?;
+        }
+        output.push_str(" }");
+        Some(())
+    }
+
     pub(crate) fn vector_join(
         &mut self,
+        program: &Program,
         recv: Scalar,
         separator: Option<&ScalarValue>,
         roots: impl IntoIterator<Item = Scalar>,
@@ -429,7 +601,7 @@ impl Heap {
             if index != 0 {
                 output.push_str(&separator);
             }
-            item.write(self, &mut output)?;
+            self.write_value(program, item, &mut output)?;
         }
         let value = self.allocate_string(&output, roots)?;
         Some(ScalarValue::Small(value))
@@ -524,31 +696,16 @@ impl Heap {
         }
         if let ("index_of", [part]) = (name, args) {
             let part = self.string(part.small()?)?;
-            let option_type = (0..program.types.len() + 16).find(|index| {
-                program
-                    .declared_type(*index)
-                    .and_then(|ty| program.strings.get(ty.name))
-                    .is_some_and(|name| name == "Option")
-            })?;
-            let TypeBody::Enum(variants) = &program.declared_type(option_type)?.body else {
-                return None;
-            };
             if let Some(byte_position) = text.find(part) {
-                let variant = variants.iter().position(|(name, _)| {
-                    program
-                        .strings
-                        .get(*name)
-                        .is_some_and(|name| name == "some")
-                })?;
                 let position = i64::try_from(text[..byte_position].chars().count()).ok()?;
                 let value = self.allocate_enum(
                     program,
-                    option_type,
-                    variant,
-                    vec![Scalar {
+                    0,
+                    1,
+                    vec![ScalarValue::Small(Scalar {
                         payload: position,
                         tag: Scalar::NUMBER_TAG,
-                    }],
+                    })],
                     roots,
                 )?;
                 return Some(ScalarValue::Small(value));
@@ -730,6 +887,11 @@ impl Heap {
 
     fn field_index(&self, program: &Program, value: Scalar, key: &str) -> Option<usize> {
         let names = match self.object(value)? {
+            Object::Enum {
+                type_index: 0,
+                variant: 1,
+                ..
+            } => return (key == "value").then_some(0),
             Object::Struct { type_index, .. } => {
                 let TypeBody::Struct(names) = &program.declared_type(*type_index)?.body else {
                     return None;
@@ -753,7 +915,12 @@ impl Heap {
             .position(|index| program.strings.get(*index).is_some_and(|name| name == key))
     }
 
-    pub(crate) fn get_field(&self, program: &Program, recv: Scalar, name: usize) -> Option<Scalar> {
+    pub(crate) fn get_field(
+        &self,
+        program: &Program,
+        recv: Scalar,
+        name: usize,
+    ) -> Option<ScalarValue> {
         self.named_field(program, recv, program.strings.get(name)?)
     }
 
@@ -762,13 +929,13 @@ impl Heap {
         program: &Program,
         recv: Scalar,
         name: &str,
-    ) -> Option<Scalar> {
+    ) -> Option<ScalarValue> {
         let index = self.field_index(program, recv, name)?;
         let fields = match self.object(recv)? {
             Object::Struct { fields, .. } | Object::Enum { fields, .. } => fields,
             _ => return None,
         };
-        fields.get(index).copied()
+        fields.get(index).cloned()
     }
 
     pub(crate) fn set_field(
@@ -776,7 +943,7 @@ impl Heap {
         program: &Program,
         recv: Scalar,
         name: usize,
-        value: Scalar,
+        value: ScalarValue,
     ) -> Option<()> {
         let index = self.field_index(program, recv, program.strings.get(name)?)?;
         let fields = match self.objects.get_mut(handle_index(recv)?)?.as_mut()? {
@@ -881,33 +1048,19 @@ impl Heap {
         type_index: usize,
         variant: usize,
     ) -> Option<bool> {
+        let target = enum_variant_name(program, type_index, variant)?;
         if recv.tag == Scalar::NONE.tag && recv.payload == Scalar::NONE.payload {
-            let ty = program.declared_type(type_index)?;
-            let TypeBody::Enum(variants) = &ty.body else {
-                return Some(false);
-            };
-            return Some(
-                program.strings.get(ty.name)? == "Option"
-                    && variants.get(variant).is_some_and(|(name, _)| {
-                        program
-                            .strings
-                            .get(*name)
-                            .is_some_and(|name| name == "none")
-                    }),
-            );
+            return Some(target == ("Option", "none"));
         }
         let Some(Object::Enum {
-            type_index: actual_type,
-            variant: actual_variant,
+            type_index,
+            variant,
             ..
         }) = self.object(recv)
         else {
             return Some(false);
         };
-        Some(
-            program.declared_type(*actual_type)?.name == program.declared_type(type_index)?.name
-                && *actual_variant == variant,
-        )
+        Some(enum_variant_name(program, *type_index, *variant)? == target)
     }
 
     pub(crate) fn matches_type(
@@ -916,6 +1069,9 @@ impl Heap {
         recv: Scalar,
         type_index: usize,
     ) -> Option<bool> {
+        if type_index == 0 {
+            return Some(self.dispatch_type(program, &ScalarValue::Small(recv))? == "Option");
+        }
         let expected = program.declared_type(type_index)?;
         match &expected.body {
             TypeBody::Struct(_) => self.matches_struct(program, recv, type_index),
@@ -929,7 +1085,13 @@ impl Heap {
                 else {
                     return Some(false);
                 };
-                Some(program.declared_type(*actual)?.name == expected.name)
+                if *actual == 0 {
+                    return Some(program.strings.get(expected.name)? == "Option");
+                }
+                Some(
+                    program.strings.get(program.declared_type(*actual)?.name)?
+                        == program.strings.get(expected.name)?,
+                )
             }
         }
     }
@@ -958,7 +1120,7 @@ impl Heap {
         while let Some(index) = pending.pop() {
             match &self.objects[index] {
                 Some(Object::Struct { fields, .. } | Object::Enum { fields, .. }) => {
-                    for &edge in fields {
+                    for edge in fields.iter().filter_map(ScalarValue::small) {
                         mark(edge, &mut marked, &mut pending);
                     }
                 }
@@ -1017,6 +1179,29 @@ impl Heap {
             .push(Some(Object::String(ManagedString::new(&value.text))));
         handle(index).unwrap()
     }
+}
+
+fn enum_variant_name(program: &Program, type_index: usize, variant: usize) -> Option<(&str, &str)> {
+    if type_index == 0 {
+        return Some(("Option", ["none", "some"].get(variant)?));
+    }
+    let ty = program.declared_type(type_index)?;
+    let TypeBody::Enum(variants) = &ty.body else {
+        return None;
+    };
+    Some((
+        program.strings.get(ty.name)?,
+        program.strings.get(variants.get(variant)?.0)?,
+    ))
+}
+
+fn display_type(name: &str) -> &str {
+    name.strip_prefix("__mah_m")
+        .and_then(|name| name.split_once('_'))
+        .filter(|(index, source)| {
+            !index.is_empty() && !source.is_empty() && index.bytes().all(|b| b.is_ascii_digit())
+        })
+        .map_or(name, |(_, source)| source)
 }
 
 fn handle(index: usize) -> Option<Scalar> {

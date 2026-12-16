@@ -112,6 +112,7 @@ enum Instruction<S> {
         variant: usize,
         dest: S,
     },
+    MatchFail,
     MatchRange {
         value: S,
         lo: Option<S>,
@@ -192,6 +193,7 @@ impl Binary {
 
     pub(crate) fn evaluate(
         self,
+        program: &Program,
         a: &ScalarValue,
         b: &ScalarValue,
         heap: &mut Heap,
@@ -286,10 +288,12 @@ impl Binary {
             }
         }
         if matches!(self, Self::Add)
-            && let (ScalarValue::Small(a), ScalarValue::Small(b)) = (a, b)
-            && let (Some(a), Some(b)) = (heap.string(*a), heap.string(*b))
+            && (a.small().and_then(|value| heap.string(value)).is_some()
+                || b.small().and_then(|value| heap.string(value)).is_some())
         {
-            let joined = format!("{a}{b}");
+            let mut joined = String::new();
+            heap.write_value(program, a, &mut joined)?;
+            heap.write_value(program, b, &mut joined)?;
             return Some(ScalarValue::Small(
                 heap.allocate_string(&joined, roots.iter().copied())?,
             ));
@@ -389,7 +393,7 @@ fn region(
             }
         })?;
         match decoded {
-            Instruction::Return { .. } => {}
+            Instruction::Return { .. } | Instruction::MatchFail => {}
             Instruction::Jump { target } => pending.push(target),
             Instruction::JumpFalse { target, .. } | Instruction::JumpIfSet { target, .. } => {
                 pending.push(target);
@@ -555,6 +559,7 @@ fn decode_instruction<S>(
             variant: *variant,
             dest: slot(*dest)?,
         },
+        RawInstr::MatchFail => Instruction::MatchFail,
         RawInstr::MatchRange {
             value,
             lo,
@@ -661,7 +666,7 @@ fn resume(
             Instruction::Binary { op, a, b, dest } => {
                 let (left, right) = (read!(a), read!(b));
                 let roots = frame.roots(retval.as_ref()).collect::<Vec<_>>();
-                write!(dest, op.evaluate(&left, &right, heap, &roots)?);
+                write!(dest, op.evaluate(program, &left, &right, heap, &roots)?);
             }
             Instruction::Jump { target } => {
                 pc = target;
@@ -746,7 +751,7 @@ fn resume(
                 };
                 let fields = values
                     .iter()
-                    .map(|&addr| frame.read(heap, addr)?.small())
+                    .map(|&addr| frame.read(heap, addr))
                     .collect::<Option<Vec<_>>>()?;
                 let handle = heap.allocate_struct(
                     program,
@@ -764,7 +769,7 @@ fn resume(
             } => {
                 let fields = values
                     .into_iter()
-                    .map(|addr| frame.read(heap, addr)?.small())
+                    .map(|addr| frame.read(heap, addr))
                     .collect::<Option<Vec<_>>>()?;
                 let value = heap.allocate_enum(
                     program,
@@ -793,6 +798,7 @@ fn resume(
                     heap.matches_enum(program, read!(recv).small()?, type_index, variant)?;
                 write!(dest, ScalarValue::boolean(matched));
             }
+            Instruction::MatchFail => return None,
             Instruction::MatchRange {
                 value,
                 lo,
@@ -844,13 +850,10 @@ fn resume(
                 write!(dest, ScalarValue::Small(value));
             }
             Instruction::GetField { recv, name, dest } => {
-                write!(
-                    dest,
-                    ScalarValue::Small(heap.get_field(program, read!(recv).small()?, name)?)
-                );
+                write!(dest, heap.get_field(program, read!(recv).small()?, name)?);
             }
             Instruction::SetField { recv, name, src } => {
-                heap.set_field(program, read!(recv).small()?, name, read!(src).small()?)?;
+                heap.set_field(program, read!(recv).small()?, name, read!(src))?;
             }
             Instruction::ReturnValue { dest } => write!(dest, retval.as_ref()?.clone()),
             Instruction::Return { slot } => {
@@ -919,6 +922,7 @@ fn emit_ir(
             Instruction::Enum { .. }
             | Instruction::MatchStruct { .. }
             | Instruction::MatchEnum { .. }
+            | Instruction::MatchFail
             | Instruction::MatchRange { .. }
             | Instruction::MatchType { .. }
             | Instruction::Vector { .. }

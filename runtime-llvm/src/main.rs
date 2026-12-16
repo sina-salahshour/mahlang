@@ -368,7 +368,8 @@ fn run(
             RawInstr::BinOp { op, a, b, dest } => {
                 let (left, right) = (frame.get(slot(*a)?)?.clone(), frame.get(slot(*b)?)?.clone());
                 let roots = frame.roots(Some(&retval)).collect::<Vec<_>>();
-                let value = Binary::decode(op)?.evaluate(&left, &right, &mut heap, &roots)?;
+                let value =
+                    Binary::decode(op)?.evaluate(program, &left, &right, &mut heap, &roots)?;
                 *frame.get_mut(slot(*dest)?)? = value;
             }
             instruction @ (RawInstr::CallMethod { .. }
@@ -460,7 +461,7 @@ fn run(
             } => {
                 let fields = values
                     .iter()
-                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .map(|addr| frame.get(slot(*addr)?).cloned())
                     .collect::<Option<Vec<_>>>()?;
                 let handle =
                     heap.allocate_struct(program, *type_idx, fields, frame.roots(Some(&retval)))?;
@@ -474,7 +475,7 @@ fn run(
             } => {
                 let fields = values
                     .iter()
-                    .map(|addr| frame.get(slot(*addr)?)?.small())
+                    .map(|addr| frame.get(slot(*addr)?).cloned())
                     .collect::<Option<Vec<_>>>()?;
                 let value = heap.allocate_enum(
                     program,
@@ -487,14 +488,14 @@ fn run(
             }
             RawInstr::GetField { obj, field, dest } => {
                 let value = heap.get_field(program, frame.get(slot(*obj)?)?.small()?, *field)?;
-                *frame.get_mut(slot(*dest)?)? = ScalarValue::Small(value);
+                *frame.get_mut(slot(*dest)?)? = value;
             }
             RawInstr::SetField { obj, field, src } => {
                 heap.set_field(
                     program,
                     frame.get(slot(*obj)?)?.small()?,
                     *field,
-                    frame.get(slot(*src)?)?.small()?,
+                    frame.get(slot(*src)?)?.clone(),
                 )?;
             }
             RawInstr::MatchStruct {
@@ -575,7 +576,7 @@ fn run(
                 let [value] = args.as_slice() else {
                     return None;
                 };
-                frame.get(slot(*value)?)?.write(&heap, &mut output)?;
+                heap.write_value(program, frame.get(slot(*value)?)?, &mut output)?;
                 if program.strings[program.natives.get(*native)?.name] == "io.print" {
                     output.push('\n');
                 }

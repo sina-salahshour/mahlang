@@ -210,7 +210,7 @@ impl MethodRegistry {
                 .small()
                 .and_then(|recv| heap.named_field(program, recv, call.name))
         {
-            return Some(Target::Registered(heap.closure(field)?, false));
+            return Some(Target::Registered(heap.closure(field.small()?)?, false));
         }
         match target? {
             Target::Registered(_, false) => None,
@@ -280,7 +280,9 @@ pub(crate) fn call_native(
         (None, "remove", [key]) => heap.map_remove(recv, key)?,
         (None, "keys", []) => ScalarValue::Small(heap.map_keys(recv, roots)?),
         (None, "values", []) => ScalarValue::Small(heap.map_values(recv, roots)?),
-        (None, "join", args) if args.len() <= 1 => heap.vector_join(recv, args.first(), roots)?,
+        (None, "join", args) if args.len() <= 1 => {
+            heap.vector_join(program, recv, args.first(), roots)?
+        }
         (None, method, args) => {
             if let Some(operation) = StringMethod::decode(method) {
                 let recv = heap.string_object(recv)?;
@@ -299,7 +301,7 @@ pub(crate) fn call_native(
         }
         (Some("Printable"), "to_string", []) => {
             let mut output = String::new();
-            call.recv.write(heap, &mut output)?;
+            heap.write_value(program, &call.recv, &mut output)?;
             ScalarValue::Small(heap.allocate_string(&output, roots)?)
         }
         _ => return None,

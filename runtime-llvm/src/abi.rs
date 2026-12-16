@@ -138,7 +138,7 @@ pub(crate) unsafe extern "C" fn helper(
             let value = match (operation, ctx.program.code.get(pc)?) {
                 (BINARY, RawInstr::BinOp { op, .. }) => {
                     let right = ScalarValue::from_native(*slots.get(aux)?, ctx.heap);
-                    Binary::decode(op)?.evaluate(&left, &right, ctx.heap, slots)?
+                    Binary::decode(op)?.evaluate(ctx.program, &left, &right, ctx.heap, slots)?
                 }
                 (NEGATE, RawInstr::Neg { .. }) => {
                     ScalarValue::from_number(left.number()?.neg().ok()?)
