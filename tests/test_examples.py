@@ -49,6 +49,10 @@ class ExampleTests(unittest.TestCase):
         out = run_file(example_path("prime_numbers.mh"))
         self.assertEqual([int(n) for n in out.split()], PRIMES_UNDER_100)
 
+    def test_standard_io(self):
+        out = run_file(example_path("standard_io.mh"), stdin="Ada\n")
+        self.assertEqual(out, "Name? Hello, Ada!\n")
+
     def test_decimal_to_binary(self):
         # M33: `input` prints its prompt and reads a String.
         out = run_file(example_path("decimal_to_binary.mh"), stdin="13")

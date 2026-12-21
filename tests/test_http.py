@@ -249,7 +249,7 @@ class StartTlsArgumentTests(unittest.TestCase):
 
 class BytecodeTests(unittest.TestCase):
     def test_minor(self):
-        self.assertEqual(MINOR, 22)
+        self.assertEqual(MINOR, 23)
         self.assertEqual(NATIVE_ARITIES["socket.start_tls"], 3)
         self.assertEqual(NATIVE_SINCE_MINOR["socket.start_tls"], 19)
         self.assertEqual(minor_of(HTTP + 'print(http.get)'), 20)

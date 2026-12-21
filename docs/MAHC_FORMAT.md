@@ -110,6 +110,8 @@ sections   (id u8, length varuint, payload bytes(length))*   until end of file
   *(1.22)* It writes 22 when the file lists any `thread.ref_*` native, which
   the current `std:thread` always does. The 1.21 shared-variable opcodes
   remain readable for existing bytecode.
+  *(1.23)* The standard-stream natives and `io.print_flush` require minor
+  23. The compiler emits `io.print_flush` for an explicit `flust` keyword.
 - **Required sections**, each present exactly once and in increasing id
   order: STRINGS (`0x01`), CONSTANTS (`0x02`), TYPES (`0x03`), NATIVES
   (`0x04`), FUNCTIONS (`0x05`), CODE (`0x06`), — in files with minor ≥ 1 —
@@ -324,6 +326,18 @@ Version 1.0 defines:
 | `thread.ref_new` | 1 | *(1.22)* strict-copy the initial value and return an opaque token for a fresh shared cell. Disallowed inside a transaction |
 | `thread.ref_get` | 1 | *(1.22)* token → the working value in the active transaction |
 | `thread.ref_set` | 2 | *(1.22)* token, value → replace the working value in the active transaction with a local copy and return `none` |
+| `io.print_flush` | 1 | *(1.23)* Bool → flush stdout if true, returning `none`; a non-Bool raises `RuntimeError.TypeMismatch` |
+| `io.stream_write` | 2 | *(1.23)* output stream name, String or Bytes → result Vector |
+| `io.stream_flush` | 1 | *(1.23)* output stream name → result Vector |
+| `io.stream_set_buffering` | 2 | *(1.23)* output stream name, mode → result Vector |
+| `io.stream_get_buffering` | 1 | *(1.23)* output stream name → result Vector containing the mode |
+| `io.stream_is_terminal` | 1 | *(1.23)* stream name → Bool |
+| `io.stream_discard` | 0 | *(1.23)* discard unread terminal input → result Vector |
+| `io.stream_read_line` | 1 | *(1.23)* prompt String → Promise of a result Vector containing the next UTF-8 line |
+| `io.stream_read_all` | 0 | *(1.23)* read UTF-8 stdin to EOF → Promise of a result Vector containing the text |
+| `io.stream_read_bytes` | 1 | *(1.23)* maximum byte count → Promise of a result Vector containing Bytes |
+| `io.stream_enter_raw` | 0 | *(1.23)* enter raw terminal input mode → result Vector |
+| `io.stream_leave_raw` | 0 | *(1.23)* restore terminal input mode → result Vector |
 | `math.sin` | 1 | sine of a Number (radians); the result is computed in IEEE-754 double precision and converted to Number via its shortest round-trip decimal text |
 | `math.cos` | 1 | cosine, same rules |
 | `time.sleep_async` | 1 | returns a new pending Promise that the scheduler settles with `none` after the argument's number of milliseconds (§6.4) |
@@ -435,6 +449,27 @@ doc `""`, `type_params` `[]`, `throws` `none`, and no default is constant;
 names, `has_default` and the shape of structs and enums (from TYPES) are
 still reported. `reflect.construct*` don't run hooks or validate types; the
 built-in enums `Option` and `RuntimeError` may be constructed too.
+
+The `(1.23)` standard-stream result Vector is `[true, value]` on success
+(`none` for operations with no result), or `[false, kind, description]` on
+failure. Stream names are `"stdin"`, `"stdout"`, and `"stderr"`. Output
+operations accept only the two output names. Buffering modes are
+`"unbuffered"`, `"line"`, and `"block"`. Line mode flushes through the last
+LF in a write and keeps any partial tail. Block mode flushes at 8192 bytes
+or more. Changing mode drains all pending buffers for that stream. An
+explicit flush drains the calling VM's pending data and flushes the
+underlying stream.
+
+The line read flushes stdout before queuing the read, strips an ending LF
+or CRLF, and reports `"end_of_input"` at EOF. Text reads preserve line
+endings and report `"invalid_utf8"` on invalid bytes. Byte reads accept a
+whole maximum from 0 to 2147483647 and may return fewer bytes. EOF or a zero
+request returns empty bytes. Reads share the legacy line reader's queue
+and settle on the requesting VM. Terminal discard and raw mode report
+`"not_terminal"` for redirected stdin on POSIX, `"busy"` while reads are
+pending, and `"unsupported"` where terminal control is unavailable. Raw
+mode is exclusive to a single active scope and is restored at run exit.
+The 1.23 I/O natives are all refused inside `atomic`.
 
 The `(1.12)` natives are `std:fs`'s. Each returns a pending Promise at once
 and does its blocking work off the VM's thread of execution, as an I/O
@@ -2054,6 +2089,7 @@ abandons any job VM still blocked and the process exits.
 - **1.22** adds the shared-cell natives behind `thread.ref` (§4.4 and §6.11).
   Current source uses `thread.ref` in place of `shared let`, and both VMs
   still accept compiled 1.21 files.
+- **1.23** adds standard-stream natives and the optional `print` flush (§4.4).
 - Planned growth, for orientation: error-set checking (the static
   checker's `throws` inference and "unhandled error" diagnostics -- M26),
   string utilities, filesystem, networking, and process natives.

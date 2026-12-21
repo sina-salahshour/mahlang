@@ -133,6 +133,7 @@ class RoundTripTests(unittest.TestCase):
                     "http_server.mh": 20,
                     # std:thread includes the 1.22 shared cell natives.
                     "threads.mh": 22,
+                    "standard_io.mh": 23,
                 }.get(name, 4)
                 self.assertEqual(data[:8], b"MAHC\x01\x00" + bytes([minor, 0]))
 

@@ -1093,16 +1093,16 @@ class _IoHub:
             self.sockets[socket_id] = entry
         return socket_id
 
-    def read_line(self, promise) -> None:
+    def read_line(self, promise, operation="legacy_line", limit=0) -> None:
         self.pending += 1
         if self.runtime is not None:
-            self.runtime.stdin.request(self.done, promise)
+            self.runtime.stdin.request(self.done, promise, operation, limit)
             return
-        from .thread_runtime import _StdinReader
+        from .stdio import StdinReader
 
         if self._own_stdin is None:
-            self._own_stdin = _StdinReader()
-        self._own_stdin.request(self.done, promise)
+            self._own_stdin = StdinReader()
+        self._own_stdin.request(self.done, promise, operation, limit)
 
     def close(self) -> None:
         if self._own_stdin is not None:
@@ -1136,6 +1136,7 @@ def _execute(linked: LinkedProgram, test_slot: int | None = None, deadline: floa
     finally:
         try:
             vt.out.flush()
+            vt.err.flush()
         finally:
             rt.shutdown()
             io.close()
@@ -1149,6 +1150,7 @@ def run_job(linked: LinkedProgram, rt, pool, job, vt):
     try:
         result = _execute_with(linked, io, None, None, vt, job)
         vt.out.flush()
+        vt.err.flush()
         return result
     finally:
         rt.forget_vm(vt)
@@ -1500,7 +1502,7 @@ def _execute_with(
             raise _Timeout()
         remaining = wake_time - time.monotonic()
         if remaining > 0:
-            out.flush()  # M44: a flush point
+            out.flush(implicit=True)  # M44: a flush point
             time.sleep(remaining)
         promise.resolve(NONE_VALUE)
         return True
@@ -1561,7 +1563,7 @@ def _execute_with(
             pass
         if not io.pending:
             return drain_next_timer()
-        out.flush()
+        out.flush(implicit=True)
         wait = None if not timers else max(0.0, timers[0][0] - time.monotonic())
         if wait is None and threads.internal:
             rt.about_to_block(threads)

@@ -94,6 +94,9 @@ the transaction opcodes `atomicbegin`/`atomicend`/`atomicabort`/`retry` (M45
 redefined the unreleased 1.21, replacing `lock`'s `sharedlock`/`sharedunlock`)
 and the `thread.*` natives behind std:thread (docs/MAHC_FORMAT.md
 #4.4/#4.6/#6.11).
+
+MAHC 1.23 adds the standard-stream natives and the explicit print flush
+(docs/MAHC_FORMAT.md #4.4).
 """
 
 from __future__ import annotations
@@ -106,7 +109,7 @@ MAGIC = b"MAHC"
 # `.mahc` extension).
 SHEBANG = b"#!/usr/bin/env -S mah runc\n"
 MAJOR = 1
-MINOR = 22
+MINOR = 23
 
 # -- section ids (docs/MAHC_FORMAT.md #3) -----------------------------------
 SEC_STRINGS = 0x01
@@ -190,6 +193,18 @@ def builtin_types_for(minor: int) -> tuple:
 NATIVE_ARITIES = {
     "io.print": 1,
     "io.write": 1,  # M16 (1.1)
+    "io.print_flush": 1,
+    "io.stream_write": 2,
+    "io.stream_flush": 1,
+    "io.stream_set_buffering": 2,
+    "io.stream_get_buffering": 1,
+    "io.stream_is_terminal": 1,
+    "io.stream_discard": 0,
+    "io.stream_read_line": 1,
+    "io.stream_read_all": 0,
+    "io.stream_read_bytes": 1,
+    "io.stream_enter_raw": 0,
+    "io.stream_leave_raw": 0,
     "io.input": 0,
     "math.sin": 1,
     "math.cos": 1,
@@ -326,6 +341,18 @@ NATIVE_ARITIES = {
 # "must not appear in a file whose minor version is 0"). Absent = present
 # since 1.0.
 NATIVE_SINCE_MINOR = {
+    "io.print_flush": 23,
+    "io.stream_write": 23,
+    "io.stream_flush": 23,
+    "io.stream_set_buffering": 23,
+    "io.stream_get_buffering": 23,
+    "io.stream_is_terminal": 23,
+    "io.stream_discard": 23,
+    "io.stream_read_line": 23,
+    "io.stream_read_all": 23,
+    "io.stream_read_bytes": 23,
+    "io.stream_enter_raw": 23,
+    "io.stream_leave_raw": 23,
     "io.write": 1,
     "math.tan": 5,
     "math.asin": 5,

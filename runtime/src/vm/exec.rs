@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use std::fmt;
-use std::io::{self, Read, Stdin, Write};
+use std::io::{self, Read, Stdin};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
@@ -570,9 +570,6 @@ pub struct Vm<'p> {
     return_register: Value,
     timers: BinaryHeap<TimerEntry>,
     timer_seq: u64,
-    /// M44 (docs/_archive/contracts/M44_threads.md #6.3): this VM's line buffer --
-    /// only whole lines reach the run's shared stdout, except at flush points.
-    line: Vec<u8>,
     stdin: Stdin,
     to_string_name: Rc<str>,
     /// M25: identifies the main task for `drive`'s "is this task the main
@@ -698,36 +695,31 @@ impl IoHub {
         });
     }
 
-    fn read_line(&mut self, rt: &ThreadRuntime, promise: Rc<RefCell<PromiseData>>) {
+    fn request_stdin(&mut self, rt: &ThreadRuntime, promise: Rc<RefCell<PromiseData>>, request: super::stdio::ReadRequest) {
         let id = self.next_id;
         self.next_id += 1;
         self.pending.insert(id, promise);
-        rt.request_line(id, self.done_tx.clone());
+        rt.stdin.request(id, self.done_tx.clone(), request);
     }
 }
 
 impl<'p> Vm<'p> {
-    /// M44 (docs/_archive/contracts/M44_threads.md #6.3): append to this VM's line
-    /// buffer; whole lines go to the shared stdout in one write.
-    pub fn write_stdout(&mut self, s: &str) {
-        self.line.extend_from_slice(s.as_bytes());
-        if s.as_bytes().contains(&b'\n') {
-            let pos = self.line.iter().rposition(|&b| b == b'\n').expect("just appended one");
-            let mut out = self.rt.stdout();
-            let _ = out.write_all(&self.line[..=pos]);
-            drop(out);
-            self.line.drain(..=pos);
-        }
+    pub fn write_stdout(&self, text: &str) {
+        let _ = self.rt.outputs.lock().unwrap().write_stdout(self.vm_id, text.as_bytes());
     }
-    /// A flush point: hand over everything left, then flush the shared stdout.
-    pub fn flush_stdout(&mut self) {
-        let mut out = self.rt.stdout();
-        if !self.line.is_empty() {
-            let _ = out.write_all(&self.line);
-            self.line.clear();
-        }
-        let _ = out.flush();
+
+    pub fn flush_stdout(&self) {
+        let _ = self.rt.outputs.lock().unwrap().flush_stdout(self.vm_id, false);
     }
+
+    fn flush_before_wait(&self) {
+        let _ = self.rt.outputs.lock().unwrap().flush_stdout(self.vm_id, true);
+    }
+
+    fn flush_output(&self) {
+        self.rt.outputs.lock().unwrap().flush_vm(self.vm_id);
+    }
+
     pub fn read_stdin_char(&self) -> Option<char> {
         read_stdin_char(&self.stdin)
     }
@@ -748,7 +740,8 @@ impl<'p> Vm<'p> {
                 std::thread::park();
             }
         }
-        self.flush_stdout();
+        self.flush_output();
+        self.rt.stdin.restore();
         if self.test_mode {
             let outcome = TestOutcome::new("failed", format!("the test called exit({code})"));
             eprint!("{}", outcome.format());
@@ -782,7 +775,11 @@ impl<'p> Vm<'p> {
     /// M33: settle `promise` with the next line of standard input (or fail
     /// it with EndOfInput), from the scheduler, later.
     pub fn read_line(&mut self, promise: Rc<RefCell<PromiseData>>) {
-        self.io.read_line(&self.rt, promise);
+        self.request_stdin(promise, super::stdio::ReadRequest::LegacyLine);
+    }
+
+    pub(super) fn request_stdin(&mut self, promise: Rc<RefCell<PromiseData>>, request: super::stdio::ReadRequest) {
+        self.io.request_stdin(&self.rt, promise, request);
     }
 
     // -- M44: runtime waits, copies, jobs (docs/_archive/contracts/M44_threads.md) ----
@@ -1696,7 +1693,7 @@ impl<'p> Vm<'p> {
         if self.io.pending.is_empty() {
             return self.drain_next_timer();
         }
-        self.flush_stdout();
+        self.flush_before_wait();
         let got = match self.timers.peek() {
             Some(t) => {
                 let wait = t.wake.saturating_duration_since(Instant::now());
@@ -1728,7 +1725,7 @@ impl<'p> Vm<'p> {
         let Some(TimerEntry { wake, seq: _, promise }) = self.timers.pop() else { return Ok(false) };
         let now = Instant::now();
         if wake > now {
-            self.flush_stdout();
+            self.flush_before_wait();
             std::thread::sleep(wake - now);
         }
         self.resolve_promise(&promise, Value::None)?;
@@ -2517,7 +2514,6 @@ fn new_vm<'p>(
         return_register: Value::None,
         timers: BinaryHeap::new(),
         timer_seq: 0,
-        line: Vec::new(),
         stdin: io::stdin(),
         to_string_name: Rc::from("to_string"),
         main_task,
@@ -2559,7 +2555,8 @@ fn run(
     let result = vm.run_main(main_task, &main_promise, &main_frame, test_slot);
     // M44: the shared stdout is no longer dropped with the VM -- flush it on
     // every way out, before an error reaches stderr.
-    vm.flush_stdout();
+    vm.flush_output();
+    vm.rt.stdin.restore();
     result
 }
 
@@ -2669,7 +2666,7 @@ pub(super) fn run_job(
     let dummy = value::new_task(0, value::new_frame(0, None), None);
     let mut vm = new_vm(linked, rt.clone(), vm_id, (thread.0, Rc::from(thread.1)), io, snapshot.env.clone(), dummy);
     let outcome = vm.run_job_body(job_id, snapshot);
-    vm.flush_stdout(); // a job's output precedes the settling of its Promise
+    vm.flush_output(); // a job's output precedes the settling of its Promise
     let (_tx, empty) = std::sync::mpsc::channel();
     let rx = std::mem::replace(&mut vm.io.done_rx, empty);
     (outcome, rx)

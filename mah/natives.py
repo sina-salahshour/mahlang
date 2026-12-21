@@ -592,3 +592,8 @@ NATIVES.update(_SOCKET_NATIVES)
 from .thread_natives import NATIVES as _THREAD_NATIVES  # noqa: E402
 
 NATIVES.update(_THREAD_NATIVES)
+
+# MAHC 1.23: standard streams.
+from .stdio import NATIVES as _STDIO_NATIVES  # noqa: E402
+
+NATIVES.update(_STDIO_NATIVES)

@@ -1527,12 +1527,9 @@ class Resolver:
             self._atomic_side_effect("print", stmt.position)
             for arg in stmt.args:
                 self.resolve_expr(arg)
-            # M16: `sep`/`end` keyword-only options -- expressions, resolved
-            # after the positional args like any trailing keyword argument.
-            if stmt.sep is not None:
-                self.resolve_expr(stmt.sep)
-            if stmt.end is not None:
-                self.resolve_expr(stmt.end)
+            for option in (stmt.sep, stmt.end, stmt.flust):
+                if option is not None:
+                    self.resolve_expr(option)
         elif isinstance(stmt, IfStmt):
             self.resolve_expr(stmt.cond)
             self.resolve_block(stmt.then)

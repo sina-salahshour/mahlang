@@ -1,0 +1,114 @@
+# std:io -- standard streams and terminal input.
+
+extern fn native_write(stream: String, data: Unknown) -> Vector<Unknown> = "io.stream_write"
+extern fn native_flush(stream: String) -> Vector<Unknown> = "io.stream_flush"
+extern fn native_set_buffering(stream: String, mode: String) -> Vector<
+    Unknown
+> = "io.stream_set_buffering"
+extern fn native_get_buffering(stream: String) -> Vector<Unknown> = "io.stream_get_buffering"
+extern fn native_is_terminal(stream: String) -> Bool = "io.stream_is_terminal"
+extern fn native_discard() -> Vector<Unknown> = "io.stream_discard"
+extern fn native_read_line(prompt: String) -> Promise<Vector<Unknown>> = "io.stream_read_line"
+extern fn native_read_all() -> Promise<Vector<Unknown>> = "io.stream_read_all"
+extern fn native_read_bytes(max_bytes: Number) -> Promise<Vector<Unknown>> = "io.stream_read_bytes"
+extern fn native_enter_raw() -> Vector<Unknown> = "io.stream_enter_raw"
+extern fn native_leave_raw() -> Vector<Unknown> = "io.stream_leave_raw"
+
+export enum Stream { Stdin, Stdout, Stderr }
+export enum Buffering { Unbuffered, LineBuffered, BlockBuffered }
+
+export struct IoError { kind: String, op: String, description: String }
+
+impl Error for IoError {
+    fn message(self) -> String { self.op + ": " + self.description }
+}
+
+fn stream_name(stream: Stream) -> String {
+    match stream {
+        Stream.Stdin => { "stdin" }
+        Stream.Stdout => { "stdout" }
+        Stream.Stderr => { "stderr" }
+    }
+}
+
+fn result(r: Vector<Unknown>, op: String) -> Unknown throws IoError {
+    if r[0] { return r[1] }
+    throw IoError { kind: r[1], op: op, description: r[2] }
+}
+
+## Read a UTF-8 line, stripping LF or CRLF. Flush the prompt before waiting.
+export fn read_line(prompt: String = "") -> String throws IoError | EndOfInput {
+    let r = native_read_line(prompt).await
+    if !r[0] {
+        if r[1] == "end_of_input" { throw EndOfInput { } }
+    }
+    result(r, "read_line")
+}
+
+## Read UTF-8 text through EOF, preserving line endings.
+export fn read_all() -> String throws IoError {
+    result(native_read_all().await, "read_all")
+}
+
+## Read up to max_bytes from stdin. An empty Bytes value means EOF or a zero limit.
+export fn read_bytes(max_bytes: Number) -> Bytes throws IoError {
+    result(native_read_bytes(max_bytes).await, "read_bytes")
+}
+
+## Write text to stdout or stderr.
+export fn write(text: String, stream: Stream = Stream.Stdout) throws IoError {
+    result(native_write(stream_name(stream), text), "write")
+}
+
+## Write text followed by a newline.
+export fn writeln(text: String, stream: Stream = Stream.Stdout) throws IoError {
+    result(native_write(stream_name(stream), text + "\n"), "writeln")
+}
+
+## Write bytes to stdout or stderr without encoding them.
+export fn write_bytes(data: Bytes, stream: Stream = Stream.Stdout) throws IoError {
+    result(native_write(stream_name(stream), data), "write_bytes")
+}
+
+## Flush buffered output for this VM to stdout or stderr.
+export fn flush(stream: Stream = Stream.Stdout) throws IoError {
+    result(native_flush(stream_name(stream)), "flush")
+}
+
+## Flush this VM's stdout and stderr.
+export fn flush_all() throws IoError {
+    flush(Stream.Stdout)
+    flush(Stream.Stderr)
+}
+
+## Flush existing output and change buffering for this run.
+export fn set_buffering(stream: Stream, mode: Buffering) throws IoError {
+    let name = match mode {
+        Buffering.Unbuffered => { "unbuffered" }
+        Buffering.LineBuffered => { "line" }
+        Buffering.BlockBuffered => { "block" }
+    }
+    result(native_set_buffering(stream_name(stream), name), "set_buffering")
+}
+
+export fn get_buffering(stream: Stream) -> Buffering throws IoError {
+    match result(native_get_buffering(stream_name(stream)), "get_buffering") {
+        "unbuffered" => { Buffering.Unbuffered }
+        "line" => { Buffering.LineBuffered }
+        _ => { Buffering.BlockBuffered }
+    }
+}
+
+export fn is_terminal(stream: Stream) -> Bool { native_is_terminal(stream_name(stream)) }
+
+## Discard unread terminal input. Fails if a read is pending or stdin is redirected.
+export fn discard_pending_input() throws IoError {
+    result(native_discard(), "discard_pending_input")
+}
+
+## Run an action with terminal line editing and echo disabled. Restore the terminal on exit.
+export fn with_raw_input<T, E>(action: fn() -> T throws E) -> T throws E | IoError {
+    result(native_enter_raw(), "with_raw_input")
+    defer { result(native_leave_raw(), "with_raw_input") }
+    action()
+}

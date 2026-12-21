@@ -18,6 +18,7 @@ mod process;
 mod reflect;
 mod snapshot;
 mod socket;
+mod stdio;
 mod strings;
 mod thread;
 mod value;

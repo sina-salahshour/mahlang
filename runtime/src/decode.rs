@@ -15,7 +15,7 @@ use std::fmt;
 
 pub const MAGIC: &[u8; 4] = b"MAHC";
 pub const MAJOR: u16 = 1;
-pub const MINOR: u16 = 22;
+pub const MINOR: u16 = 23;
 
 const SEC_STRINGS: u8 = 0x01;
 const SEC_CONSTANTS: u8 = 0x02;
@@ -1036,6 +1036,18 @@ fn opcode_info(op: u8) -> Option<(&'static str, Option<u16>)> {
 fn native_since_minor(name: &str) -> Option<u16> {
     match name {
         "io.write" => Some(1),
+        "io.print_flush"
+        | "io.stream_write"
+        | "io.stream_flush"
+        | "io.stream_set_buffering"
+        | "io.stream_get_buffering"
+        | "io.stream_is_terminal"
+        | "io.stream_discard"
+        | "io.stream_read_line"
+        | "io.stream_read_all"
+        | "io.stream_read_bytes"
+        | "io.stream_enter_raw"
+        | "io.stream_leave_raw" => Some(23),
         "math.tan" | "math.asin" | "math.acos" | "math.atan" | "math.atan2" | "math.exp" | "math.log"
         | "math.log10" => Some(5),
         "value.type_name" | "value.fields" | "value.variant" | "string.chars" | "string.code_point"
@@ -2294,7 +2306,7 @@ mod tests {
         let e = decode(&data).unwrap_err();
         // The file has no sections, so there are no natives to name.
         assert_eq!(e.0, format!("unsupported minor version 99 (this VM supports up to minor version {MINOR})"));
-        assert_eq!(MINOR, 22);
+        assert_eq!(MINOR, 23);
     }
 
     #[test]

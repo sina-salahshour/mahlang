@@ -91,3 +91,4 @@ error.surface.test_outcome	0		OK FAIL SKIP compile-time runtime-error timeout	mi
 error.surface.thread	21		join canceled-job full/closed-queue closed-channel deadlock	missing				The LLVM backend does not implement this complete observable runtime error path directly
 error.surface.throw_value	4		Error-trait invalid-value caught uncaught nested-handler	partial	runtime-llvm/src/frame.rs::Frame::catch_throw	test_explicit_throws_are_caught_in_same_frame	RuntimeError and registered Error values reach the same-frame catch arm	Invalid throws, runtime faults, unwinding across frames and uncaught diagnostics remain open
 error.surface.transaction	21		refused-operation abort restart retry	missing				The LLVM backend does not implement this complete observable runtime error path directly
+error.std.io.IoError	23		struct Error.message	missing				Standard stream operation has no direct LLVM implementation

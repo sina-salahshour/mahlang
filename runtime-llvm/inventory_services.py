@@ -318,4 +318,6 @@ def reference_fixtures(identity):
         return SERVICE_FIXTURES["async"]
     if category == "concurrency":
         return SERVICE_FIXTURES["thread"]
+    if module == "io":
+        return ("tests.test_io",)
     return SERVICE_FIXTURES.get(module, ("tests.test_stdlib",))

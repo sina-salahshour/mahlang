@@ -81,6 +81,8 @@ def _exit(ctx, args):
         raise MahRuntimeError("exit code must be a whole number from 0 to 255", kind="ArgumentError")
     ctx.stdout.flush()
     code = int(code)
+    if ctx.thread is not None:
+        ctx.thread.err.flush()
     if ctx.thread is not None and ctx.thread.pool is None:
         # M44: the main VM -- the first exit of the run wins
         code = ctx.thread.rt.claim_exit(code)

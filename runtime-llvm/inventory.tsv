@@ -22,6 +22,7 @@ version.1.19	19		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecod
 version.1.20	20		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
 version.1.21	21		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
 version.1.22	22		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
+version.1.23	23		MAHC u16 u16	partial	runtime/src/decode.rs::decode	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print in JIT and AOT runners	Header acceptance and a scalar call leave version-specific behavior unverified
 opcode.halt	0	0x00		partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Direct execution is bounded by the main driver limits
 opcode.move	0	0x01	A A	partial	runtime-llvm/src/abi.rs::helper, runtime-llvm/src/native.rs::Backend	test_captured_values_stay_compiled_through_moves_returns_and_construction	Captured Decimal reads, writes, and returns across sibling closures in JIT and AOT	Additional operand and artifact versions need parity
 opcode.loadk	0	0x02	K A	partial	runtime-llvm/src/main.rs::run, runtime-llvm/src/native.rs::Backend	test_bytecode_versions_run_without_fallback	Uncaptured scalar call and print across all supported minors in JIT and AOT runners	Constant representation and address handling vary by execution path
@@ -124,7 +125,19 @@ native.hooks.set_param	16		arity=3	missing				No direct LLVM implementation
 native.hooks.set_type	16		arity=2	partial	runtime-llvm/src/heap.rs::Heap::set_type_hooks	test_type_hook_lookup_preserves_registered_data_across_collection	Initial registration and replacement in compiled JIT and AOT, including managed and Decimal data	Catchable TypeMismatch and end-to-end decorator execution remain open
 native.io.input	0		arity=0	missing				No direct LLVM implementation
 native.io.print	0		arity=1	partial	runtime-llvm/src/main.rs::run	test_bytecode_versions_run_without_fallback	Scalar output with newline in JIT and AOT across supported minors	Output accepts a subset of values and Printable dispatch is unsupported
+native.io.print_flush	23		arity=1	missing				Standard stream operation has no direct LLVM implementation
 native.io.read_line	10		arity=1	missing				No direct LLVM implementation
+native.io.stream_discard	23		arity=0	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_enter_raw	23		arity=0	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_flush	23		arity=1	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_get_buffering	23		arity=1	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_is_terminal	23		arity=1	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_leave_raw	23		arity=0	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_read_all	23		arity=0	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_read_bytes	23		arity=1	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_read_line	23		arity=1	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_set_buffering	23		arity=2	missing				Standard stream operation has no direct LLVM implementation
+native.io.stream_write	23		arity=2	missing				Standard stream operation has no direct LLVM implementation
 native.io.write	1		arity=1	partial	runtime-llvm/src/main.rs::run	test_match_range_opcode_runs_in_the_llvm_driver_without_prelude	Bool and string output without an added newline in JIT	Output accepts a subset of values and Printable dispatch is unsupported
 native.math.acos	5		arity=1	missing				No direct LLVM implementation
 native.math.asin	5		arity=1	missing				No direct LLVM implementation

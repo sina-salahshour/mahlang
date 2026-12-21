@@ -908,24 +908,23 @@ class Codegen:
             self.buf.emit(("ld", NONE_VALUE, None, dest))
 
     def _gen_print(self, stmt: PrintStmt) -> None:
-        """M16: `print(a, b, ..., sep: expr, end: expr)` -- evaluate every
-        positional argument, then `sep` and `end` if written (left to right,
-        all before any output, so side effects happen even when `sep` has
-        nothing to separate), then compile to a `write` (native `io.write`,
-        no newline) per piece: `a`, `sep`, `b`, `sep`, ..., last arg, `end`.
-        `sep` defaults to `" "`, `end` to `"\n"`; an unwritten default that
-        would never be written (`sep` with fewer than two arguments) isn't
-        loaded at all."""
+        """Evaluate the positional arguments, then the supplied `sep`,
+        `end`, and `flust` options before writing. Emit one write per argument
+        and separator, followed by the ending and any requested flush.
+        The default separator is a space and the default ending is a newline."""
         arg_addrs = [self.gen_expr(arg) for arg in stmt.args]
         sep_addr = None
         if stmt.sep is not None or len(arg_addrs) > 1:
             sep_addr = self._gen_print_option(stmt.sep, " ")
         end_addr = self._gen_print_option(stmt.end, "\n")
+        flust_addr = self.gen_expr(stmt.flust) if stmt.flust is not None else None
         for index, addr in enumerate(arg_addrs):
             if index > 0:
                 self.buf.emit(("write", sep_addr, None, None))
             self.buf.emit(("write", addr, None, None))
         self.buf.emit(("write", end_addr, None, None))
+        if flust_addr is not None:
+            self.buf.emit(("native", "io.print_flush", (flust_addr,), None))
 
     def _gen_print_option(self, expr, default_text: str) -> tuple:
         if expr is not None:

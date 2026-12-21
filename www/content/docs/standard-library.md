@@ -34,7 +34,7 @@ written bare (`Set`). They are module-scoped, so your own `struct Field` or
 
 So far there are `std:math`, `std:path`, `std:json`, `std:csv`,
 `std:random`, `std:collections`, `std:regex`, `std:time`, `std:async`,
-`std:fs`, `std:process`, `std:bytes`, `std:socket`, `std:url`, `std:http`,
+`std:fs`, `std:io`, `std:process`, `std:bytes`, `std:socket`, `std:url`, `std:http`,
 `std:reflect` and `std:thread` (and `std:test`, see [Testing](/docs/testing)).
 See [the reference](/stdlib) for each one. The repository's
 `docs/STDLIB.md` describes the implementation and `docs/NEXT_MILESTONES.md`
@@ -473,6 +473,14 @@ print(bytes.new(3, 255), bytes.from_hex("CAFE"))   # Bytes[ff ff ff] Bytes[ca fe
 `from_hex` and `from_base64` throw `bytes.BytesError { kind, description }`
 (`kind` is `"invalid_hex"` or `"invalid_base64"`). A bad byte or size given
 to `new` or `from_vector` is a runtime error, like `b[i] = 300`.
+
+## `std:io`
+
+Read stdin with `read_line`, `read_all`, or `read_bytes`. Write to stdout or
+stderr with `write`, `writeln`, or `write_bytes`. Use `set_buffering` and
+`get_buffering` to configure the output streams, and `flush` or `flush_all`
+to send buffered output. The module also provides terminal detection,
+input discard, and scoped raw input. [Full guide](/stdlib/io)
 
 ## `std:fs`
 

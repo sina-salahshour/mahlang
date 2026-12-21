@@ -1247,7 +1247,7 @@ class RefusedNativesParityTests(unittest.TestCase):
         import mah.natives
         from mah.thread_runtime import ATOMIC_REFUSED_NATIVES
 
-        self.assertEqual(len(ATOMIC_REFUSED_NATIVES), 54)
+        self.assertEqual(len(ATOMIC_REFUSED_NATIVES), 66)
         self.assertLessEqual(ATOMIC_REFUSED_NATIVES, set(mah.natives.NATIVES))
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         path = os.path.join(root, "runtime", "src", "vm", "thread.rs")

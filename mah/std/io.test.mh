@@ -1,0 +1,30 @@
+import io from "std:io"
+import t from "std:test"
+
+test "buffering modes round-trip on both output streams" {
+    let stdout_mode = io.get_buffering(io.Stream.Stdout)
+    let stderr_mode = io.get_buffering(io.Stream.Stderr)
+    defer {
+        io.set_buffering(io.Stream.Stdout, stdout_mode)
+        io.set_buffering(io.Stream.Stderr, stderr_mode)
+    }
+    io.set_buffering(io.Stream.Stdout, io.Buffering.Unbuffered)
+    io.set_buffering(io.Stream.Stderr, io.Buffering.BlockBuffered)
+    t.assert(match io.get_buffering(io.Stream.Stdout) {
+        io.Buffering.Unbuffered => { true }
+        _ => { false }
+    })
+    t.assert(match io.get_buffering(io.Stream.Stderr) {
+        io.Buffering.BlockBuffered => { true }
+        _ => { false }
+    })
+    io.flush_all()
+}
+
+test "stdin is not a flushable output stream" {
+    let kind = try {
+        io.flush(io.Stream.Stdin)
+        "ok"
+    } catch { e: io.IoError => { e.kind } }
+    t.assert_eq(kind, "invalid_stream")
+}

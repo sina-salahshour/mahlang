@@ -588,3 +588,43 @@ service.url.encode_query	17		module-abi fn params=(params:Unknown) ->String	miss
 service.url.is_valid	17		module-abi fn params=(text:String) ->Bool	missing				Direct parity for this URL surface remains open
 service.url.parse	17		module-abi fn params=(text:String) ->Url!UrlError	partial	mah/std/url.mh::parse	test_url_parses_unicode_in_jit_without_fallback	An absolute URL with a Unicode path parses directly on JIT	AOT URL coverage is blocked by its compiled function limit; other inputs and failures remain open
 service.url.parse_query	17		module-abi fn params=(query:String) ->Vector<Vector<String>>!UrlError	missing				Direct parity for this URL surface remains open
+extern.io.native_write	23		internal native=io.stream_write params=(stream:String,data:Unknown) ->Vector<Unknown>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_flush	23		internal native=io.stream_flush params=(stream:String) ->Vector<Unknown>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_set_buffering	23		internal native=io.stream_set_buffering params=(stream:String,mode:String) ->Vector<Unknown>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_get_buffering	23		internal native=io.stream_get_buffering params=(stream:String) ->Vector<Unknown>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_is_terminal	23		internal native=io.stream_is_terminal params=(stream:String) ->Bool	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_discard	23		internal native=io.stream_discard params=() ->Vector<Unknown>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_read_line	23		internal native=io.stream_read_line params=(prompt:String) ->Promise<Vector<Unknown>>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_read_all	23		internal native=io.stream_read_all params=() ->Promise<Vector<Unknown>>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_read_bytes	23		internal native=io.stream_read_bytes params=(max_bytes:Number) ->Promise<Vector<Unknown>>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_enter_raw	23		internal native=io.stream_enter_raw params=() ->Vector<Unknown>	missing				Standard stream operation has no direct LLVM implementation
+extern.io.native_leave_raw	23		internal native=io.stream_leave_raw params=() ->Vector<Unknown>	missing				Standard stream operation has no direct LLVM implementation
+service.io.Stream	23		module-abi enum variants=(Stdin(),Stdout(),Stderr())	missing				Standard stream operation has no direct LLVM implementation
+service.io.Buffering	23		module-abi enum variants=(Unbuffered(),LineBuffered(),BlockBuffered())	missing				Standard stream operation has no direct LLVM implementation
+service.io.IoError	23		module-abi struct fields=(kind:String,op:String,description:String)	missing				Standard stream operation has no direct LLVM implementation
+service.io.read_line	23		module-abi fn params=(prompt?:String) ->String!IoError+EndOfInput	missing				Standard stream operation has no direct LLVM implementation
+service.io.read_all	23		module-abi fn params=() ->String!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.read_bytes	23		module-abi fn params=(max_bytes:Number) ->Bytes!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.write	23		module-abi fn params=(text:String,stream?:Stream) ->_!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.writeln	23		module-abi fn params=(text:String,stream?:Stream) ->_!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.write_bytes	23		module-abi fn params=(data:Bytes,stream?:Stream) ->_!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.flush	23		module-abi fn params=(stream?:Stream) ->_!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.flush_all	23		module-abi fn params=() ->_!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.set_buffering	23		module-abi fn params=(stream:Stream,mode:Buffering) ->_!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.get_buffering	23		module-abi fn params=(stream:Stream) ->Buffering!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.is_terminal	23		module-abi fn params=(stream:Stream) ->Bool	missing				Standard stream operation has no direct LLVM implementation
+service.io.discard_pending_input	23		module-abi fn params=() ->_!IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.with_raw_input	23		module-abi fn generics=T,E params=(action:fn()->T!E) ->T!E+IoError	missing				Standard stream operation has no direct LLVM implementation
+service.io.IoError.Error.message	23		module-abi instance params=(self:_) ->String	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.print_flush	23		native=io.print_flush ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_discard	23		native=io.stream_discard ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_enter_raw	23		native=io.stream_enter_raw ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_flush	23		native=io.stream_flush ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_get_buffering	23		native=io.stream_get_buffering ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_is_terminal	23		native=io.stream_is_terminal ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_leave_raw	23		native=io.stream_leave_raw ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_read_all	23		native=io.stream_read_all ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_read_bytes	23		native=io.stream_read_bytes ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_read_line	23		native=io.stream_read_line ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_set_buffering	23		native=io.stream_set_buffering ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation
+concurrency.atomic_refused.io.stream_write	23		native=io.stream_write ThreadError.in_atomic	missing				Standard stream operation has no direct LLVM implementation

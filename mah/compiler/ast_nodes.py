@@ -448,6 +448,7 @@ class PrintStmt:
     # (codegen substitutes the default: `" "` for sep, `"\n"` for end).
     sep: Optional[object] = field(default=None, repr=False)
     end: Optional[object] = field(default=None, repr=False)
+    flust: Optional[object] = field(default=None, repr=False)
 
 
 @dataclass

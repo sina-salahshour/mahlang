@@ -22,11 +22,11 @@ import collections
 import decimal
 import itertools
 import queue
-import sys
 import threading
 import time
 from decimal import Decimal
 
+from .stdio import NATIVES as STDIO_NATIVES, Output, StdinReader, VmOutput
 from .runtime_values import (
     NONE_VALUE,
     Tx,
@@ -89,7 +89,7 @@ ATOMIC_REFUSED_NATIVES: frozenset = frozenset(
         "thread.semaphore_try_acquire", "thread.semaphore_release", "thread.channel_send", "thread.channel_recv",
         "thread.channel_try_recv", "thread.channel_close", "thread.ref_new",
     }
-)
+).union(STDIO_NATIVES)
 # Debug counters for tests (never visible to Mah programs).
 TX_STATS = {"conflicts": 0, "exclusive": 0}
 
@@ -396,80 +396,6 @@ class _Channel:
         self.senders: collections.deque = collections.deque()  # (vt, promise, copy)
 
 
-class _StdinReader:
-    """One reader thread per run: requests are `(done queue, promise)`,
-    answered in order."""
-
-    def __init__(self):
-        self.requests: queue.Queue | None = None
-
-    def request(self, done, promise) -> None:
-        if self.requests is None:
-            self.requests = queue.Queue()
-            threading.Thread(target=self._worker, args=(sys.stdin, self.requests), daemon=True).start()
-        self.requests.put((done, promise))
-
-    @staticmethod
-    def _worker(stream, requests: queue.Queue) -> None:
-        while True:
-            request = requests.get()
-            if request is None:
-                return
-            done, promise = request
-            try:
-                line = stream.readline()
-            except (OSError, ValueError):
-                line = ""
-            if line == "":
-                done.put((promise, "line", None))
-                continue
-            if line.endswith("\n"):
-                line = line[:-1]
-                if line.endswith("\r"):
-                    line = line[:-1]
-            done.put((promise, "line", line))
-
-    def stop(self) -> None:
-        if self.requests is not None:
-            self.requests.put(None)
-
-
-class LineBuffer:
-    """A VM's stdout line buffer (docs/_archive/contracts/M44_threads.md #6.3): only
-    whole lines reach the shared stdout, except at flush points."""
-
-    __slots__ = ("vt", "pieces")
-
-    def __init__(self, vt):
-        self.vt = vt
-        self.pieces: list = []
-
-    def write(self, text: str) -> int:
-        if "\n" not in text:
-            self.pieces.append(text)
-            return len(text)
-        self.pieces.append(text)
-        data = "".join(self.pieces)
-        cut = data.rindex("\n") + 1
-        self.pieces = [data[cut:]] if cut < len(data) else []
-        self._hand_over(data[:cut])
-        return len(text)
-
-    def flush(self) -> None:
-        if self.pieces:
-            data = "".join(self.pieces)
-            self.pieces = []
-            self._hand_over(data)
-        sys.stdout.flush()
-
-    def _hand_over(self, text: str) -> None:
-        rt = self.vt.rt
-        with rt.stdout_lock:
-            if rt.stopped and self.vt.pool is not None:
-                raise Abandoned()
-            sys.stdout.write(text)
-
-
 class VmThreads:
     """One VM's view of the runtime: its id, done queue, line buffer and
     runtime waits, and the opcode helpers for shared variables."""
@@ -487,7 +413,8 @@ class VmThreads:
         # id(promise) -> (promise, kind, info), in creation order: this VM's
         # runtime waits (kind "retry" | "sem" | "recv" | "send" | "join" | "job").
         self.waits: dict = {}
-        self.out = LineBuffer(self)
+        self.out = VmOutput(self, rt.stdout)
+        self.err = VmOutput(self, rt.stderr)
         # the job this VM runs (None in the main VM), and the tasks with an
         # await edge recorded in the wait-for graph
         self.job_id = None
@@ -652,6 +579,8 @@ class ThreadRuntime:
         self.args = list(args)
         self.lock = threading.Lock()
         self.stdout_lock = threading.Lock()
+        self.stdout = Output(self.stdout_lock, "stdout")
+        self.stderr = Output(self.stdout_lock, "stderr")
         # M45 (#6.1): index -> (stored strict copy, version); the version
         # clock; retry waits (key = id(promise)) and the indices they watch;
         # the exclusivity token.
@@ -679,7 +608,7 @@ class ThreadRuntime:
         # still settle a Promise, so the run isn't stuck (#6.10)
         self.finishing: set = set()
         self.tables = HandleTables()
-        self.stdin = _StdinReader()
+        self.stdin = StdinReader()
         self.started = time.monotonic()
         self.decimal_context = decimal.getcontext().copy()
         self.vm_ids = itertools.count(1)

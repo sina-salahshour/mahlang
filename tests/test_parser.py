@@ -463,12 +463,14 @@ class KwargsParsingTests(unittest.TestCase):
         self.assertEqual(len(expr.args), 1)
         self.assertEqual(expr.kwargs, [])
 
-    def test_print_sep_and_end(self):
-        (stmt,) = parse('print(1, 2, sep: "-", end: "")')
+    def test_print_keyword_options(self):
+        (stmt,) = parse('print(1, 2, sep: "-", end: "", flust: true)')
         self.assertIsInstance(stmt, PrintStmt)
         self.assertEqual(len(stmt.args), 2)
         self.assertIsNotNone(stmt.sep)
         self.assertIsNotNone(stmt.end)
+        self.assertIsInstance(stmt.flust, BoolLit)
+        self.assertTrue(stmt.flust.value)
 
 
 class M17RangeParsingTests(unittest.TestCase):

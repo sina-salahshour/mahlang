@@ -34,6 +34,7 @@ EXAMPLES_NEEDING_INPUT = {
     "binary_to_decimal.mh",
     "decimal_to_binary.mh",
     "new_decimal_to_binary.mh",
+    "standard_io.mh",
 }
 
 
@@ -477,6 +478,15 @@ print(try (detach input()).await else "no more")
 let u: Unknown = 1
 input(u)
 """, b""),
+    ("standard_io", """
+import io from "std:io"
+io.set_buffering(io.Stream.Stdout, io.Buffering.BlockBuffered)
+print(input("? "), end: "|", flust: true)
+io.write_bytes(io.read_bytes(2))
+io.writeln(io.read_line(), io.Stream.Stderr)
+print(try io.read_line() else "EOF")
+io.flush_all()
+""", b"first\r\n\xff\x00tail\n"),
     # M34: std:time's calendar and formatting, and std:async's ordering.
     ("std_time", """
 import time from "std:time"

@@ -16,7 +16,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::io::{BufWriter, Stdout};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -31,6 +30,7 @@ use super::exec::{Completion, Vm, Wait};
 use super::fs::FileTable;
 use super::link::LinkedProgram;
 use super::socket::SocketTable;
+use super::stdio::{Outputs, StdinReader};
 use super::value::{
     self, display_name, type_name_of, ClosureData, Continuation, EnumData, FrameRef, FunctionInfo, MapData, Producer,
     PromiseData, StructData, TaskRef, Tx, TxEntry, TypeData, Value,
@@ -58,6 +58,18 @@ pub const ATOMIC_REFUSED_NATIVES: &[&str] = &[
     "io.write",
     "io.input",
     "io.read_line",
+    "io.print_flush",
+    "io.stream_write",
+    "io.stream_flush",
+    "io.stream_set_buffering",
+    "io.stream_get_buffering",
+    "io.stream_is_terminal",
+    "io.stream_discard",
+    "io.stream_read_line",
+    "io.stream_read_all",
+    "io.stream_read_bytes",
+    "io.stream_enter_raw",
+    "io.stream_leave_raw",
     "time.sleep_async",
     "time.cancel",
     "promise.resolve",
@@ -957,11 +969,10 @@ pub struct ThreadRuntime {
     excl_cv: Condvar,
     /// false until the first `thread.spawn` of the run
     pub tracking: AtomicBool,
-    /// The one stdout every VM hands whole lines to.
-    pub stdout: Mutex<BufWriter<Stdout>>,
+    pub outputs: Mutex<Outputs>,
     pub files: FileTable,
     pub sockets: SocketTable,
-    stdin: Mutex<Option<Sender<(u64, Sender<(u64, Completion)>)>>>,
+    pub stdin: StdinReader,
     pub started: Instant,
     pub program: Arc<Program>,
     pub args: Vec<String>,
@@ -979,10 +990,10 @@ impl ThreadRuntime {
             state: Mutex::new(state),
             excl_cv: Condvar::new(),
             tracking: AtomicBool::new(false),
-            stdout: Mutex::new(BufWriter::new(std::io::stdout())),
+            outputs: Mutex::default(),
             files: FileTable::default(),
             sockets: SocketTable::default(),
-            stdin: Mutex::new(None),
+            stdin: StdinReader::default(),
             started: Instant::now(),
             program,
             args: args.to_vec(),
@@ -995,24 +1006,9 @@ impl ThreadRuntime {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn stdout(&self) -> MutexGuard<'_, BufWriter<Stdout>> {
-        self.stdout.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
     /// Register a VM's done queue (the main VM is 0).
     pub fn register_vm(&self, vm_id: u64, tx: Sender<(u64, Completion)>) {
         self.lock().vms.insert(vm_id, VmRecord { tx, blocked: false });
-    }
-
-    /// One stdin reader per run: lines are handed out in request order.
-    pub fn request_line(&self, id: u64, done: Sender<(u64, Completion)>) {
-        let mut guard = self.stdin.lock().unwrap_or_else(|e| e.into_inner());
-        let requests = guard.get_or_insert_with(|| {
-            let (tx, rx) = std::sync::mpsc::channel::<(u64, Sender<(u64, Completion)>)>();
-            std::thread::spawn(move || stdin_worker(rx));
-            tx
-        });
-        let _ = requests.send((id, done));
     }
 
     /// Mark `vm` as blocked if it is (#6.10): every pending entry internal,
@@ -1264,26 +1260,6 @@ impl ThreadRuntime {
         for &pid in ids {
             st.remove_waiter(vm_id, pid);
         }
-    }
-}
-
-fn stdin_worker(requests: Receiver<(u64, Sender<(u64, Completion)>)>) {
-    use std::io::BufRead;
-    while let Ok((id, done)) = requests.recv() {
-        let mut line = String::new();
-        let got = match std::io::stdin().lock().read_line(&mut line) {
-            Ok(0) | Err(_) => None,
-            Ok(_) => {
-                if line.ends_with('\n') {
-                    line.pop();
-                    if line.ends_with('\r') {
-                        line.pop();
-                    }
-                }
-                Some(line)
-            }
-        };
-        let _ = done.send((id, Completion::Line(got)));
     }
 }
 

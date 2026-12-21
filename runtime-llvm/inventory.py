@@ -100,6 +100,8 @@ def base_references(identity):
 def base_reference_fixtures(identity):
     category, name = identity.split(".", 1)
     if category == "native":
+        if name.startswith(("io.stream_", "io.print_flush")):
+            return ("tests.test_io",)
         return (f'tests.{NATIVE_TEST_MODULES.get(name.split(".")[0], "test_stdlib")}',)
     if identity == "section.tests":
         return ("tests.test_mah_test.BytecodeTests",)

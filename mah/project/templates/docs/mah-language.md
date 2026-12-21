@@ -92,7 +92,7 @@ loosest of all, `&`/`|` share one level, and `%` shares a level with
 
 | call | meaning |
 |---|---|
-| `print(a, b, ..., sep: " ", end: "\n")` | prints the arguments separated by `sep` (default: a space), then `end` (default: a newline). `print()` prints just a newline |
+| `print(a, b, ..., sep: " ", end: "\n", flust: false)` | prints the arguments separated by `sep` (default: a space), then `end` (default: a newline). `print()` prints just a newline. Set `flust: true` to flush stdout after writing |
 | `input(prompt = "")` | prints `prompt` (no newline), reads one line from stdin and returns it as a String without the newline; throws `EndOfInput` at the end of the input. Use `.to_number()` for a Number. `detach input()` gives a Promise instead (see Async) |
 | `sin(x)`, `cos(x)` | radians (ordinary names: a `fn sin` of your own takes over) |
 | `sleep_async(ms)` | pauses (see Async) |
@@ -919,7 +919,7 @@ own type with such a name.
 
 Standard library modules are imported as `"std:<name>"`, the same two ways
 as a file: `std:math`, `std:path`, `std:json`, `std:csv`, `std:random`,
-`std:collections`, `std:regex`, `std:time`, `std:async`, `std:bytes`, `std:fs`,
+`std:collections`, `std:regex`, `std:time`, `std:async`, `std:bytes`, `std:io`, `std:fs`,
 `std:process`, `std:socket`, `std:url`, `std:http`, `std:reflect`, `std:thread`
 (see Threads) (and `std:test`, below).
 
@@ -1134,6 +1134,21 @@ kind, description }` (`kind` is `"invalid_hex"` or `"invalid_base64"`) unless
 the text is an even number of hex digits (either case) or valid padded standard
 base64 (no whitespace). A bad byte or size in `new`/`from_vector`/`push`/`b[i] = n`
 is a runtime error, not a `BytesError`.
+
+`std:io` reads standard input and writes to stdout or stderr. Its
+`read_line(prompt = "")`, `read_all()`, and `read_bytes(max_bytes)` share
+stdin with `input()`. Its `write`, `writeln`, and `write_bytes` default to
+`Stream.Stdout` and also accept `Stream.Stderr`.
+
+`flush(stream = Stream.Stdout)` and `flush_all()` flush pending output.
+`set_buffering(stream, mode)` and `get_buffering(stream)` use
+`Buffering.Unbuffered`, `LineBuffered`, and `BlockBuffered`. `is_terminal`
+checks any of the three streams. `discard_pending_input()` discards unread
+terminal input. `with_raw_input(action)` restores the terminal when the
+action returns or throws. Stream errors throw `IoError`. Reading past EOF
+with `read_line` throws `EndOfInput`.
+
+`std:io` and an explicit `flust` keyword on `print` require a 1.23 VM.
 
 `std:fs`: files and directories. Every function waits like a call (`detach`
 one to run it alongside other work) and throws `fs.FsError { kind, op, path,

@@ -1111,3 +1111,30 @@ the standard library, so every std module can be tested in Mah.
 - `mah/project/templates/` (language reference, AGENTS.md) and website
   docs updated in the same change.
 - An example in `examples/`.
+
+
+## Standard streams (`std:io`, MAHC 1.23)
+
+Import `io` from `"std:io"` for UTF-8 and binary reads, writes to stdout or
+stderr, output buffering, and terminal input control. The module shares
+stdin and stdout with the language's `input()` and `print()`. The
+`flust: true` keyword on `print` flushes stdout after the final piece.
+
+- `read_line(prompt = "")` strips LF or CRLF and throws `EndOfInput` at EOF.
+  `read_all()` returns UTF-8 text with line endings intact. `read_bytes(max_bytes)`
+  returns up to the requested number of bytes, or empty bytes at EOF.
+- `write(text, stream = Stream.Stdout)`, `writeln(text, stream = Stream.Stdout)`,
+  and `write_bytes(data, stream = Stream.Stdout)` also accept `Stream.Stderr`.
+- `flush(stream = Stream.Stdout)` flushes the calling VM's pending output and
+  the underlying stream. `flush_all()` flushes both output streams.
+  `set_buffering(stream, mode)` flushes pending output from all VMs before
+  switching the stream to `Unbuffered`, `LineBuffered`, or `BlockBuffered`.
+  `get_buffering(stream)` queries the selected mode.
+- `is_terminal(stream)` checks any of the standard streams. On POSIX with
+  terminal stdin, `discard_pending_input()` discards unread input and
+  `with_raw_input(action)` runs a callable with echo and line editing
+  disabled, restoring the terminal when the callable exits.
+
+Stream failures throw `IoError` with `kind`, `op`, and `description`.
+Reads are asynchronous internally and share one request queue with
+`input()`. Terminal configuration and output state belong to the run.

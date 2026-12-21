@@ -52,6 +52,7 @@ ERROR_NATIVE = {
     "async.TimeoutError": "time.cancel",
     "bytes.BytesError": "bytes.new",
     "fs.FsError": "fs.read_text",
+    "io.IoError": "io.stream_read_line",
     "http.HttpError": "socket.connect",
     "http.WireError": "socket.connect",
     "prelude.EndOfInput": "io.read_line",
