@@ -12,7 +12,7 @@ summary: Read, write, and configure standard streams.
 ```mah
 import io from "std:io"
 
-print("Name? ", end: "", flust: true)
+print("Name? ", end: "", flush: true)
 let name = try io.read_line() else "friend"
 try io.writeln("Hello, " + name + "!") else { print("Could not write the greeting") }
 ```
@@ -41,4 +41,4 @@ Reads are queued in request order and can be detached to let other tasks run. A 
 
 Stream failures throw `IoError`, which provides `kind`, `op`, and `description`. Terminal input discard and raw mode require POSIX terminal stdin and reject calls while a read is pending. A raw-mode action should use `read_bytes()` for individual keystrokes.
 
-`std:io` and an explicit `flust` keyword on `print` require a MAHC 1.23 runtime.
+`std:io` and an explicit `flush` keyword on `print` require a MAHC 1.23 runtime.

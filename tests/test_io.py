@@ -27,13 +27,13 @@ class StandardIOTests(unittest.TestCase):
         path.write_bytes(compile_bytes(text=IMPORT + source))
         return [sys.executable, "-m", "mah", "runc", "--vm", os.getenv("MAH_TEST_VM", "python"), str(path)]
 
-    def test_print_flust_requires_bool_and_gates_the_artifact(self):
+    def test_print_flush_requires_bool_and_gates_the_artifact(self):
         old = decode(compile_bytes(text='print("hello")'))
-        new = decode(compile_bytes(text='print("hello", flust: false)'))
+        new = decode(compile_bytes(text='print("hello", flush: false)'))
         self.assertLess(old.minor, new.minor)
         self.assertEqual(new.minor, 23)
-        _, error = run_source_and_error('print("hello", flust: 1)')
-        self.assertIn("flust must be a Bool", str(error))
+        _, error = run_source_and_error('print("hello", flush: 1)')
+        self.assertIn("flush must be a Bool", str(error))
 
     def test_read_line_shares_input_and_read_all_preserves_endings(self):
         source = IMPORT + '''
@@ -69,13 +69,13 @@ class StandardIOTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, b"head|\xff\0", b"tail\n"))
 
     @unittest.skipUnless(os.name == "posix", "uses select on subprocess pipes")
-    def test_print_flust_releases_block_buffered_output_while_vm_waits(self):
+    def test_print_flush_releases_block_buffered_output_while_vm_waits(self):
         source = '''
             io.set_buffering(io.Stream.Stdout, io.Buffering.BlockBuffered)
-            print("waiting", end: "", flust: false)
+            print("waiting", end: "", flush: false)
             io.writeln("ready", io.Stream.Stderr)
             io.read_bytes(1)
-            print(flust: true, end: "")
+            print(flush: true, end: "")
             io.read_bytes(1)
         '''
         with tempfile.TemporaryDirectory() as directory:
@@ -98,16 +98,16 @@ class StandardIOTests(unittest.TestCase):
     @unittest.skipIf(pty is None, "requires a POSIX pseudoterminal")
     def test_terminal_discard_and_raw_input_restore(self):
         source = '''
-            print(io.is_terminal(io.Stream.Stdin), flust: true)
+            print(io.is_terminal(io.Stream.Stdin), flush: true)
             io.read_line()
             io.discard_pending_input()
             let byte = try { io.with_raw_input(fn() {
-                print("raw", flust: true)
+                print("raw", flush: true)
                 let data = io.read_bytes(1)
-                print(data[0], flust: true)
+                print(data[0], flush: true)
                 throw EndOfInput {}
             }) } catch { _: EndOfInput => { "restored" } }
-            print(byte, flust: true)
+            print(byte, flush: true)
         '''
         master, slave = pty.openpty()
         try:

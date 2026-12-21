@@ -111,7 +111,7 @@ sections   (id u8, length varuint, payload bytes(length))*   until end of file
   the current `std:thread` always does. The 1.21 shared-variable opcodes
   remain readable for existing bytecode.
   *(1.23)* The standard-stream natives and `io.print_flush` require minor
-  23. The compiler emits `io.print_flush` for an explicit `flust` keyword.
+  23. The compiler emits `io.print_flush` for an explicit `flush` keyword.
 - **Required sections**, each present exactly once and in increasing id
   order: STRINGS (`0x01`), CONSTANTS (`0x02`), TYPES (`0x03`), NATIVES
   (`0x04`), FUNCTIONS (`0x05`), CODE (`0x06`), — in files with minor ≥ 1 —

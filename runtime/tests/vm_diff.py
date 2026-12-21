@@ -481,7 +481,7 @@ input(u)
     ("standard_io", """
 import io from "std:io"
 io.set_buffering(io.Stream.Stdout, io.Buffering.BlockBuffered)
-print(input("? "), end: "|", flust: true)
+print(input("? "), end: "|", flush: true)
 io.write_bytes(io.read_bytes(2))
 io.writeln(io.read_line(), io.Stream.Stderr)
 print(try io.read_line() else "EOF")

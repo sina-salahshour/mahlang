@@ -909,7 +909,7 @@ class Codegen:
 
     def _gen_print(self, stmt: PrintStmt) -> None:
         """Evaluate the positional arguments, then the supplied `sep`,
-        `end`, and `flust` options before writing. Emit one write per argument
+        `end`, and `flush` options before writing. Emit one write per argument
         and separator, followed by the ending and any requested flush.
         The default separator is a space and the default ending is a newline."""
         arg_addrs = [self.gen_expr(arg) for arg in stmt.args]
@@ -917,14 +917,14 @@ class Codegen:
         if stmt.sep is not None or len(arg_addrs) > 1:
             sep_addr = self._gen_print_option(stmt.sep, " ")
         end_addr = self._gen_print_option(stmt.end, "\n")
-        flust_addr = self.gen_expr(stmt.flust) if stmt.flust is not None else None
+        flush_addr = self.gen_expr(stmt.flush) if stmt.flush is not None else None
         for index, addr in enumerate(arg_addrs):
             if index > 0:
                 self.buf.emit(("write", sep_addr, None, None))
             self.buf.emit(("write", addr, None, None))
         self.buf.emit(("write", end_addr, None, None))
-        if flust_addr is not None:
-            self.buf.emit(("native", "io.print_flush", (flust_addr,), None))
+        if flush_addr is not None:
+            self.buf.emit(("native", "io.print_flush", (flush_addr,), None))
 
     def _gen_print_option(self, expr, default_text: str) -> tuple:
         if expr is not None:

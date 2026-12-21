@@ -1,5 +1,5 @@
 import io from "std:io"
 
-print("Name? ", end: "", flust: true)
+print("Name? ", end: "", flush: true)
 let name = try io.read_line() else "friend"
 try io.writeln("Hello, " + name + "!") else { print("Could not write the greeting") }

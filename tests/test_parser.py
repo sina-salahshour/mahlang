@@ -464,13 +464,18 @@ class KwargsParsingTests(unittest.TestCase):
         self.assertEqual(expr.kwargs, [])
 
     def test_print_keyword_options(self):
-        (stmt,) = parse('print(1, 2, sep: "-", end: "", flust: true)')
+        (stmt,) = parse('print(1, 2, sep: "-", end: "", flush: true)')
         self.assertIsInstance(stmt, PrintStmt)
         self.assertEqual(len(stmt.args), 2)
         self.assertIsNotNone(stmt.sep)
         self.assertIsNotNone(stmt.end)
-        self.assertIsInstance(stmt.flust, BoolLit)
-        self.assertTrue(stmt.flust.value)
+        self.assertIsInstance(stmt.flush, BoolLit)
+        self.assertTrue(stmt.flush.value)
+
+    def test_print_rejects_misspelled_flush(self):
+        parser = Parser(Lexer("print(flust: true)"))
+        parser.parse_program()
+        self.assertIn("unexpected keyword argument 'flust'", parser.errors[0][0])
 
 
 class M17RangeParsingTests(unittest.TestCase):

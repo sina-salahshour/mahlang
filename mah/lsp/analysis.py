@@ -219,8 +219,8 @@ BUILTIN_DOCS = {
     "print": "Print zero or more values' `to_string`, joined by `sep` "
     "(default: a single space), followed by `end` (default: a newline). "
     "`print()` alone just prints `end`.\n\n"
-    "Set `flust: true` to flush stdout after writing.\n\n"
-    "`print(a, b, ..., sep: \" \", end: \"\\n\", flust: false)`",
+    "Set `flush: true` to flush stdout after writing.\n\n"
+    "`print(a, b, ..., sep: \" \", end: \"\\n\", flush: false)`",
     "input": "Print `prompt` (no newline added), then read one line from "
     "standard input and return it as a String, without its line ending. "
     "Throws `EndOfInput` when there are no more lines. Called bare it "

@@ -320,7 +320,7 @@ def _call(operation, ctx, args):
 def print_flush(ctx, args):
     (enabled,) = args
     if not isinstance(enabled, bool):
-        raise MahRuntimeError("print: flust must be a Bool", kind="TypeMismatch")
+        raise MahRuntimeError("print: flush must be a Bool", kind="TypeMismatch")
     if enabled:
         try:
             ctx.stdout.flush()

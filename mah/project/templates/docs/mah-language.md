@@ -92,7 +92,7 @@ loosest of all, `&`/`|` share one level, and `%` shares a level with
 
 | call | meaning |
 |---|---|
-| `print(a, b, ..., sep: " ", end: "\n", flust: false)` | prints the arguments separated by `sep` (default: a space), then `end` (default: a newline). `print()` prints just a newline. Set `flust: true` to flush stdout after writing |
+| `print(a, b, ..., sep: " ", end: "\n", flush: false)` | prints the arguments separated by `sep` (default: a space), then `end` (default: a newline). `print()` prints just a newline. Set `flush: true` to flush stdout after writing |
 | `input(prompt = "")` | prints `prompt` (no newline), reads one line from stdin and returns it as a String without the newline; throws `EndOfInput` at the end of the input. Use `.to_number()` for a Number. `detach input()` gives a Promise instead (see Async) |
 | `sin(x)`, `cos(x)` | radians (ordinary names: a `fn sin` of your own takes over) |
 | `sleep_async(ms)` | pauses (see Async) |
@@ -1148,7 +1148,7 @@ terminal input. `with_raw_input(action)` restores the terminal when the
 action returns or throws. Stream errors throw `IoError`. Reading past EOF
 with `read_line` throws `EndOfInput`.
 
-`std:io` and an explicit `flust` keyword on `print` require a 1.23 VM.
+`std:io` and an explicit `flush` keyword on `print` require a 1.23 VM.
 
 `std:fs`: files and directories. Every function waits like a call (`detach`
 one to run it alongside other work) and throws `fs.FsError { kind, op, path,

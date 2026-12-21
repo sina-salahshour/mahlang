@@ -1527,7 +1527,7 @@ class Resolver:
             self._atomic_side_effect("print", stmt.position)
             for arg in stmt.args:
                 self.resolve_expr(arg)
-            for option in (stmt.sep, stmt.end, stmt.flust):
+            for option in (stmt.sep, stmt.end, stmt.flush):
                 if option is not None:
                     self.resolve_expr(option)
         elif isinstance(stmt, IfStmt):

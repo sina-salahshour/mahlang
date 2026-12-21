@@ -1118,7 +1118,7 @@ the standard library, so every std module can be tested in Mah.
 Import `io` from `"std:io"` for UTF-8 and binary reads, writes to stdout or
 stderr, output buffering, and terminal input control. The module shares
 stdin and stdout with the language's `input()` and `print()`. The
-`flust: true` keyword on `print` flushes stdout after the final piece.
+`flush: true` keyword on `print` flushes stdout after the final piece.
 
 - `read_line(prompt = "")` strips LF or CRLF and throws `EndOfInput` at EOF.
   `read_all()` returns UTF-8 text with line endings intact. `read_bytes(max_bytes)`

@@ -1301,8 +1301,8 @@ class Checker:
             for option in (stmt.sep, stmt.end):
                 if option is not None:
                     self._check_expr(option)
-            if stmt.flust is not None:
-                self._expect(self._check_expr(stmt.flust, BOOL), BOOL, stmt.flust.position, "for print's flust option")
+            if stmt.flush is not None:
+                self._expect(self._check_expr(stmt.flush, BOOL), BOOL, stmt.flush.position, "for print's flush option")
             return False
         if isinstance(stmt, (IfStmt, MatchStmt, WhileStmt, ForStmt, Block)):
             return is_con(prune(self._check_expr(stmt, used=False)), "Never")

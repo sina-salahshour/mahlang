@@ -447,7 +447,7 @@ pub(super) fn call(vm: &mut Vm, native: NativeFn, args: &[Value]) -> Result<Valu
         NativeFn::IoPrintFlush => {
             let Value::Bool(enabled) = args[0] else {
                 return Err(RuntimeError::with_kind(
-                    "print: flust must be a Bool",
+                    "print: flush must be a Bool",
                     ErrorKind::TypeMismatch,
                 ));
             };

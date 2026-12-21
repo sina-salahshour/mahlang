@@ -59,11 +59,12 @@ class HoverTests(unittest.TestCase):
         self.assertIn("parameter", hover["contents"]["value"])
 
     def test_hover_on_builtin(self):
-        src = "print(5)\n"
+        src = "print(5, flush: true)\n"
         line, col = _find(src, "print")
         hover = analysis.get_hover(src, line, col)
         self.assertIsNotNone(hover)
         self.assertIn("builtin", hover["contents"]["value"])
+        self.assertIn("flush: false", hover["contents"]["value"])
 
     def test_hover_on_struct_enum_match_keywords(self):
         src = "struct Point { x, y }\nenum Shape { Empty }\nmatch 1 { _ => { } }\n"
