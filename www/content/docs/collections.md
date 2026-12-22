@@ -134,5 +134,7 @@ Bytes.
 
 ## Indexing your own types
 
-Implement `Index`/`IndexAssign` to support `x[k]`/`x[k] = v` on a struct
-— see the example on the [Structs](/docs/structs) page.
+Implement `Index` for `x[k]` or `IndexAssign` for `x[k] = v`. The checker
+uses the implementation to check the key, the type returned by a read, or
+the value assigned by a write. Checked errors from either method can be
+handled with `try` and `catch`. See the example on the [Structs](/docs/structs) page.

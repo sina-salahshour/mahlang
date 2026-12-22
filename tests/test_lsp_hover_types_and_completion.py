@@ -122,6 +122,19 @@ class HoverThrowsTests(unittest.TestCase):
         self.assertIn("fn safe() -> Number", value)
         self.assertNotIn("throws", value)
 
+    def test_bracket_and_qualified_calls_show_the_same_signature(self):
+        src = (
+            "enum Bad { Oops }\nimpl Error for Bad {}\nstruct Box {}\n"
+            "impl Index for Box { fn index(self, key: Number) -> Number throws Bad { throw Bad.Oops } }\n"
+            "let box = Box {}\nprint(box[0], Index.index(box, 0))"
+        )
+        for needle in ("[0]", "index(box"):
+            with self.subTest(needle=needle):
+                line, col = _find(src, needle)
+                hover = analysis.get_hover(src, line, col)
+                self.assertIsNotNone(hover)
+                self.assertIn("fn index(self, key: Number) -> Number throws Bad", hover["contents"]["value"])
+
 
 class HoverMethodAndFieldTypeTests(unittest.TestCase):
     SRC = (

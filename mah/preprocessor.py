@@ -73,6 +73,7 @@ from functools import cached_property
 from typing import Optional
 
 from .project.package_paths import PKG_PREFIX, package_label, package_of_path
+from .source import SourceSyntaxError, decode_string_literal
 
 BUFFER_PATH = "<buffer>"
 DEFAULT_EXT = ".mh"
@@ -150,7 +151,7 @@ _SCAN_RE = re.compile(
     r"""
       (?P<ws>\s+)
     | (?P<comment>\#[^\n]*)
-    | (?P<string>"(?:[^"\\]|\\.)*")
+    | (?P<string>"(?:[^"\\]|\\[\s\S])*")
     | (?P<number>\d+(?:\.\d+)?)
     | (?P<id>[A-Za-z_$][\w$]*)
     | (?P<dot>\.)
@@ -254,13 +255,6 @@ def _uses_prelude(token_lists: list) -> bool:
             if a.kind == "id" and a.value == "for" and b.kind == "id" and b.value == "let":
                 return True
     return False
-
-
-def _decode_path(literal: str) -> str:
-    try:
-        return bytes(literal, "utf-8").decode("unicode_escape")
-    except Exception:  # noqa: BLE001
-        return literal
 
 
 # --------------------------------------------------------------------------
@@ -826,11 +820,10 @@ def _resolve_import(base_dir: str, literal: str):
         candidate = os.path.join(STD_DIR, name + DEFAULT_EXT)
         exists = _STD_NAME_RE.fullmatch(name) is not None and name != "prelude" and os.path.isfile(candidate)
         return candidate, exists
-    decoded = _decode_path(literal)
-    candidate = os.path.abspath(os.path.join(base_dir, decoded))
+    candidate = os.path.abspath(os.path.join(base_dir, literal))
     if os.path.isfile(candidate):
         return candidate, True
-    if not decoded.endswith(DEFAULT_EXT):
+    if not literal.endswith(DEFAULT_EXT):
         with_ext = candidate + DEFAULT_EXT
         if os.path.isfile(with_ext):
             return with_ext, True
@@ -1013,7 +1006,17 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                     kind, ns_tok, str_tok, end_i = directive
                     emit_gap(tok.start)
 
-                    literal = str_tok.value[1:-1]
+                    try:
+                        literal = decode_string_literal(str_tok.value[1:-1], str_tok.start + 1)
+                    except SourceSyntaxError as exc:
+                        diag = exc.diagnostic
+                        if is_entry:
+                            errors.append((diag.message, diag.position, diag.length))
+                        elif root is not None:
+                            errors.append((f"{diag.message} (in '{source_label(fpath)}')", root.offset, root.length))
+                        cursor = tokens[end_i].end
+                        i = end_i + 1
+                        continue
                     resolved, exists = _resolve_import(
                         directory_of(fpath), literal
                     )

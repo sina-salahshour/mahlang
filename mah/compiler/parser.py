@@ -11,11 +11,10 @@ and `%` with `+`/`-`; M0 preserves v1's behavior, quirks included.
 
 from __future__ import annotations
 
-import codecs
-import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Optional
 
+from ..source import SourceSyntaxError, SyntaxDiagnostic, decode_string_literal
 from .ast_nodes import (
     TestDecl,
     NativeCall,
@@ -78,25 +77,6 @@ DECORATOR_MISPLACED = (
     "decorators are only allowed on top-level functions, structs and enums, "
     "impl methods, their parameters, fields and variants"
 )
-
-# A backslash escape: \uXXXX, \UXXXXXXXX, \xXX, a 1-3 digit octal escape,
-# or a backslash followed by any single ASCII character. A backslash before
-# a non-ASCII character is left as written (like any unknown escape).
-_ESCAPE_RE = re.compile(r"\\(?:u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{2}|[0-7]{1,3}|[\x00-\x7f])")
-
-
-def decode_string_literal(raw: str) -> str:
-    r"""Process the backslash escapes in a string literal's source text
-    (quotes already stripped), with Python's `unicode_escape` meanings
-    (`\n`, `\t`, `\"`, `\\`, `\u00e9`, `\x41`, ...), while leaving every
-    other character exactly as written. M17 fix: the old
-    `bytes(raw, "utf-8").decode("unicode_escape")` decoded the whole
-    literal's UTF-8 bytes as Latin-1, which split a raw non-ASCII character
-    like `é` into two wrong characters (`"héllo".len()` was 6). Decoding
-    only the escape sequences, one at a time, keeps raw text intact and
-    `\u`/`\x` escapes working."""
-    return _ESCAPE_RE.sub(lambda m: codecs.decode(m.group(0), "unicode_escape"), raw)
-
 
 _COMPARE_OPS = {
     TokenType.EQ: "eq",
@@ -230,11 +210,13 @@ _SYNC_TOKENS = _STATEMENT_LEADING | {
 class Parser:
     def __init__(self, lexer: Lexer, allow_tests: bool = False) -> None:
         self.lexer = lexer
+        self.lexer.recover = True
+        self.diagnostics: list[SyntaxDiagnostic] = []
         # M28: `test "name" { ... }` blocks are parsed only when compiling a
         # `.test.mh` file (and only at the top level); elsewhere `test` is an
         # ordinary name.
         self.allow_tests = allow_tests
-        self.current: Token = lexer.get_next_token()
+        self.current: Token = self._next_token()
         # M19: the most recently consumed token -- `_on_same_line` needs its
         # end to tell `x[0]` (indexing) from `x` then a `[...]` literal
         # starting the next statement.
@@ -250,16 +232,40 @@ class Parser:
         # M45: how many `atomic { }` bodies enclose the current token in the
         # same function (reset to 0 in every function body).
         self._atomic_depth = 0
-        # M6: syntax errors collected during parsing instead of raised --
-        # `(message, position)` per error, in the order encountered. Kept
-        # separate from `Resolver`'s errors on purpose (resolve stays
-        # single-exception, stop-at-first-error -- see docs/_archive/V2_DESIGN.md's
-        # M6 milestone for why forgiving-ness is parser-only).
-        self.errors: list[tuple[str, int]] = []
+    @property
+    def errors(self) -> list[tuple[str, int]]:
+        # Compatibility for callers that inspect the original pairs.
+        return [(diag.message, diag.position) for diag in self.diagnostics]
+
+    def _next_token(self) -> Token:
+        while True:
+            token = self.lexer.get_next_token()
+            if token.diagnostic is not None:
+                self.diagnostics.append(token.diagnostic)
+            if token.type is not TokenType.INVALID:
+                return token
+
+    def _number_literal(self, token: Token, *, minus: Token | None = None) -> NumberLit:
+        value = Decimal(0)
+        if token.diagnostic is None:
+            try:
+                value = Decimal(token.literal)
+            except InvalidOperation:
+                self.diagnostics.append(SyntaxDiagnostic("Invalid number literal", token.position, len(token.literal)))
+        if minus is not None:
+            return NumberLit(value=value.copy_negate(), position=minus.position)
+        return NumberLit(value=value, position=token.position)
+
+    def _string_value(self, token: Token) -> str:
+        try:
+            return decode_string_literal(token.literal[1:-1], token.position + 1)
+        except SourceSyntaxError as exc:
+            self.diagnostics.append(exc.diagnostic)
+            return ""
 
     def advance(self) -> Token:
         tok = self.current
-        self.current = self.lexer.get_next_token()
+        self.current = self._next_token()
         self._prev = tok
         return tok
 
@@ -461,7 +467,7 @@ class Parser:
                 # whole item (e.g. one `let`, one `match`), never a
                 # sub-expression -- see docs/_archive/V2_DESIGN.md's M6 milestone.
                 error_position = self.current.position
-                self.errors.append((str(exc), error_position))
+                self.diagnostics.append(SyntaxDiagnostic(str(exc), error_position))
                 stmts.append(
                     ExprStmt(
                         value=ErrorNode(message=str(exc), position=error_position),
@@ -1072,18 +1078,17 @@ class Parser:
         if tok.type is TokenType.SUB and self.lexer.peek_token().type is TokenType.NUMBER:
             self.advance()
             num_tok = self.advance()
-            lit = NumberLit(value=-Decimal(num_tok.literal), position=tok.position)
+            lit = self._number_literal(num_tok, minus=tok)
             return self._maybe_range_pattern(lit)
 
         if tok.type is TokenType.NUMBER:
             self.advance()
-            lit = NumberLit(value=Decimal(tok.literal), position=tok.position)
+            lit = self._number_literal(tok)
             return self._maybe_range_pattern(lit)
 
         if tok.type is TokenType.STRING:
             self.advance()
-            raw = tok.literal[1:-1]
-            value = decode_string_literal(raw)
+            value = self._string_value(tok)
             lit = StringLit(value=value, position=tok.position)
             return self._maybe_range_pattern(lit)
 
@@ -1136,16 +1141,12 @@ class Parser:
         """Consume one range-pattern bound -- only called once
         `_pattern_bound_starts()` has confirmed there is one."""
         if self.current.type is TokenType.SUB:
-            self.advance()
-            num_tok = self.expect(TokenType.NUMBER)
-            return NumberLit(value=-Decimal(num_tok.literal), position=num_tok.position)
+            minus = self.advance()
+            return self._number_literal(self.expect(TokenType.NUMBER), minus=minus)
         if self.current.type is TokenType.NUMBER:
-            num_tok = self.advance()
-            return NumberLit(value=Decimal(num_tok.literal), position=num_tok.position)
+            return self._number_literal(self.advance())
         str_tok = self.expect(TokenType.STRING)
-        raw = str_tok.literal[1:-1]
-        value = decode_string_literal(raw)
-        return StringLit(value=value, position=str_tok.position)
+        return StringLit(value=self._string_value(str_tok), position=str_tok.position)
 
     def _parse_range_pattern_bound_required(self, op_tok: Token):
         """The bound following a PREFIX `..`/`..=` (`..1`, `..=10`) --
@@ -1608,7 +1609,7 @@ class Parser:
             param_types=[],
         )
         return TestDecl(
-            name=decode_string_literal(name_tok.literal[1:-1]),
+            name=self._string_value(name_tok),
             fn=fn,
             position=test_tok.position,
             name_position=name_tok.position,
@@ -1650,7 +1651,7 @@ class Parser:
         throws = self._parse_throws_clause()
         self.expect(TokenType.ASSIGN)
         native_tok = self.expect(TokenType.STRING)
-        native = native_tok.literal[1:-1] if native_tok.literal.startswith('"') else native_tok.literal
+        native = self._string_value(native_tok)
         args = [Ident(name=p, position=pos) for p, pos in zip(params, param_positions)]
         body = Block(stmts=[], position=native_tok.position, tail=NativeCall(native=native, args=args, position=native_tok.position))
         fn = FnExpr(
@@ -2031,12 +2032,11 @@ class Parser:
 
         if tok.type is TokenType.NUMBER:
             self.advance()
-            return self._parse_postfix_from(NumberLit(value=Decimal(tok.literal), position=tok.position))
+            return self._parse_postfix_from(self._number_literal(tok))
 
         if tok.type is TokenType.STRING:
             self.advance()
-            raw = tok.literal[1:-1]
-            value = decode_string_literal(raw)
+            value = self._string_value(tok)
             return self._parse_postfix_from(StringLit(value=value, position=tok.position))
 
         if tok.type is TokenType.TRUE:

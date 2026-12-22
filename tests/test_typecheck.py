@@ -558,6 +558,102 @@ class ControlFlowTests(_Base):
         self.assertMismatch('let s = "ab"\ns[0] = "c"', "String doesn't support index assignment", 2)
 
 
+class IndexTraitTests(_Base):
+    BOX = (
+        "struct Box<T> { value: T }\n"
+        "impl<T> Index for Box<T> { fn index(self, key: Number) -> T { self.value } }\n"
+        "impl<T> IndexAssign for Box<T> { fn index_assign(self, key: Number, value: T) { self.value = value } }\n"
+        "let box = Box { value: 1 }\n"
+    )
+    THROWING = (
+        "enum Bad { Oops }\n"
+        "impl Error for Bad {}\n"
+        "struct Box {}\n"
+        "impl Index for Box { fn index(self, key: Number) -> Number throws Bad { throw Bad.Oops } }\n"
+        "impl IndexAssign for Box { fn index_assign(self, key: Number, value: Number) throws Bad { throw Bad.Oops } }\n"
+    )
+
+    def test_generic_index_impl_specializes_for_reads_and_writes(self):
+        self.assertTypes(
+            self.BOX + 'let a = box[0]\nlet text = Box { value: "s" }\ntext[0] = "t"\nlet b = text[0]',
+            a="Number", b="String",
+        )
+        self.assertMismatch(
+            self.BOX + 'box["key"] = 2',
+            "Type mismatch in an argument: expected Number, found String", 5,
+        )
+        self.assertMismatch(
+            self.BOX + 'box[0] = "value"',
+            "Type mismatch in an argument: expected Number, found String", 5,
+        )
+        self.assertMismatch(
+            self.BOX + 'let a: String = box[0]',
+            "Type mismatch: expected String, found Number", 5,
+        )
+
+    def test_brackets_require_the_named_trait(self):
+        src = (
+            "struct Box {}\n"
+            "impl Box { fn index(self, key: Number) -> Number { key } fn index_assign(self, key, value) {} }\n"
+            "let box = Box {}\nprint(box[0])\nbox[0] = 2\n"
+        )
+        self.assertMismatch(src, "Box does not implement trait Index", 4)
+        self.assertMismatch(src, "Box does not implement trait IndexAssign", 5)
+
+    def test_all_spellings_accumulate_the_selected_methods_errors(self):
+        src = self.THROWING + (
+            'impl Box { fn index(self, key: String) -> String { key } }\n'
+            "fn bracket(box: Box) { box[0] }\n"
+            "fn qualified(box: Box) { Index.index(box, 0) }\n"
+            "fn write(box: Box) { box[0] = 1 }\n"
+            "fn qualified_write(box: Box) { IndexAssign.index_assign(box, 0, 1); }\n"
+            "fn handled(box: Box) { try { box[0] = 1; box[0] } catch { Bad.Oops => { 0 } } }\n"
+            "print(bracket(Box {}))\n"
+        )
+        diagnostics, _ = check(src)
+        self.assertEqual(diagnostics, [("unhandled", "Unhandled error: Bad", 12)])
+        self.assertTypes(
+            src, bracket="fn(Box) -> Number throws Bad", qualified="fn(Box) -> Number throws Bad",
+            write="fn(Box) throws Bad", qualified_write="fn(Box) throws Bad", handled="fn(Box) -> Number",
+        )
+
+    def test_deferred_receiver_inference_keeps_result_and_errors(self):
+        src = self.THROWING + (
+            "let target = none\nfn read() { target[0] }\ntarget = Box {}\nprint(read())"
+        )
+        diagnostics, _ = check(src)
+        self.assertEqual(diagnostics, [("unhandled", "Unhandled error: Bad", 9)])
+        self.assertTypes(src, read="fn() -> Number throws Bad")
+
+    def test_deferred_arguments_contribute_errors_at_the_index_site(self):
+        src = (
+            "enum Bad { Oops }\nimpl Error for Bad {}\nstruct Box {}\n"
+            "impl Index for Box { fn index(self, key: Unknown) -> Number { 0 } }\n"
+            "let target = none\nfn risky() { throw Bad.Oops }\nfn read() { target[risky] }\n"
+            "target = Box {}\nprint(try { read() } catch { Bad.Oops => { 0 } })"
+        )
+        self.assertClean(src)
+        self.assertTypes(src, read="fn() -> Number throws Bad")
+
+    def test_index_bounds_supply_types_and_unknown_errors_can_be_caught(self):
+        self.assertTypes(
+            'fn read<T: Index<Number, String>>(box: T) { try { box[0] } catch { _ => { "" } } }\n'
+            "fn write<T: IndexAssign<Number, String>>(box: T) { try { box[0] = \"s\" } catch { _ => {} } }",
+            read="fn(T) -> String", write="fn(T)",
+        )
+        self.assertMismatch(
+            "fn write<T: IndexAssign<Number, String>>(box: T) { box[0] = 1 }",
+            "Type mismatch in an argument: expected String, found Number", 1,
+        )
+        self.assertMismatch("fn read<T>(box: T) { box[0] }", "Type parameter T needs an Index bound", 1)
+
+    def test_index_method_rest_parameter_accepts_a_positional_index(self):
+        self.assertClean(
+            "struct Box {}\nimpl Index for Box { fn index(self, ...keys) { keys[0] } }\n"
+            "print((Box {})[2])"
+        )
+
+
 class PatternTests(_Base):
     def test_bindings_get_field_types(self):
         self.assertTypes(

@@ -49,6 +49,10 @@ let y = {
 **Truthiness**: `false`, `none`, `0`, and `""` are falsy; everything else
 is truthy.
 
+Number literals accept Unicode decimal digits, such as `۱۲۳` and `١٢.٥`,
+and use `.` as the decimal separator. String-to-number conversion uses
+ASCII digits.
+
 ## Operators
 
 Precedence, loosest to tightest. Note the unusual rules: ranges bind

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from ..compiler import ast_nodes as ast
 from ..compiler.lexer import Lexer, TokenType
 from ..compiler.parser import Parser
+from ..source import SourceSyntaxError, decode_string_literal
 from .doc import BREAK_PARENT, HARDLINE, LINE, SOFTLINE, Group, Indent, LineSuffix, contains_hard_break, print_doc
 
 
@@ -78,8 +79,9 @@ def _lex(text: str) -> list:
     while True:
         try:
             tok = lexer.get_next_token()
-        except SyntaxError as exc:
-            raise FormatError(f"syntax error: {exc}") from None
+        except SourceSyntaxError as exc:
+            diagnostic = exc.diagnostic
+            raise FormatError(f"syntax error at {_line_col(text, diagnostic.position)}: {diagnostic.message}") from None
         if tok.type is TokenType.EOF:
             return toks
         toks.append(_Tok(tok.type, tok.literal, tok.position, tok.position + len(tok.literal), len(toks)))
@@ -159,6 +161,12 @@ def _blank_module_syntax(text: str, toks: list):
             ):
                 end = i + 3
             if end is not None:
+                path = toks[end]
+                try:
+                    decode_string_literal(path.text[1:-1], path.start + 1)
+                except SourceSyntaxError as exc:
+                    diagnostic = exc.diagnostic
+                    raise FormatError(f"syntax error at {_line_col(text, diagnostic.position)}: {diagnostic.message}") from None
                 if end + 1 < n and toks[end + 1].type is TokenType.SEMICOLON:
                     end += 1
                 blank(i, end)
@@ -213,11 +221,14 @@ def _parse(text: str, original: str) -> list:
         program = parser.parse_program()
     except SyntaxError as exc:
         raise FormatError(f"syntax error: {exc}") from None
-    if parser.errors:
-        message, position = parser.errors[0]
-        cited = re.search(r"at position '?(\d+)'?", message)
-        offset = int(cited.group(1)) if cited else position
-        message = re.sub(r" ?at position '?\d+'?", "", message)
+    if parser.diagnostics:
+        diagnostic = parser.diagnostics[0]
+        message, offset = diagnostic.message, diagnostic.position
+        if diagnostic.length is None:
+            cited = re.search(r"at position '?(\d+)'?", message)
+            if cited:
+                offset = int(cited.group(1))
+            message = re.sub(r" ?at position '?\d+'?", "", message)
         raise FormatError(f"syntax error at {_line_col(original, offset)}: {message}")
     return program
 

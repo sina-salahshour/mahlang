@@ -205,10 +205,15 @@ Both executions raised `E.Bad`. Only the explicit method call warned the caller.
 
 **Completion checks**
 
-- [ ] Wrong key, value and result types are rejected. Missing read and write traits produce separate actionable messages.
-- [ ] Both spellings infer the same errors. A matching catch removes the handled error. Test throwing writes too.
-- [ ] Generic index implementations specialize correctly. Built-in slices, negative indices and missing-key behavior remain compatible.
-- [ ] Run `python3 -m unittest tests.test_collections tests.test_typecheck -v` and check the snippets with `python3 -m mah check --level explicit probe.mh`.
+- [x] Wrong key, value and result types are rejected. Missing read and write traits produce separate actionable messages.
+- [x] Both spellings infer the same errors. A matching catch removes the handled error, including for throwing writes.
+- [x] Generic index implementations specialize correctly. Built-in slices, negative indices and missing-key behavior remain compatible.
+- [x] The collection, type-checker and hover suites pass. Explicit CLI probes confirm errors on brackets and qualified method names, with type mismatches pointing to the offending operand.
+
+The checker defers index resolution for inference variables and preserves
+the operation's error scope until the receiver type is known. A generic
+index bound supplies operand and result types. Its concrete implementation's
+error set remains unknown in the generic body.
 
 ## Step 3 — Turn host exceptions into Mah diagnostics
 
@@ -225,8 +230,8 @@ The [lexer](https://github.com/sina-salahshour/mahlang/blob/2fd9b45171135ef92db9
 3. Pass typed diagnostics to the CLI and LSP. For unexpected exceptions use a safe string representation and preserve the original cause in debug output. Avoid extracting positions by parsing arbitrary exception text.
 4. Decide whether string-to-number conversion accepts the same digits. Keep JSON's numeric grammar independent.
 
-- [ ] `print(²)` identifies the offending character and exits unsuccessfully without a Python exception. `print(۱۲۳)` still prints `123`.
-- [ ] Test malformed fractions, a bad digit inside a token and a valid statement after an invalid one in the language server.
+- [x] `print(²)` identifies the offending character and exits unsuccessfully without a Python exception. `print(۱۲۳)` still prints `123`.
+- [x] The language server reports malformed fractions and non-decimal digit characters inside a number. The parser retains subsequent valid statements.
 
 ### BUG-07 · Invalid Unicode reaches host decoding or encoding · Medium
 
@@ -242,8 +247,11 @@ The [lexer](https://github.com/sina-salahshour/mahlang/blob/2fd9b45171135ef92db9
 3. Consider `\u{1F600}` as a later scalar escape. Keep it separate from the diagnostic fix.
 4. Apply the same decoder to all literal contexts. Ensure the formatter preserves meaning and the bytecode encoder receives valid Unicode.
 
-- [ ] Raw `😀` and `\U0001F600` round-trip identically. Under the proposed compatibility rule the paired escape also has length one.
-- [ ] Lone surrogates, truncated escapes and out-of-range scalars report the exact escape span. Test Persian text beside an escape.
+- [x] Raw `😀`, `\U0001F600`, and `\uD83D\uDE00` round-trip identically and each have length one.
+- [x] Lone surrogates, truncated escapes, and out-of-range scalars report the exact escape span in the language server, including next to Persian text and emoji.
+
+Source literals use Unicode decimal digits. String-to-number conversion
+retains its ASCII grammar, and JSON retains its own grammar.
 
 ## Step 4 — Make incomplete matches and absent values visible
 

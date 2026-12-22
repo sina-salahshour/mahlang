@@ -56,6 +56,14 @@ let y = {
 **Truthiness**: `false`, `none`, `0`, and `""` are falsy; everything else is
 truthy.
 
+Number literals accept Unicode decimal digits, such as `۱۲۳` and `١٢.٥`.
+The separator is `.`. String-to-number conversion uses ASCII digits.
+
+Strings accept `\xHH`, `\uHHHH`, and `\UHHHHHHHH` escapes with hexadecimal
+digits. Two adjacent Unicode escapes spelling a high and low surrogate
+decode to one character. Isolated surrogates, incomplete hex escapes, and
+values above `U+10FFFF` are syntax errors.
+
 ## Operators
 
 Precedence, loosest to tightest. Note the unusual rules: ranges bind
@@ -565,7 +573,9 @@ print(bytes.concat([b, b]).len())          # 6
 
 - **Your own types** can support `x[k]` by implementing the `Index` trait
   (`fn index(self, key)`) and `x[k] = v` with `IndexAssign`
-  (`fn index_assign(self, key, value)`):
+  (`fn index_assign(self, key, value)`). With type checking enabled, the
+  trait method supplies the key type, the read result or assigned value
+  type, and any checked errors:
 
 ```mah
 struct Grid { width, cells }

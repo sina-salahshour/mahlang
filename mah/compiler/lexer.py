@@ -6,11 +6,14 @@ replaces).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+
+from ..source import SourceSyntaxError, SyntaxDiagnostic
 
 
 class TokenType(Enum):
+    INVALID = "<invalid>"
     # punctuation
     SEMICOLON = ";"
     BRACE_OPEN = "{"
@@ -167,6 +170,7 @@ class Token:
     type: TokenType
     literal: str
     position: int
+    diagnostic: SyntaxDiagnostic | None = field(default=None, repr=False, compare=False)
 
     def __str__(self) -> str:
         return f"<{self.type},'{self.literal}'>"
@@ -176,6 +180,7 @@ class Lexer:
     def __init__(self, input_str: str) -> None:
         self.input_str = input_str
         self.position = 0
+        self.recover = False
         # M41a (docs/REFLECTION.md, "Doc comments"): the full-line `##`
         # comments seen so far, by the position of their `##` -- a side
         # table, never tokens, so the parser's token stream is unchanged.
@@ -248,6 +253,28 @@ class Lexer:
         self.position = saved_position
         return toks
 
+    def _invalid(self, error: SourceSyntaxError, start: int, end: int, kind=TokenType.INVALID) -> Token:
+        if not self.recover:
+            self.position = error.diagnostic.position
+            raise error
+        self.position = end
+        return Token(kind, self.input_str[start:end], start, error.diagnostic)
+
+    def _decimal_part(self, start: int) -> tuple[int, int | None]:
+        text = self.input_str
+        end = start
+        invalid = None
+        while end < len(text):
+            char = text[end]
+            if not char.isdecimal():
+                if not char.isdigit():
+                    break
+                # Consume the rest of the malformed digit run for recovery.
+                if invalid is None:
+                    invalid = end
+            end += 1
+        return end, invalid
+
     def get_next_token(self) -> Token:
         self._skip_trivia()
         text = self.input_str
@@ -258,14 +285,17 @@ class Lexer:
 
         ch = text[start]
 
-        if ch.isdigit():
-            end = start
-            while end < n and text[end].isdigit():
-                end += 1
-            if end < n and text[end] == "." and end + 1 < n and text[end + 1].isdigit():
-                end += 1
-                while end < n and text[end].isdigit():
-                    end += 1
+        if ch.isdecimal() or ch.isdigit():
+            end, invalid = self._decimal_part(start)
+            if end + 1 < n and text[end] == ".":
+                fraction, bad_fraction = self._decimal_part(end + 1)
+                if fraction > end + 1:
+                    end = fraction
+                    if invalid is None:
+                        invalid = bad_fraction
+            if invalid is not None:
+                error = SourceSyntaxError(f"Expected a decimal digit, found {text[invalid]!r}", invalid, 1)
+                return self._invalid(error, start, end, TokenType.NUMBER)
             self.position = end
             return Token(TokenType.NUMBER, text[start:end], start)
 
@@ -277,7 +307,7 @@ class Lexer:
                 else:
                     end += 1
             if end >= n:
-                raise SyntaxError(f"Unterminated string literal at position {start}")
+                return self._invalid(SourceSyntaxError("Unterminated string literal", start, end - start), start, end)
             end += 1  # consume closing quote
             self.position = end
             return Token(TokenType.STRING, text[start:end], start)
@@ -314,4 +344,4 @@ class Lexer:
             self.position += 1
             return Token(_SINGLE_CHAR[ch], ch, start)
 
-        raise SyntaxError(f"Invalid token at position {start}: '{ch}'")
+        return self._invalid(SourceSyntaxError(f"Invalid token {ch!r}", start, 1), start, start + 1)

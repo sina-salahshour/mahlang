@@ -14,8 +14,7 @@ from ..bytecode.lower import line_col
 from ..code_interpreter import ProgramExit, run_bytes
 from ..runtime_values import MahRuntimeError
 from ..compiler.codegen import Codegen, CodeBuffer
-from ..compiler.driver import _format_parser_errors as _driver_format_parser_errors
-from ..compiler.driver import compile_to_bytes, format_diagnostic, type_check as run_type_check
+from ..compiler.driver import ParseError, compile_to_bytes, format_diagnostic, type_check as run_type_check
 from ..compiler.lexer import Lexer
 from ..compiler.parser import Parser
 from ..compiler.resolve import Resolver
@@ -31,7 +30,7 @@ _SUBCOMMANDS = {"run", "build", "runc", "dis", "lsp", "init", "format", "check",
 
 def read_file(file_name):
     try:
-        with open(file_name) as f:
+        with open(file_name, encoding="utf-8") as f:
             input_str = f.read()
     except FileNotFoundError:
         print(f"Error: file not found '{file_name}'", file=sys.stderr)
@@ -49,7 +48,7 @@ def generate_code(input_str: str, pp) -> CodeBuffer:
     parser = Parser(lexer)
     program = parser.parse_program()
 
-    if parser.errors:
+    if parser.diagnostics:
         # M6: the parser is forgiving (it recovers and keeps going so a
         # tool -- the LSP -- can report every syntax mistake in one pass),
         # but `mah build`/`run` still refuse outright to build/execute a
@@ -58,7 +57,7 @@ def generate_code(input_str: str, pp) -> CodeBuffer:
         # one SyntaxError message (each position already substituted with
         # its real file#line:col label) so it composes with the single-
         # exception handling `main()`'s outer `except` block already does.
-        raise SyntaxError(_format_parser_errors(pp, parser.errors))
+        raise ParseError(pp, parser.diagnostics)
 
     resolver = Resolver(prelude_start=pp.prelude_start, pp=pp)
     resolver.resolve_program(program)
@@ -77,13 +76,6 @@ def find_error_line(input_str: str, pos: int):
         return None
     return line_col(input_str, pos)
 
-
-def _format_parser_errors(pp, errors: list) -> str:
-    """M6: render every collected `parser.errors` entry as one combined
-    message with each position resolved to a `#line:col`/`file#line:col`
-    label. Delegates to the compile driver's implementation so `run`,
-    `build`, and `generate_code` can never format these differently."""
-    return _driver_format_parser_errors(pp, errors)
 
 def _location_label(pp, entry_path: str, combined_offset: int) -> str:
     """Render a ``#line:row`` (entry file) or ``file#line:row`` location."""
@@ -520,7 +512,8 @@ def main(argv: list[str] | None = None) -> int:
         if line_info:
             line, row = line_info
             message = f"{message} at position #{line}:{row}"
-        raise SyntaxError(message)
+        print(f"error: {message}", file=sys.stderr)
+        return 1
 
     # Runtime errors (`MahRuntimeError`) are already located by the VM
     # itself (a `#L:C`/`file#L:C` suffix baked into the message at raise
@@ -605,23 +598,28 @@ def main(argv: list[str] | None = None) -> int:
     except MahRuntimeError as e:
         _report_runtime_error(e)
         return 1
+    except ParseError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     except Exception as e:
-        (message, *_) = e.args
-        message = demangle_message(message)
-        pos = re.findall(r"at position '?(\d+)'?", message)
-        if not len(pos):
-            e.args = (message,)
-            raise e
-        [pos] = pos
-        label = _location_label(pp, pp.entry_path, int(pos))
-        if not label:
-            e.args = (message,)
-            raise e
-        message = message.replace(pos, label)
-        e.args = (message,)
-        raise e
+        # Older resolver diagnostics still carry combined offsets in a
+        # string. Leave unexpected host failures intact for debugging.
+        if type(e) in (Exception, NameError, SyntaxError) and e.args and isinstance(e.args[0], str):
+            e.args = (_legacy_source_message(pp, e.args[0]), *e.args[1:])
+        raise
 
     return exit_code
+
+
+def _legacy_source_message(pp, message: str) -> str:
+    message = demangle_message(message)
+    match = re.search(r"at position '?(\d+)'?(?=\s*$)", message)
+    if match is None:
+        return message
+    label = _location_label(pp, pp.entry_path, int(match.group(1)))
+    if label is None:
+        return message
+    return message[:match.start()] + f"at position {label}" + message[match.end():]
 
 
 def _load_bundle_runtimes(kinds: set[str]) -> dict[str, tuple]:

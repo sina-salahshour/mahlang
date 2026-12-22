@@ -65,7 +65,23 @@ def _format_located_messages(pp, items: list[tuple[str, int]], prefix: str = "")
 
 
 def _format_parser_errors(pp, errors: list) -> str:
-    return _format_located_messages(pp, errors)
+    lines = []
+    for diagnostic in errors:
+        message, position = diagnostic.message, diagnostic.position
+        if diagnostic.length is None:
+            lines.append(_format_located_messages(pp, [(message, position)]))
+        else:
+            label = _location_label(pp, pp.entry_path, position)
+            lines.append(f"{message} at position {label}" if label else message)
+    return "\n".join(lines)
+
+
+class ParseError(SyntaxError):
+    """Source diagnostics rendered with file and line information."""
+
+    def __init__(self, pp, diagnostics):
+        self.diagnostics = tuple(diagnostics)
+        super().__init__(_format_parser_errors(pp, self.diagnostics))
 
 
 def _format_type_diagnostics(pp, diagnostics: list) -> str:
@@ -116,11 +132,11 @@ def _check_test_file(pp, program: list) -> None:
         in_entry = position is not None and pp.map_to_source(position)[0] == pp.entry_path
         if isinstance(stmt, TestDecl) and not in_entry:
             raise SyntaxError(
-                _format_parser_errors(pp, [("'test' blocks are only allowed in the test file itself", position)])
+                _format_located_messages(pp, [("'test' blocks are only allowed in the test file itself", position)])
             )
         if in_entry and not isinstance(stmt, _TEST_FILE_DECLARATIONS):
             raise SyntaxError(
-                _format_parser_errors(
+                _format_located_messages(
                     pp,
                     [
                         (
@@ -158,8 +174,8 @@ def _parse_and_resolve(
     lexer = Lexer(pp.text)
     parser = Parser(lexer, allow_tests=test)
     program = parser.parse_program()
-    if parser.errors:
-        raise SyntaxError(_format_parser_errors(pp, parser.errors))
+    if parser.diagnostics:
+        raise ParseError(pp, parser.diagnostics)
     if test:
         _check_test_file(pp, program)
 

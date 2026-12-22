@@ -280,7 +280,7 @@ SOFT_KEYWORDS = {"import", "export"}
 # --------------------------------------------------------------------------
 
 def _utf16_len(text: str) -> int:
-    return len(text.encode("utf-16-le")) // 2
+    return len(text.encode("utf-16-le", errors="surrogatepass")) // 2
 
 
 def offset_to_position(text: str, offset: int) -> dict:
@@ -609,11 +609,6 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
 
     combined = pp.text
 
-    # An empty / comment-only document (after import resolution) is fine.
-    tokens, lex_error = tokenize(combined)
-    if not tokens and lex_error is None:
-        return diagnostics
-
     lexer = Lexer(combined)
     parser = Parser(lexer, allow_tests=_is_test_path(path))
     program = parser.parse_program()
@@ -622,12 +617,13 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
     # this is the M6 feature: the parser recovers and keeps going instead
     # of aborting on the first mistake, so an editor can show every
     # mistake in the file in one round trip.
-    for message, offset in parser.errors:
-        length = _token_length_at(combined, offset)
+    for diagnostic in parser.diagnostics:
+        message, offset, length = diagnostic.message, diagnostic.position, diagnostic.length
+        if length is None:
+            length = _token_length_at(combined, offset)
+            message = demangle_message(_clean_message(message))
         diagnostics.append(
-            _diagnostic_for_combined_offset(
-                pp, text, combined, offset, length, demangle_message(_clean_message(message))
-            )
+            _diagnostic_for_combined_offset(pp, text, combined, offset, length, message)
         )
 
     # 3. Resolve-time error -- only attempted when parsing itself was
@@ -636,7 +632,7 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
     # refuses to build/run such a program regardless -- so there is
     # nothing extra to gain by resolving it anyway, matching today's
     # non-forgiving resolve behavior of reporting exactly one error.
-    if not parser.errors:
+    if not parser.diagnostics:
         resolver = Resolver(prelude_start=pp.prelude_start, pp=pp)
         try:
             resolver.resolve_program(program)
@@ -1622,6 +1618,10 @@ def get_hover(text: str, line: int, character: int, path: Optional[str] = None) 
         value = f"**number** `{token.literal}`"
     elif token.type is TokenType.STRING:
         value = f"**string** `{token.literal}`"
+    elif token.type is TokenType.BRACKET_OPEN:
+        value = _index_hover_value(text, path, token)
+        if value is None:
+            return None
     elif token.type is TokenType.ID:
         found = _symbol_at_position(text, line, character, path)
         if found is not None:
@@ -1818,6 +1818,21 @@ def _field_access_hover_value(text: str, path: Optional[str], token: Token) -> O
     if isinstance(owner, TCon):
         value += f" of `{_type_text(owner)}`"
     return value + f"\n\n```mah\n{token.literal}: {_type_text(field_type)}\n```"
+
+
+def _index_hover_value(text: str, path: Optional[str], token: Token) -> Optional[str]:
+    result = _resolve_for_navigation(text, path)
+    if result is None:
+        return None
+    pp, resolver, _tokens = result
+    checker = _checker_for(resolver)
+    if checker is None:
+        return None
+    found = checker.index_types.get(_combined_token_position(pp, token))
+    if found is None:
+        return None
+    trait, method, sig = found
+    return f"**index operation** `{trait}.{method}`\n\n```mah\n{_fn_signature_text(method, sig)}\n```"
 
 
 def _member_owner(text: str, token: Token) -> Optional[str]:

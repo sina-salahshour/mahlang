@@ -19,7 +19,11 @@ let escaped = "First line\nSecond line"
 print(escaped)
 ```
 
-- Literals: `"hi\n"`, with escapes `\n`, `\t`, `\"`, `\\`.
+- Literals support escapes such as `\n`, `\t`, `\"`, and `\\`. Use `\xHH`,
+  `\uHHHH`, or `\UHHHHHHHH` for a hexadecimal character value. For example,
+  `"😀"`, `"\U0001F600"`, and `"\uD83D\uDE00"` each contain one character.
+  Isolated surrogates, incomplete hex escapes, and values above
+  `U+10FFFF` report syntax errors at the escape.
 - `+` concatenates: `"n = " + 5` is `"n = 5"` (the non-String side is
   converted to text automatically). `"ab" * 3` is `"ababab"`.
 - `==`/`!=` compare by value.

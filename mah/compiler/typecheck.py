@@ -29,10 +29,10 @@ looks `m` up on the receiver's type (inherent impl first, then trait
 impls and their defaults, then the native methods of the built-in types);
 `Type.f(...)`/`Trait.m(recv, ...)` use the named type's/trait's. An
 unbound receiver whose method name exactly one type provides becomes that
-type. Not typed yet: the prelude's methods (unchecked), trait types and
-bounds, generic defaults, and user `Index`/`Iterable` impls. Built-in indexing and
-`for` over built-in types are typed directly. The prelude's bodies aren't
-checked at all, and no diagnostic is ever reported inside the prelude.
+type. Indexing uses the receiver's index trait or its declared index bound.
+Built-in indexing and `for` over built-in types are typed directly. Other
+trait bounds, generic defaults and user `Iterable` impls are unchecked.
+The prelude's bodies are unchecked and produce no diagnostics.
 """
 
 from __future__ import annotations
@@ -289,6 +289,20 @@ class _Constraint:
         self.done = False
 
 
+@dataclass(eq=False)
+class _PendingIndex:
+    receiver: object
+    receiver_position: int
+    arguments: tuple
+    position: int
+    write: bool
+    bracket: bool
+    result: TVar
+    errors: ESet
+    catches: tuple
+    done: bool = False
+
+
 class Checker:
     def __init__(self, resolver):
         self.r = resolver
@@ -311,6 +325,9 @@ class Checker:
         # instantiated signature (receiver included).
         self.field_types: dict = {}
         self.method_types: dict = {}
+        self.index_types: dict = {}  # bracket position -> (trait, method, signature)
+        self.index_bounds: dict = {}  # rigid type parameter -> index trait bounds
+        self.pending_indexes: list[_PendingIndex] = []
         # type name -> {"inherent": {name: _Method}, "traits": {trait: {name: _Method}}}
         self.impl_methods: dict = {}
         self.trait_methods: dict = {}  # trait name -> {name: _Method}
@@ -462,7 +479,9 @@ class Checker:
     def _after_binding(self) -> None:
         for var in self.u.take_bound():
             for c in list(var.constraints):
-                if not c.done:
+                if isinstance(c, _PendingIndex):
+                    self._retry_index(c)
+                elif not c.done:
                     self._retry(c)
 
     def _resolve_binop(self, op: str, lhs, rhs):
@@ -576,6 +595,8 @@ class Checker:
     def _finish_constraints(self) -> None:
         self._default_constraints(self.cstack[-1], None)
         self.cstack[-1] = []
+        for index in self.pending_indexes:
+            self._retry_index(index, final=True)
 
     # -- generalization --------------------------------------------------
 
@@ -840,6 +861,7 @@ class Checker:
         own = {tp.name: TParam(tp.name) for tp in fn.type_params}
         self.tparams.append(own)
         try:
+            self._register_index_bounds(fn.type_params, own)
             exp = prune(expected) if expected is not None else None
             if not isinstance(exp, TFn):
                 exp = None
@@ -925,6 +947,15 @@ class Checker:
 
     # -- methods -------------------------------------------------------------
 
+    def _register_index_bounds(self, declarations, scope) -> None:
+        for decl in declarations:
+            bounds = {
+                bound.name: tuple(self._convert(arg) for arg in bound.args)
+                for bound in decl.bounds
+                if bound.name in ("Index", "IndexAssign") and len(bound.args) == 2
+            }
+            self.index_bounds[scope[decl.name]] = bounds
+
     def _impl_target(self, impl: ImplDecl):
         if impl.item_key is not None:
             return _unchecked()  # M41c: `self` is the function itself
@@ -954,6 +985,7 @@ class Checker:
                 self.tparams = [scope]
                 try:
                     target = self._impl_target(decl)
+                    self._register_index_bounds(decl.type_params, scope)
                 finally:
                     self.tparams = []
                 params = list(scope.values())
@@ -1039,12 +1071,17 @@ class Checker:
                 return False
         return True
 
-    def _find_method(self, type_name: str, name: str):
+    def _find_method(self, type_name: str, name: str, trait: str | None = None):
         """The `_Method` `Type.name` dispatches to: the inherent impl first,
         then the one trait impl (or its trait's default) providing it."""
         entry = self.impl_methods.get(type_name)
         if entry is None:
             return None
+        if trait is not None:
+            methods = entry["traits"].get(trait)
+            if methods is None:
+                return None
+            return methods.get(name) or self.trait_methods.get(trait, {}).get(name)
         if name in entry["inherent"]:
             return entry["inherent"][name]
         hits = []
@@ -1149,20 +1186,20 @@ class Checker:
             return TCon("Map", [self._fresh(), self._fresh()])
         return None
 
-    def _method_sig(self, receiver, name: str):
+    def _method_sig(self, receiver, name: str, trait: str | None = None):
         """The instantiated signature (receiver included) of `receiver.name`,
         or None."""
         receiver = prune(receiver)
         if isinstance(receiver, TCon):
-            m = self._find_method(receiver.name, name)
+            m = self._find_method(receiver.name, name, trait)
             if m is not None:
                 scheme = self._method_scheme(m)
                 return instantiate(scheme, self.level) if scheme is not None else _unchecked()
-            return self._native_method(receiver, name)
+            return self._native_method(receiver, name) if trait is None else None
         if isinstance(receiver, TFn) and receiver.item is not None:
             # M41c: a top-level function's item type -- the methods of the
             # impls written for that function.
-            m = self._find_method(receiver.item, name)
+            m = self._find_method(receiver.item, name, trait)
             if m is not None:
                 scheme = self._method_scheme(m)
                 return instantiate(scheme, self.level) if scheme is not None else _unchecked()
@@ -1201,23 +1238,32 @@ class Checker:
         for _name, value, _position in kwargs:
             self._escape(self._check_expr(value), value.position)
 
-    def _escape(self, actual, position: int) -> None:
+    def _escape(self, actual, position: int, error_sink=None) -> None:
         """M26: a function value passed where the checker can't follow it
         (an `Unknown` parameter, an unchecked prelude method) counts as
         throwing its errors right there."""
         actual = prune(actual)
-        if isinstance(actual, TFn):
-            self._raise(actual.throws, position)
+        if isinstance(actual, TFn) and actual.throws is not None:
+            if error_sink is None:
+                self._raise(actual.throws, position)
+            else:
+                self.u.flow(actual.throws, error_sink, EMPTY)
+                self.u.commit()
 
-    def _call_bound(self, sig, receiver, receiver_position, args, kwargs, position):
-        """Call a method signature whose receiver was already checked."""
+    def _bind_method(self, sig, receiver, receiver_position):
+        """Check the receiver and return the method's callable signature."""
         sig = prune(sig)
         if not isinstance(sig, TFn) or not sig.params:
-            self._check_args_only(args, kwargs)
             return sig if isinstance(sig, TUnknown) else _unchecked()
         self._expect(receiver, sig.params[0], receiver_position, "in the receiver")
         names = sig.names[1:] if sig.names is not None else None
-        bound = TFn(sig.params[1:], sig.ret, max(sig.required - 1, 0), names, sig.throws, sig.rest)
+        return TFn(sig.params[1:], sig.ret, max(sig.required - 1, 0), names, sig.throws, sig.rest)
+
+    def _call_bound(self, sig, receiver, receiver_position, args, kwargs, position):
+        bound = self._bind_method(sig, receiver, receiver_position)
+        if isinstance(bound, TUnknown):
+            self._check_args_only(args, kwargs)
+            return bound
         return self._apply(bound, args, kwargs, position)
 
     def _check_method_call(self, expr: MethodCall):
@@ -1248,6 +1294,8 @@ class Checker:
         name = expr.obj.name
         if name == "Self" and isinstance(prune(self.self_type), TCon):
             name = prune(self.self_type).name
+        if expr.trait_name in ("Index", "IndexAssign"):
+            return self._check_index_path_call(expr)
         if name in self.trait_methods and name not in self.impl_methods and expr.args:
             receiver = prune(self._check_expr(expr.args[0]))
             sig = None
@@ -1384,20 +1432,13 @@ class Checker:
             value = self._check_expr(stmt.value, field_type)
             self._expect_field(value, field_type, info, key, stmt.value.position)
         elif isinstance(target, Index):
-            obj = prune(self._check_expr(target.obj))
-            key = self._check_expr(target.key)
             value = self._check_expr(stmt.value)
-            if is_con(obj, "Vector"):
-                self._expect(key, NUMBER, target.key.position, "in the index")
-                self._expect(value, obj.args[0], stmt.value.position)
-            elif is_con(obj, "Map"):
-                self._expect(key, obj.args[0], target.key.position, "in the key")
-                self._expect(value, obj.args[1], stmt.value.position)
-            elif is_con(obj, "Bytes"):
-                self._expect(key, NUMBER, target.key.position, "in the index")
-                self._expect(value, NUMBER, stmt.value.position)
-            elif isinstance(obj, TCon) and obj.name in ("Number", "String", "Bool", "None"):
-                self._error(target.position, f"{show(obj)} doesn't support index assignment")
+            receiver = self._check_expr(target.obj)
+            key = self._check_expr(target.key)
+            self._check_index_access(
+                receiver, target.obj.position, ((key, target.key.position), (value, stmt.value.position)),
+                target.position, write=True, bracket=True,
+            )
         else:
             self._check_expr(target)
             self._check_expr(stmt.value)
@@ -1609,6 +1650,12 @@ class Checker:
             return t.args[which]
         return None
 
+    def _positional_parameters(self, callee: TFn, count: int):
+        fixed = len(callee.params) - bin(callee.rest).count("1")
+        rest = self._collection_item(callee.params[fixed], "Vector", 0) if callee.rest & 1 else None
+        params = [callee.params[i] if i < fixed else rest for i in range(count)]
+        return fixed, params
+
     def _apply(self, callee: TFn, args, kwargs, position: int):
         """Match arguments to a function type's parameters by position and
         keyword, check each, and give the return type."""
@@ -1622,22 +1669,10 @@ class Checker:
         params = callee.params
         # M41c: the last parameter(s) may be rest parameters: they take the
         # extra positional / unmatched keyword arguments.
-        n_ord = len(params) - bin(callee.rest).count("1")
-        rest_item = kw_item = None
-        if callee.rest & 1:
-            rest_item = self._collection_item(params[n_ord], "Vector", 0)
-        if callee.rest & 2:
-            kw_item = self._collection_item(params[-1], "Map", 1)
-        pairs = []  # (argument expression, parameter type or None)
-        filled = set()
-        for index, arg in enumerate(args):
-            if index < n_ord:
-                pairs.append((arg, params[index]))
-                filled.add(index)
-            elif callee.rest & 1:
-                pairs.append((arg, rest_item))
-            else:
-                pairs.append((arg, None))
+        n_ord, positional = self._positional_parameters(callee, len(args))
+        kw_item = self._collection_item(params[-1], "Map", 1) if callee.rest & 2 else None
+        pairs = list(zip(args, positional))
+        filled = set(range(min(n_ord, len(args))))
         if len(args) > n_ord and not callee.rest & 1:
             self._error(
                 position,
@@ -1673,12 +1708,15 @@ class Checker:
         ordered = [p for p in pairs if not isinstance(p[0], FnExpr)] + [p for p in pairs if isinstance(p[0], FnExpr)]
         for arg, param in ordered:
             actual = self._check_expr(arg, param)
-            if param is not None:
-                self._expect(actual, param, arg.position, "in an argument")
-            if param is None or isinstance(prune(param), TUnknown):
-                self._escape(actual, arg.position)
+            self._check_argument(actual, param, arg.position)
         self._raise(callee.throws, position)
         return callee.ret
+
+    def _check_argument(self, actual, param, position, context="in an argument", *, error_sink=None) -> None:
+        if param is not None:
+            self._expect(actual, param, position, context)
+        if param is None or isinstance(prune(param), TUnknown):
+            self._escape(actual, position, error_sink)
 
     # -- structs and enums -------------------------------------------------
 
@@ -1801,33 +1839,148 @@ class Checker:
     # -- indexing ----------------------------------------------------------
 
     def _check_index(self, expr: Index):
-        obj = prune(self._check_expr(expr.obj))
-        key = prune(self._check_expr(expr.key))
+        receiver = self._check_expr(expr.obj)
+        key = self._check_expr(expr.key)
+        return self._check_index_access(
+            receiver, expr.obj.position, ((key, expr.key.position),), expr.position, write=False, bracket=True,
+        )
+
+    def _check_index_path_call(self, expr: MethodCall):
+        receiver_expr, *args = expr.args
+        receiver = self._check_expr(receiver_expr)
+        write = expr.trait_name == "IndexAssign"
+        if not expr.kwargs and not self._has_spread(args, ()) and not isinstance(receiver_expr, SpreadArg):
+            arguments = tuple((self._check_expr(arg), arg.position) for arg in args)
+            return self._check_index_access(
+                receiver, receiver_expr.position, arguments, expr.position, write=write, bracket=False,
+            )
+        # Named arguments and spreads use the normal method argument binder.
+        sig = self._method_sig(receiver, expr.method, expr.trait_name)
+        if sig is None:
+            receiver = prune(receiver)
+            if self._builtin_index_sig(receiver, _unchecked(), write) is not None:
+                self._check_args_only(args, expr.kwargs)
+                return _unchecked()
+            self._missing_index_trait(receiver, expr.trait_name, expr.position)
+        else:
+            self.method_types[expr.position] = sig
+        return self._call_bound(sig, receiver, receiver_expr.position, args, expr.kwargs, expr.position)
+
+    def _check_index_access(self, receiver, receiver_position, arguments, position, *, write, bracket):
+        receiver = prune(receiver)
+        if isinstance(receiver, TVar):
+            # Keep the result and the error-set edge live across generalization.
+            # Future constraints can bind the receiver even after this block exits.
+            for argument, _ in arguments:
+                self.u._lower_levels(argument, receiver.level)
+            self.u.commit()
+            index = _PendingIndex(
+                receiver, receiver_position, arguments, position, write, bracket, TVar(0), ESet("acc", 0),
+                tuple(node.id for node in self._accs()[1:]),
+            )
+            self.pending_indexes.append(index)
+            receiver.constraints.append(index)
+            self._raise(index.errors, position)
+            return index.result
+        result, errors = self._resolve_index(receiver, receiver_position, arguments, position, write, bracket)
+        self._raise(errors, position)
+        if errors is not None and errors.names == {UNKNOWN_ERROR}:
+            self.unknown_sites.append((position, tuple(node.id for node in self._accs()[1:])))
+        return result
+
+    def _retry_index(self, index: _PendingIndex, *, final=False) -> None:
+        if index.done:
+            return
+        receiver = prune(index.receiver)
+        if isinstance(receiver, TVar) and not final:
+            if index not in receiver.constraints:
+                receiver.constraints.append(index)
+            return
+        index.done = True
+        result, errors = self._resolve_index(
+            receiver, index.receiver_position, index.arguments, index.position, index.write, index.bracket,
+            error_sink=index.errors,
+        )
+        self._expect(result, index.result, index.position, "in the indexed value")
+        if errors is not None:
+            self.u.flow(errors, index.errors, EMPTY)
+            self.u.commit()
+            if errors.names == {UNKNOWN_ERROR}:
+                self.unknown_sites.append((index.position, index.catches))
+
+    @staticmethod
+    def _builtin_index_sig(receiver, key, write):
+        key = prune(key)
         is_range = isinstance(key, TCon) and key.name in _RANGE_TYPES
-        if is_con(obj, "Vector"):
-            if is_range:
-                return obj
-            self._expect(key, NUMBER, expr.key.position, "in the index")
-            return obj.args[0]
-        if is_con(obj, "String"):
-            if not is_range:
-                self._expect(key, NUMBER, expr.key.position, "in the index")
-            return STRING
-        if is_con(obj, "Bytes"):
-            # M37: a byte (`none` past the end, like a Vector), or a slice
-            if is_range:
-                return BYTES
-            self._expect(key, NUMBER, expr.key.position, "in the index")
-            return NUMBER
-        if is_con(obj, "Map"):
-            self._expect(key, obj.args[0], expr.key.position, "in the key")
-            return obj.args[1]
-        if isinstance(obj, TUnknown):
-            return obj
-        if isinstance(obj, TCon) and obj.name in ("Number", "Bool", "None") or isinstance(obj, TFn):
-            self._error(expr.position, f"{show(obj)} can't be indexed")
-        # A user `Index` impl (M23), a type parameter, or not known yet.
-        return _unchecked()
+        if not write and is_range and any(is_con(receiver, t) for t in ("Vector", "String", "Bytes")):
+            return TFn([receiver, key], receiver, names=("self", "key"))
+        if is_con(receiver, "Map"):
+            key_type, item = receiver.args
+        elif is_con(receiver, "Vector"):
+            key_type, item = NUMBER, receiver.args[0]
+        elif is_con(receiver, "Bytes"):
+            key_type, item = NUMBER, NUMBER
+        elif not write and is_con(receiver, "String"):
+            key_type, item = NUMBER, STRING
+        else:
+            return None
+        if write:
+            return TFn([receiver, key_type, item], NONE, names=("self", "key", "value"))
+        return TFn([receiver, key_type], item, names=("self", "key"))
+
+    def _missing_index_trait(self, receiver, trait, position):
+        if isinstance(receiver, TUnknown):
+            return
+        if isinstance(receiver, TVar):
+            self.diagnostics.append(TypeDiagnostic("implicit", f"Cannot infer the receiver's type for {trait}", position))
+        elif isinstance(receiver, TParam):
+            message = f"Type parameter {show(receiver)} needs an {trait} bound"
+            kind = "implicit" if receiver not in self.index_bounds else "mismatch"
+            self.diagnostics.append(TypeDiagnostic(kind, message, position))
+        elif trait == "IndexAssign" and isinstance(receiver, TCon) and receiver.name in ("Number", "String", "Bool", "None"):
+            self._error(position, f"{show(receiver)} doesn't support index assignment")
+        else:
+            self._error(position, f"{show(receiver)} does not implement trait {trait}")
+
+    def _resolve_index(self, receiver, receiver_position, arguments, position, write, bracket, *, error_sink=None):
+        trait, method = ("IndexAssign", "index_assign") if write else ("Index", "index")
+        if isinstance(receiver, TUnknown):
+            return receiver, None
+        key = arguments[0][0] if arguments else _unchecked()
+        sig = self._builtin_index_sig(receiver, key, write)
+        builtin = sig is not None
+        if sig is None and isinstance(receiver, TParam):
+            bound = self.index_bounds.get(receiver, {}).get(trait)
+            if bound is not None:
+                key_type, item = bound
+                errors = ESet("acc", self.level, {UNKNOWN_ERROR})
+                if write:
+                    sig = TFn([receiver, key_type, item], NONE, names=("self", "key", "value"), throws=errors)
+                else:
+                    sig = TFn([receiver, key_type], item, names=("self", "key"), throws=errors)
+        if sig is None:
+            sig = self._method_sig(receiver, method, trait)
+        if sig is None:
+            self._missing_index_trait(receiver, trait, position)
+            return _unchecked(), None
+        if isinstance(sig, TUnknown):
+            return sig, None
+        if bracket:
+            self.index_types[position] = (trait, method, sig)
+        else:
+            self.method_types[position] = sig
+        bound = self._bind_method(sig, receiver, receiver_position)
+        fixed, params = self._positional_parameters(bound, len(arguments))
+        if len(arguments) < bound.required:
+            self._error(position, f"Too few arguments to {trait}.{method}: expected {bound.required}, found {len(arguments)}")
+        elif len(arguments) > fixed and not bound.rest & 1:
+            self._error(position, f"Too many arguments to {trait}.{method}: expected {fixed}, found {len(arguments)}")
+        for i, ((actual, arg_position), param) in enumerate(zip(arguments, params)):
+            context = "in an argument"
+            if builtin and bracket:
+                context = ("in the key" if is_con(receiver, "Map") else "in the index") if i == 0 else ""
+            self._check_argument(actual, param, arg_position, context, error_sink=error_sink)
+        return bound.ret, bound.throws
 
     # -- control flow --------------------------------------------------------
 
@@ -2170,6 +2323,8 @@ class Checker:
         for table in (self.decl_types, self.method_types):
             for t in table.values():
                 roots += esets(t)
+        for _trait, _method, sig in self.index_types.values():
+            roots += esets(sig)
         for obj, field in self.field_types.values():
             roots += esets(obj) + esets(field)
         for t in self.env.values():

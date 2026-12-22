@@ -260,7 +260,7 @@ never changes the AST in a way codegen can see.
 | `a + b` | either side `String`: `String` (the other side is anything); both `Number`: `Number`; otherwise pending |
 | `a * b` | `Number * Number`: `Number`; `String * Number` or `Number * String`: `String`; otherwise pending |
 | `a < b` etc. | both `Number` or both `String`, gives `Bool`; otherwise pending |
-| `x[k]`, `x[k] = v` | through the `Index<K, V>`/`IndexAssign<K, V>` impls of `x`'s type; the one whose `K` fits `k` |
+| `x[k]`, `x[k] = v` | check the receiver's `Index.index` or `IndexAssign.index_assign` signature, including checked errors |
 | `f(args)` | instantiate `f`'s signature, match args by position and keyword, check each, result is the return type |
 | `obj.m(args)` | look up `m` on `obj`'s type (below), then as a call with `self` = `obj` |
 | `obj.field` | the field's type, with the struct's type arguments substituted |
@@ -273,6 +273,18 @@ never changes the AST in a way codegen can see.
 | `sleep_async(ms)` | `ms: Number`, gives `None` |
 | `print(...)`, `sin`, `cos` | `None`, `Number`, `Number` |
 | `input(prompt = "")` | `String`, throws `EndOfInput` (M33; it was a `Number` before) |
+
+For a user-defined receiver, the trait implementation supplies the key type,
+the result type for a read, and the value type for a write. A method with the
+same name on another trait or on the type itself does not satisfy bracket
+syntax. The checker specializes generic implementations to the receiver's
+type arguments and tracks the selected method's declared or inferred errors.
+Built-in collection and slice typing follows the rules for those types.
+
+Inside a generic body, an `Index<K, V>` or `IndexAssign<K, V>` bound
+supplies the operand and result types. The bound does not specify which
+errors the chosen implementation can throw. A catch-all can handle those
+errors when required by explicit checking.
 
 **Pending operator constraints**: when an operand's type is still an
 unbound variable, the operator records a constraint and re-checks it once
