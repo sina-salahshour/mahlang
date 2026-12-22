@@ -444,11 +444,7 @@ class ExprStmt:
 class PrintStmt:
     args: list
     position: int
-    # M16: keyword-only options -- expressions, or `None` when not written
-    # (codegen substitutes the default: `" "` for sep, `"\n"` for end).
-    sep: Optional[object] = field(default=None, repr=False)
-    end: Optional[object] = field(default=None, repr=False)
-    flush: Optional[object] = field(default=None, repr=False)
+    options: list[tuple[str, object]] = field(default_factory=list, repr=False)
 
 
 @dataclass

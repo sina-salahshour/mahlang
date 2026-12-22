@@ -141,9 +141,10 @@ fn work() {
 }                               # prints open, working, close
 ```
 
-Deferred statements run when their **block** exits (normally or via
-`return`/`break`/`continue`), last-deferred first — Zig-style,
-block-scoped, LIFO:
+Deferred statements run when their block exits, with the most recently
+registered statement running first. Mah saves a block's result or a value
+passed to `return` or `break` before running deferred statements. Deferred
+closures still read captured variables when they run.
 
 ```mah
 struct Resource { name }

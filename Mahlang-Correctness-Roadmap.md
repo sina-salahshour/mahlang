@@ -46,8 +46,8 @@ make test
 
 ### Proposed evaluation contract
 
-The [language reference](mah/project/templates/docs/mah-language.md#proposed-evaluation-order)
-records these rules as proposed until the compiler correction lands.
+The [language reference](mah/project/templates/docs/mah-language.md#evaluation-order)
+documents the evaluation rules implemented in Step 1.
 
 - Read operands and collection entries left to right. In a map, read the key before its value.
 - Evaluate a callee or method receiver once before evaluating its arguments. Evaluate arguments in source order, including spreads and keywords. Bind parameters after evaluation.
@@ -146,11 +146,16 @@ def capture_value(self, expr):
 
 **Completion checks**
 
-- [ ] Every row above passes through encoded and decoded bytecode.
-- [ ] Rebinding a vector variable in a later argument preserves the earlier reference. Mutating the same vector through another alias remains visible.
-- [ ] Nested defers preserve LIFO order. A deferred throw still follows the documented error-unwind rules.
-- [ ] A guard executes once. A later arm can see object mutations without rereading a rebound subject variable.
-- [ ] Compare generated program size and frame use on the examples. Investigate any code-limit regression.
+- [x] Every row above passes through encoded and decoded bytecode.
+- [x] Rebinding a vector variable in a later argument preserves the earlier reference. Mutating the same vector through another alias remains visible.
+- [x] Nested defers preserve LIFO order. A deferred throw still follows the documented error-unwind rules.
+- [x] A guard executes once. A later arm can see object mutations without rereading a rebound subject variable.
+- [x] Measured code size and frame use across all 39 top-level examples. With optimization enabled, total instructions rose 3.75%, total frame slots rose 4.58%, and encoded size rose 2.98%. The largest unoptimized example emitted 15,436 instructions against the 1,000,000-instruction compiler limit.
+
+The [evaluation regression suite](tests/test_evaluation.py) passed on Python
+and Rust. Through the LLVM launcher, 19 programs ran directly and eight
+used the Rust fallback. The Python regressions also passed with bytecode
+optimization disabled.
 
 ## Step 2 — Check index operations as trait calls
 

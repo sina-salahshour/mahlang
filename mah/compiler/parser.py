@@ -719,21 +719,13 @@ class Parser:
             self.advance()
             args, kwargs = self._parse_paren_args()
             self._reject_spread(args, kwargs, "print", tok.position)
-            sep = None
-            end = None
-            flush = None
-            for name, value, name_position in kwargs:
-                if name == "sep":
-                    sep = value
-                elif name == "end":
-                    end = value
-                elif name == "flush":
-                    flush = value
-                else:
+            for name, _value, name_position in kwargs:
+                if name not in ("sep", "end", "flush"):
                     raise SyntaxError(
                         f"print() got an unexpected keyword argument '{name}' at position '{name_position}'"
                     )
-            return PrintStmt(args=args, position=tok.position, sep=sep, end=end, flush=flush)
+            options = [(name, value) for name, value, _position in kwargs]
+            return PrintStmt(args=args, position=tok.position, options=options)
 
         if tok.type is TokenType.LET:
             self.advance()

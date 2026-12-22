@@ -600,7 +600,7 @@ class Codegen:
         for i, (_position, target, exprs, group) in enumerate(decorations):
             saved = self.buf.current_pos
             self.buf.current_pos = exprs[0].position
-            addrs = tuple(self.gen_expr(expr) for expr in exprs)
+            addrs = tuple(self._gen_value(expr) for expr in exprs)
             self.buf.emit(("decorate", target, addrs, None))
             group["addrs"][(target[0], target[2])] = addrs
             # M41c: the declaration's hook setup, right after its own decorates
@@ -740,7 +740,7 @@ class Codegen:
             src = self.gen_expr(stmt.value)
             self.buf.emit(("=", src, None, (0, stmt.address)))
         elif isinstance(stmt, AssignStmt):
-            src = self.gen_expr(stmt.value)
+            src = self.gen_expr(stmt.value) if isinstance(stmt.target, Ident) else self._gen_value(stmt.value)
             self._gen_store(stmt.target, src)
         elif isinstance(stmt, ExprStmt):
             self.gen_expr(stmt.value)
@@ -804,7 +804,7 @@ class Codegen:
             self.gen_stmt(stmt)
         tail_addr = None
         if block.tail is not None:
-            tail_addr = self.gen_expr(block.tail)
+            tail_addr = self._gen_value(block.tail) if has_defer else self.gen_expr(block.tail)
         if has_defer:
             self._emit_defer_unwind(1)
             self._defer_depth -= 1
@@ -908,16 +908,18 @@ class Codegen:
             self.buf.emit(("ld", NONE_VALUE, None, dest))
 
     def _gen_print(self, stmt: PrintStmt) -> None:
-        """Evaluate the positional arguments, then the supplied `sep`,
-        `end`, and `flush` options before writing. Emit one write per argument
-        and separator, followed by the ending and any requested flush.
-        The default separator is a space and the default ending is a newline."""
-        arg_addrs = [self.gen_expr(arg) for arg in stmt.args]
-        sep_addr = None
-        if stmt.sep is not None or len(arg_addrs) > 1:
-            sep_addr = self._gen_print_option(stmt.sep, " ")
-        end_addr = self._gen_print_option(stmt.end, "\n")
-        flush_addr = self.gen_expr(stmt.flush) if stmt.flush is not None else None
+        """Evaluate arguments and supplied options in source order before writing."""
+        # A write can run a Printable implementation that reassigns a
+        # variable used by a later write or by the flush option.
+        arg_addrs = [self._gen_value(arg) for arg in stmt.args]
+        options = {name: self._gen_value(value) for name, value in stmt.options}
+        sep_addr = options.get("sep")
+        if sep_addr is None and len(arg_addrs) > 1:
+            sep_addr = self._const(" ")
+        end_addr = options.get("end")
+        if end_addr is None:
+            end_addr = self._const("\n")
+        flush_addr = options.get("flush")
         for index, addr in enumerate(arg_addrs):
             if index > 0:
                 self.buf.emit(("write", sep_addr, None, None))
@@ -925,13 +927,6 @@ class Codegen:
         self.buf.emit(("write", end_addr, None, None))
         if flush_addr is not None:
             self.buf.emit(("native", "io.print_flush", (flush_addr,), None))
-
-    def _gen_print_option(self, expr, default_text: str) -> tuple:
-        if expr is not None:
-            return self.gen_expr(expr)
-        tmp = self._temp()
-        self.buf.emit(("ld", default_text, None, tmp))
-        return tmp
 
     def _gen_atomic(self, expr: AtomicExpr) -> tuple:
         """M45 (docs/_archive/contracts/M45_atomic.md #8.6): `atomic { body }` -- the
@@ -962,7 +957,7 @@ class Codegen:
         if isinstance(target, Ident):
             self.buf.emit(("=", src_addr, None, target.address))
         elif isinstance(target, FieldAccess):
-            obj_addr = self.gen_expr(target.obj)
+            obj_addr = self._gen_value(target.obj) if self._hooks else self.gen_expr(target.obj)
             if self._hooks:
                 # M41c: WrapField on assignment -- the object's type isn't known
                 # here, so ask the VM (`hooks.of`) and run the field's hooks
@@ -981,7 +976,7 @@ class Codegen:
             self.buf.emit(("setfield", obj_addr, target.field, src_addr))
         elif isinstance(target, Index):
             # M19: `obj[key] = v` is `IndexAssign.index_assign(obj, key, v)`.
-            obj_addr = self.gen_expr(target.obj)
+            obj_addr = self._gen_value(target.obj, preserve=not self._is_simple_expr(target.key))
             key_addr = self.gen_expr(target.key)
             self.buf.emit(
                 ("callmethod", obj_addr, ("index_assign", (key_addr, src_addr), "IndexAssign", target.position), None)
@@ -1145,7 +1140,7 @@ class Codegen:
         self._while_stack.pop()
 
     def _gen_match_into(self, stmt: MatchStmt, dest) -> None:
-        scrutinee_addr = self.gen_expr(stmt.scrutinee)
+        scrutinee_addr = self._gen_value(stmt.scrutinee, preserve=any(arm.guard is not None for arm in stmt.arms))
         end_jumps = []
         for arm in stmt.arms:
             failure_jumps = []  # list[(cond_addr, placeholder_addr)]
@@ -1326,7 +1321,7 @@ class Codegen:
         if self._fn_depth == 0:
             raise Exception(f"return keyword used outside function at position {stmt.position}")
         if stmt.value is not None:
-            src = self.gen_expr(stmt.value)
+            src = self._gen_value(stmt.value) if self._defer_depth else self.gen_expr(stmt.value)
         else:
             src = self._temp()
             self.buf.emit(("ld", NONE_VALUE, None, src))
@@ -1339,6 +1334,31 @@ class Codegen:
         self.buf.emit(("ret", src, None, None))
 
     # -- expressions -------------------------------------------------------
+
+    def _gen_value(self, expr, *, preserve: bool = True) -> tuple:
+        """Save a variable's value before later evaluation can reassign it."""
+        source = self.gen_expr(expr)
+        depth, slot = source
+        # Resolver slots are visible to Mah code. Compiler temporaries are
+        # private to this frame and already hold the evaluated value.
+        if not preserve or (depth == 0 and slot >= self.buf.temp_starts[self.buf.owner]):
+            return source
+        saved = self._temp()
+        self.buf.emit(("=", source, None, saved))
+        return saved
+
+    @staticmethod
+    def _is_simple_expr(expr) -> bool:
+        """These expressions can run without changing another operand's binding."""
+        return isinstance(expr, (Ident, NumberLit, StringLit, BoolLit))
+
+    def _gen_operands(self, expressions) -> tuple:
+        """Evaluate a batch of operands consumed together by one instruction."""
+        expressions = tuple(expressions)
+        last_effect = len(expressions) - 1
+        while last_effect >= 0 and self._is_simple_expr(expressions[last_effect]):
+            last_effect -= 1
+        return tuple(self._gen_value(expr, preserve=index < last_effect) for index, expr in enumerate(expressions))
 
     def gen_expr(self, expr) -> tuple:
         # M14: see `gen_stmt`'s identical wrapper for why this saves/sets/
@@ -1393,7 +1413,7 @@ class Codegen:
             self.buf.emit((op, src, None, tmp))
             return tmp
         if isinstance(expr, Binary):
-            left = self.gen_expr(expr.lhs)
+            left = self._gen_value(expr.lhs, preserve=not self._is_simple_expr(expr.rhs))
             right = self.gen_expr(expr.rhs)
             tmp = self._temp()
             self.buf.emit((expr.op, left, right, tmp))
@@ -1426,7 +1446,7 @@ class Codegen:
         if isinstance(expr, DetachExpr) and expr.thread is not None:
             # M44: `detach(t) expr` -- queue the synthesized closure as a job
             # on `t` (std:thread's `thread.submit` native).
-            thread_addr = self.gen_expr(expr.thread)
+            thread_addr = self._gen_value(expr.thread)
             callee_addr = self.gen_expr(expr.call.callee)
             args = self._temp()
             self.buf.emit(("vector", (), None, args))
@@ -1460,19 +1480,8 @@ class Codegen:
                 self.buf.emit(("sleepasync", src, None, dest))
                 return dest
             if isinstance(expr.call, MethodCall):
-                # M13: `detach obj.method(args)` -- see this module's
-                # docstring and `_gen_detach_method_call`.
-                return self._gen_detach_method_call(expr.call)
-            call = expr.call
-            callee_addr = self.gen_expr(call.callee)
-            arg_addrs = tuple(self.gen_expr(a) for a in call.args)
-            dest = self._temp()
-            if not call.kwargs:
-                self.buf.emit(("detach", callee_addr, arg_addrs, dest))
-            else:
-                kw_names, kw_addrs = self._gen_kwargs(call.kwargs)
-                self.buf.emit(("detachkw", callee_addr, (arg_addrs + kw_addrs, kw_names), dest))
-            return dest
+                return self._gen_method_call(expr.call, detached=True)
+            return self._gen_call(expr.call, detached=True)
         if isinstance(expr, SleepAsyncExpr):
             # Bare (non-detached) `sleep_async(ms)` auto-awaits its own
             # Promise immediately -- `.await` is only needed once you've
@@ -1491,7 +1500,7 @@ class Codegen:
         if isinstance(expr, FnExpr):
             return self._gen_fn_expr(expr)
         if isinstance(expr, StructLit):
-            pairs = tuple((name, self.gen_expr(value_expr)) for name, value_expr in expr.fields)
+            pairs = self._gen_fields(expr.fields)
             dest = self._temp()
             self.buf.emit(("struct", expr.type_name, pairs, dest))
             if expr.type_name in self._decorated_structs:
@@ -1521,7 +1530,7 @@ class Codegen:
                 dest = self._temp()
                 self.buf.emit(("ld", NONE_VALUE, None, dest))
                 return dest
-            pairs = tuple((name, self.gen_expr(value_expr)) for name, value_expr in expr.fields)
+            pairs = self._gen_fields(expr.fields)
             dest = self._temp()
             self.buf.emit(("enum", expr.type_name, (expr.variant, pairs), dest))
             return dest
@@ -1541,22 +1550,19 @@ class Codegen:
             return dest
         if isinstance(expr, VectorLit):
             # M19: `vector` -- docs/MAHC_FORMAT.md #6.9.
-            items = tuple(self.gen_expr(item) for item in expr.items)
+            items = self._gen_operands(expr.items)
             dest = self._temp()
             self.buf.emit(("vector", items, None, dest))
             return dest
         if isinstance(expr, MapLit):
             # M19: `map` takes the keys and values interleaved, k1 v1 k2 v2.
-            flat = []
-            for key, value in expr.pairs:
-                flat.append(self.gen_expr(key))
-                flat.append(self.gen_expr(value))
+            flat = self._gen_operands(operand for pair in expr.pairs for operand in pair)
             dest = self._temp()
-            self.buf.emit(("map", tuple(flat), None, dest))
+            self.buf.emit(("map", flat, None, dest))
             return dest
         if isinstance(expr, Index):
             # M19: `obj[key]` is `Index.index(obj, key)`.
-            obj_addr = self.gen_expr(expr.obj)
+            obj_addr = self._gen_value(expr.obj, preserve=not self._is_simple_expr(expr.key))
             key_addr = self.gen_expr(expr.key)
             dest = self._temp()
             self.buf.emit(("callmethod", obj_addr, ("index", (key_addr,), "Index", expr.position), None))
@@ -1572,7 +1578,7 @@ class Codegen:
             return dest
         if isinstance(expr, NativeCall):
             # M27: an `extern fn`'s body -- one `native` instruction.
-            args = tuple(self.gen_expr(arg) for arg in expr.args)
+            args = self._gen_operands(expr.args)
             tmp = self._temp()
             self.buf.emit(("native", expr.native, args, tmp))
             return tmp
@@ -1717,15 +1723,14 @@ class Codegen:
         )
         return dest
 
-    def _gen_kwargs(self, kwargs: list) -> tuple:
-        """M16: `kwargs` (list[(name, value_expr, name_position)]) -> a
-        `(names_tuple, value_addrs_tuple)` pair -- names in source order,
-        values evaluated left to right (after every positional argument),
-        matching `docs/MAHC_FORMAT.md #4.6`'s `*kw` convention (`kwnames`
-        names the LAST `len(kwnames)` entries of the full `args` list)."""
-        names = tuple(name for name, _value, _pos in kwargs)
-        addrs = tuple(self.gen_expr(value) for _name, value, _pos in kwargs)
-        return names, addrs
+    def _gen_fields(self, fields: list) -> tuple:
+        values = self._gen_operands(value for _, value in fields)
+        return tuple((name, address) for (name, _), address in zip(fields, values))
+
+    def _gen_call_args(self, args: list, kwargs: list) -> tuple:
+        # The bytecode associates keyword names with the trailing operands.
+        values = self._gen_operands((*args, *(value for _, value, _ in kwargs)))
+        return values, tuple(name for name, _, _ in kwargs)
 
     def _gen_input_promise(self, expr: Call):
         """M33: `io.read_line(prompt)` -- prints the prompt, then hands back a
@@ -1761,7 +1766,7 @@ class Codegen:
             if isinstance(arg, SpreadArg):
                 seen_spread = True
             (rest if seen_spread else leading).append(arg)
-        self.buf.emit(("vector", tuple(self.gen_expr(a) for a in leading), None, vec))
+        self.buf.emit(("vector", tuple(self._gen_value(a) for a in leading), None, vec))
         run: list = []
 
         def flush_run() -> None:
@@ -1776,7 +1781,7 @@ class Codegen:
                 flush_run()
                 self.buf.emit(("spread", vec, self.gen_expr(arg.value), False))
             else:
-                run.append(self.gen_expr(arg))
+                run.append(self._gen_value(arg))
         flush_run()
         kw_map = self._temp()
         first_spread = next((i for i, (name, _v, _p) in enumerate(kwargs) if name is None), len(kwargs))
@@ -1785,7 +1790,7 @@ class Codegen:
             key = self._temp()
             self.buf.emit(("ld", name, None, key))
             flat.append(key)
-            flat.append(self.gen_expr(value))
+            flat.append(self._gen_value(value))
         self.buf.emit(("map", tuple(flat), None, kw_map))
         for name, value, _pos in kwargs[first_spread:]:
             if name is None:
@@ -1798,95 +1803,52 @@ class Codegen:
                 self.buf.emit(("spread", kw_map, part, True))
         return vec, kw_map
 
-    def _gen_call(self, expr: Call) -> tuple:
-        callee_addr = self.gen_expr(expr.callee)
+    def _gen_call(self, expr: Call, *, detached: bool = False) -> tuple:
         if self._has_spread(expr.args, expr.kwargs):
+            callee = self._gen_value(expr.callee)
             vec, kw_map = self._gen_spread_args(expr.args, expr.kwargs)
             dest = self._temp()
-            self.buf.emit(("callspread", callee_addr, (vec, kw_map), None))
+            self.buf.emit(("callspread", callee, (vec, kw_map), None))
             self.buf.emit(("retval", None, None, dest))
             return dest
-        arg_addrs = tuple(self.gen_expr(a) for a in expr.args)
+        operands, kw_names = self._gen_call_args([expr.callee, *expr.args], expr.kwargs)
+        return self._emit_call(operands[0], operands[1:], kw_names, detached=detached)
+
+    def _emit_call(self, callee, args, kw_names, *, detached: bool) -> tuple:
         dest = self._temp()
-        if not expr.kwargs:
-            self.buf.emit(("call", callee_addr, arg_addrs, None))
-        else:
-            kw_names, kw_addrs = self._gen_kwargs(expr.kwargs)
-            self.buf.emit(("callkw", callee_addr, (arg_addrs + kw_addrs, kw_names), None))
-        self.buf.emit(("retval", None, None, dest))
+        op = "detach" if detached else "call"
+        operands = args
+        if kw_names:
+            op += "kw"
+            operands = args, kw_names
+        self.buf.emit((op, callee, operands, dest if detached else None))
+        if not detached:
+            self.buf.emit(("retval", None, None, dest))
         return dest
 
-    def _gen_method_call(self, expr: MethodCall) -> tuple:
-        """M12: three shapes, chosen by what the resolver set on `expr` --
-        see `ast_nodes.py`'s `MethodCall` docstring and this module's own
-        docstring for the `defmethod`/`callmethod` opcode shapes."""
+    def _gen_method_call(self, expr: MethodCall, *, detached: bool = False) -> tuple:
         if self._has_spread(expr.args, expr.kwargs):
             return self._gen_spread_method_call(expr)
         if expr.static_address is not None:
-            # `Type.fn(args)` resolved at compile time to a specific hidden
-            # global slot -- an ordinary `call`/`callkw`, no runtime
-            # dispatch at all.
-            arg_addrs = tuple(self.gen_expr(a) for a in expr.args)
-            dest = self._temp()
-            if not expr.kwargs:
-                self.buf.emit(("call", expr.static_address, arg_addrs, None))
-            else:
-                kw_names, kw_addrs = self._gen_kwargs(expr.kwargs)
-                self.buf.emit(("callkw", expr.static_address, (arg_addrs + kw_addrs, kw_names), None))
-            self.buf.emit(("retval", None, None, dest))
-            return dest
-        if expr.trait_name is not None:
-            # `Trait.m(recv, ...)` / `BuiltinType.m(recv)` (native impl) --
-            # the receiver is `args[0]` (always positional), dispatch
-            # restricted to this trait.
-            recv = self.gen_expr(expr.args[0])
-            rest = tuple(self.gen_expr(a) for a in expr.args[1:])
-            dest = self._temp()
-            if not expr.kwargs:
-                self.buf.emit(("callmethod", recv, (expr.method, rest, expr.trait_name, expr.position), None))
-            else:
-                kw_names, kw_addrs = self._gen_kwargs(expr.kwargs)
-                self.buf.emit(
-                    (
-                        "callmethodkw",
-                        recv,
-                        (expr.method, rest + kw_addrs, kw_names, expr.trait_name, expr.position),
-                        None,
-                    )
-                )
-            self.buf.emit(("retval", None, None, dest))
-            return dest
-        if expr.native_inherent:
-            # M17: `Type.method(args)` resolved to a native INHERENT method
-            # (e.g. `String.len(s)`) -- there's no trait to dispatch
-            # through, so this is a plain dynamic `callmethod` on
-            # `args[0]`, trait `None` (see `ast_nodes.py`'s
-            # `MethodCall.native_inherent` docstring).
-            recv = self.gen_expr(expr.args[0])
-            rest = tuple(self.gen_expr(a) for a in expr.args[1:])
-            dest = self._temp()
-            if not expr.kwargs:
-                self.buf.emit(("callmethod", recv, (expr.method, rest, None, expr.position), None))
-            else:
-                kw_names, kw_addrs = self._gen_kwargs(expr.kwargs)
-                self.buf.emit(
-                    ("callmethodkw", recv, (expr.method, rest + kw_addrs, kw_names, None, expr.position), None)
-                )
-            self.buf.emit(("retval", None, None, dest))
-            return dest
-        # Ordinary dynamic method call: `expr.obj.method(args)`, dispatch on
-        # the runtime type of `expr.obj`'s value.
-        recv = self.gen_expr(expr.obj)
-        arg_addrs = tuple(self.gen_expr(a) for a in expr.args)
+            # The resolver picked a hidden method slot for Type.fn(...).
+            args, kw_names = self._gen_call_args(expr.args, expr.kwargs)
+            return self._emit_call(expr.static_address, args, kw_names, detached=detached)
+
+        # Trait.method(recv, ...) and BuiltinType.method(recv, ...) put
+        # the receiver first in args. Other calls take it from expr.obj.
+        args = expr.args if expr.trait_name is not None or expr.native_inherent else [expr.obj, *expr.args]
+        operands, kw_names = self._gen_call_args(args, expr.kwargs)
+        receiver, args = operands[0], operands[1:]
         dest = self._temp()
-        if not expr.kwargs:
-            self.buf.emit(("callmethod", recv, (expr.method, arg_addrs, None, expr.position), None))
+        op = "detachmethod" if detached else "callmethod"
+        if kw_names:
+            op += "kw"
+            method_args = (expr.method, args, kw_names, expr.trait_name, expr.position)
         else:
-            kw_names, kw_addrs = self._gen_kwargs(expr.kwargs)
-            self.buf.emit(
-                ("callmethodkw", recv, (expr.method, arg_addrs + kw_addrs, kw_names, None, expr.position), None)
-            )
-        self.buf.emit(("retval", None, None, dest))
+            method_args = (expr.method, args, expr.trait_name, expr.position)
+        self.buf.emit((op, receiver, method_args, dest if detached else None))
+        if not detached:
+            self.buf.emit(("retval", None, None, dest))
         return dest
 
     def _gen_spread_method_call(self, expr: MethodCall) -> tuple:
@@ -1907,77 +1869,12 @@ class Codegen:
                     f"the receiver of '{expr.obj.name}.{expr.method}(...)' can't be a spread argument "
                     f"at position {expr.position}"
                 )
-            recv = self.gen_expr(expr.args[0])
+            recv = self._gen_value(expr.args[0])
             vec, kw_map = self._gen_spread_args(expr.args[1:], expr.kwargs)
         else:
             trait = None
-            recv = self.gen_expr(expr.obj)
+            recv = self._gen_value(expr.obj)
             vec, kw_map = self._gen_spread_args(expr.args, expr.kwargs)
         self.buf.emit(("callmethodspread", recv, (expr.method, vec, kw_map, trait, expr.position), None))
         self.buf.emit(("retval", None, None, dest))
-        return dest
-
-    def _gen_detach_method_call(self, call: MethodCall) -> tuple:
-        """M13: `detach obj.method(args)` / `detach Type.method(args)` /
-        `detach Trait.method(recv, ...)` -- mirrors `_gen_method_call`'s
-        three shapes, but emits `detach`/`detachmethod` (dest receives a
-        Promise, no following `retval`) instead of `call`/`retval` or
-        `callmethod`/`retval` -- see this module's docstring."""
-        if call.static_address is not None:
-            # `detach Type.fn(args)` resolved at compile time to a specific
-            # hidden global slot -- an ordinary `detach`/`detachkw`, no
-            # runtime dispatch at all (the callee address is just that
-            # slot).
-            arg_addrs = tuple(self.gen_expr(a) for a in call.args)
-            dest = self._temp()
-            if not call.kwargs:
-                self.buf.emit(("detach", call.static_address, arg_addrs, dest))
-            else:
-                kw_names, kw_addrs = self._gen_kwargs(call.kwargs)
-                self.buf.emit(("detachkw", call.static_address, (arg_addrs + kw_addrs, kw_names), dest))
-            return dest
-        if call.trait_name is not None:
-            # `detach Trait.m(recv, ...)` / `detach BuiltinType.m(recv)`.
-            recv = self.gen_expr(call.args[0])
-            rest = tuple(self.gen_expr(a) for a in call.args[1:])
-            dest = self._temp()
-            if not call.kwargs:
-                self.buf.emit(("detachmethod", recv, (call.method, rest, call.trait_name, call.position), dest))
-            else:
-                kw_names, kw_addrs = self._gen_kwargs(call.kwargs)
-                self.buf.emit(
-                    (
-                        "detachmethodkw",
-                        recv,
-                        (call.method, rest + kw_addrs, kw_names, call.trait_name, call.position),
-                        dest,
-                    )
-                )
-            return dest
-        if call.native_inherent:
-            # M17: `detach Type.method(args)` where the target is a native
-            # inherent method -- mirrors the `_gen_method_call` branch
-            # above, but `detach`/`detachkw` (no following `retval`).
-            recv = self.gen_expr(call.args[0])
-            rest = tuple(self.gen_expr(a) for a in call.args[1:])
-            dest = self._temp()
-            if not call.kwargs:
-                self.buf.emit(("detachmethod", recv, (call.method, rest, None, call.position), dest))
-            else:
-                kw_names, kw_addrs = self._gen_kwargs(call.kwargs)
-                self.buf.emit(
-                    ("detachmethodkw", recv, (call.method, rest + kw_addrs, kw_names, None, call.position), dest)
-                )
-            return dest
-        # Ordinary dynamic method call: `detach obj.method(args)`.
-        recv = self.gen_expr(call.obj)
-        arg_addrs = tuple(self.gen_expr(a) for a in call.args)
-        dest = self._temp()
-        if not call.kwargs:
-            self.buf.emit(("detachmethod", recv, (call.method, arg_addrs, None, call.position), dest))
-        else:
-            kw_names, kw_addrs = self._gen_kwargs(call.kwargs)
-            self.buf.emit(
-                ("detachmethodkw", recv, (call.method, arg_addrs + kw_addrs, kw_names, None, call.position), dest)
-            )
         return dest

@@ -88,16 +88,15 @@ loosest of all, `&`/`|` share one level, and `%` shares a level with
 - `a + b` on two Bytes is a new Bytes, the concatenation (see Bytes).
 - Parenthesize whenever you're unsure.
 
-### Proposed evaluation order
-
-These rules describe a planned compiler correction. Current releases can
-read a variable after a later expression has reassigned it.
+### Evaluation order
 
 - Evaluate operands and collection entries from left to right, saving each
   value when it is evaluated. In a map entry, evaluate the key before the value.
 - Evaluate the callee or method receiver once before evaluating the arguments
   in source order, including keyword arguments and spreads. Bind parameters
   after evaluating the supplied arguments.
+- Evaluate all `print` arguments and explicitly supplied options in source
+  order before writing output.
 - Evaluate the subject of a match once. Side effects from a failed guard
   remain visible when the next arm is tried.
 - Save return values, block results and values passed to `break` before

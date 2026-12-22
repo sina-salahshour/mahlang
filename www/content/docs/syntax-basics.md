@@ -80,6 +80,28 @@ loosest of all, `&`/`|` share one level, and `%` shares a level with
   (`true == 1` is `false`).
 - Parenthesize whenever you're unsure.
 
+### Evaluation order
+
+Mah evaluates operands and collection entries from left to right and saves
+each value when it is evaluated. A map key is evaluated before its value.
+A call evaluates its callee or method receiver once, then evaluates the
+arguments in source order, including keyword arguments and spreads.
+`print` also evaluates its supplied options in source order before writing.
+
+```mah
+let x = 1
+fn bump() { x = 9; 2 }
+print(x + bump()) # 3
+```
+
+An assignment saves the right-hand value first, then evaluates the target
+receiver and index key where applicable. A match evaluates its subject once.
+Side effects from a failed guard remain visible in later arms.
+
+Saving a reference preserves the object's identity. Reassigning the variable
+leaves the saved reference pointing to the original object. Mutating that
+object remains visible through the saved reference.
+
 ## Built-ins
 
 | call | meaning |
