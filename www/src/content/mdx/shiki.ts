@@ -5,7 +5,7 @@ import type { LanguageRegistration } from "shiki";
 import type { Element, Root } from "hast";
 import { visit } from "unist-util-visit";
 
-const mahLanguage: LanguageRegistration = {
+export const mahLanguage: LanguageRegistration = {
   name: "mah",
   displayName: "Mahlang",
   scopeName: "source.mah",
@@ -46,9 +46,19 @@ const mahLanguage: LanguageRegistration = {
       ],
     },
     keywords: {
-      name: "keyword.control.mah",
-      match:
-        "\\b(?:let|print|if|elif|else|while|for|in|break|continue|return|defer|detach|sleep_async|fn|struct|enum|trait|impl|match|try|throw|some|import|export|from|as)\\b",
+      patterns: [
+        {
+          name: "keyword.control.mah",
+          match:
+            "\\b(?:let|print|if|elif|else|while|for|in|break|continue|return|defer|detach|sleep_async|fn|struct|enum|trait|impl|match|try|throw|some|import|export|from|as)\\b",
+        },
+        { name: "keyword.control.mah", match: "(?<![\\w$])(?:atomic|catch)(?=\\s*\\{)" },
+        { name: "keyword.control.mah", match: "(?<![\\w$])throws(?=\\s+(?:never\\b|[A-Z]))" },
+        {
+          match: "(?:^|(?<=[{;]))[ \\t]*(retry)\\b(?=[ \\t]*(?:;|\\}|#|$))",
+          captures: { "1": { name: "keyword.control.mah" } },
+        },
+      ],
     },
     constants: {
       name: "constant.language.mah",

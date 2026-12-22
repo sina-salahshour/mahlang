@@ -83,13 +83,26 @@ class TreeSitterGrammarTests(unittest.TestCase):
 
 
 class WebsiteHighlighterTests(unittest.TestCase):
-    def test_keyword_list_has_atomic_and_retry_and_no_lock(self):
-        source = _read("www", "src", "lib", "markdown", "highlight-mah.ts")
-        keywords = source[source.index("const KEYWORDS") : source.index("]);")]
-        words = set(re.findall(r"'([a-z_]+)'", keywords))
-        self.assertTrue({"atomic", "retry"} <= words, words)
-        self.assertNotIn("shared", words)
-        self.assertNotIn("lock", words)
+    def test_keyword_patterns_highlight_atomic_and_retry(self):
+        source = _read("www", "src", "content", "mdx", "shiki.ts")
+        keywords = source.split("    keywords: {", 1)[1].split("    constants: {", 1)[0]
+        patterns = [
+            json.loads(literal)
+            for literal in re.findall(r'match:\s*("(?:\\.|[^"\\])*")', keywords)
+        ]
+        for line, expected in (
+            ("atomic { retry }", ["atomic", "retry"]),
+            ("fn f() throws Error { try {} catch {} }", ["fn", "throws", "try", "catch"]),
+            ("lock shared { retrying }", []),
+            ("let atomic = retry", ["let"]),
+        ):
+            with self.subTest(line=line):
+                matches = sorted(
+                    (match.start(), match.group(1 if match.lastindex else 0))
+                    for pattern in patterns
+                    for match in re.finditer(pattern, line)
+                )
+                self.assertEqual([word for _, word in matches], expected)
 
 
 if __name__ == "__main__":
