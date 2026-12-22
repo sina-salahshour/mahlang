@@ -191,6 +191,7 @@ class Server:
             "renameProvider": True,
             "hoverProvider": True,
             "completionProvider": {"triggerCharacters": [".", "\""]},
+            "codeActionProvider": {"codeActionKinds": ["quickfix", "source.toggleComment"]},
             # M21b: `mah format` (docs/FORMAT.md) on the whole document.
             "documentFormattingProvider": True,
         }
@@ -353,7 +354,16 @@ class Server:
         rng = params.get("range", {})
         start_line = rng.get("start", {}).get("line", 0)
         end_line = rng.get("end", {}).get("line", start_line)
-        actions = analysis.get_code_actions(uri, text, start_line, end_line)
+        context = params.get("context", {})
+        actions = analysis.get_code_actions(
+            uri, text, start_line, end_line, path=uri_to_path(uri), diagnostics=context.get("diagnostics"),
+        )
+        only = context.get("only")
+        if only:
+            actions = [
+                action for action in actions
+                if any(action["kind"] == kind or action["kind"].startswith(kind + ".") for kind in only)
+            ]
         self._respond(request_id, actions)
 
     # -- diagnostics ------------------------------------------------------

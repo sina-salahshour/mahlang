@@ -21,7 +21,7 @@ from ..compiler.resolve import Resolver
 from ..compiler import typecheck
 from ..preprocessor import demangle_message, preprocess, source_label
 from ..project.init import init_project
-from ..project.manifest import MANIFEST_NAME, MahProjectError, check_level_for, find_manifest, load_project
+from ..project.manifest import MANIFEST_NAME, MahProjectError, find_manifest, load_project, type_options_for
 
 sys.tracebacklimit = 0
 
@@ -238,6 +238,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="override the type-check level ([types] check in mah-project.toml; "
              "\"loose\" outside a project)",
     )
+    check_parser.add_argument("--strict-nullability", action="store_true", help="reject unsafe uses of nullable values")
 
     test_parser = subparsers.add_parser(
         "test", help="run the project's tests (every *.test.mh file; see docs/MAH_TEST.md)"
@@ -419,11 +420,6 @@ def main(argv: list[str] | None = None) -> int:
     # below); every other command still exits via its own explicit
     # `return`, so this default is never seen by them.
     exit_code = 0
-    # M22: only set for `check` -- the level `--level` overrides, else the
-    # project's `[types] check`, else (single-file mode) whatever
-    # `check_level_for` finds by searching upward from the file itself.
-    check_level = None
-
     if args.command == "run":
         if args.file is None or os.path.isdir(args.file):
             project, err = _resolve_project(args.file)
@@ -439,12 +435,6 @@ def main(argv: list[str] | None = None) -> int:
             if err is not None:
                 return err
             args.file = project.entry
-        if args.level is not None:
-            check_level = args.level
-        elif project is not None:
-            check_level = project.type_check
-        else:
-            check_level = check_level_for(args.file)
 
     elif args.command == "build":
         if args.file is None or os.path.isdir(args.file):
@@ -495,13 +485,17 @@ def main(argv: list[str] | None = None) -> int:
                 print(e, file=sys.stderr)
                 return 2
 
-    # M22: `run`/`build` pass this to `compile_to_bytes` so a strict/
-    # explicit project's type errors become compile errors; single-file
-    # mode still honors a manifest found by searching upward from the file
-    # (`check_level_for`), so a file inside a project directory isn't
-    # accidentally treated as loose.
-    if args.command in ("run", "build"):
-        check_level = project.type_check if project is not None else check_level_for(args.file)
+    # Single-file commands also inherit settings from their enclosing project.
+    check_level, strict_nullability = (
+        (project.type_check, project.strict_nullability) if project is not None else type_options_for(args.file)
+    )
+    if args.command == "check":
+        if args.strict_nullability:
+            strict_nullability = True
+            if check_level == "loose":
+                check_level = "strict"
+        if args.level is not None:
+            check_level = args.level
 
     entry_str = read_file(args.file)
     pp = preprocess(args.file, entry_str)
@@ -535,6 +529,7 @@ def main(argv: list[str] | None = None) -> int:
                 if t.profile not in compiled_by_profile:
                     compiled_by_profile[t.profile] = compile_to_bytes(
                         preprocessed=pp, target=t.profile, check=check_level,
+                        strict_nullability=strict_nullability,
                         optimize=not args.no_optimize, optimize_ssa=not args.no_ssa,
                     )
             for t in targets:
@@ -550,12 +545,15 @@ def main(argv: list[str] | None = None) -> int:
             build_target = args.target if args.target is not None else "debug"
             data = compile_to_bytes(
                 preprocessed=pp, target=build_target, check=check_level,
+                strict_nullability=strict_nullability,
                 optimize=not args.no_optimize, optimize_ssa=not args.no_ssa,
             )
             out_path = args.out if args.out is not None else _default_mahc_path(args.file)
             _write_mahc(out_path, data, runtimes.get(bundle_override))
         elif args.command == "run":
-            data = compile_to_bytes(preprocessed=pp, target="debug", check=check_level)
+            data = compile_to_bytes(
+                preprocessed=pp, target="debug", check=check_level, strict_nullability=strict_nullability,
+            )
             if args.vm == "rust":
                 try:
                     return rust_vm.run_bytes(data, program_args)
@@ -573,7 +571,9 @@ def main(argv: list[str] | None = None) -> int:
             except ProgramExit as e:
                 return e.code
         elif args.command == "check":
-            _, diagnostics = run_type_check(preprocessed=pp)
+            _, diagnostics = run_type_check(
+                preprocessed=pp, strict_nullability=strict_nullability, report_unsupported=check_level == "explicit",
+            )
             reportable = typecheck.reportable(diagnostics, check_level)
             counts = {"error": 0, "warning": 0}
             for diag in reportable:

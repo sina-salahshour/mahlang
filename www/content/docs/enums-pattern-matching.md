@@ -48,6 +48,13 @@ match value {
   matches it's a runtime error.
 - Struct/enum patterns must list **every** field of that struct/variant.
 
+The checker warns about missing Bool, enum, and Option cases, including
+gaps in nested payload patterns. It also warns about arms covered by
+earlier arms. A guard contributes to coverage only when it is the literal
+`true`. For open types such as Number, the checker suggests adding a
+fallback when it cannot establish coverage. The language server offers an
+**Add missing match branches** quick fix.
+
 ### Range patterns
 
 Match a Number (or String) in a range; bounds must be literals (negative

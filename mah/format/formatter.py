@@ -512,7 +512,7 @@ _INDEXABLE_END = {
     TokenType.BRACE_CLOSE,
     TokenType.STRING,
 }
-_TIGHT_BEFORE = {TokenType.COMMA, TokenType.SEMICOLON, TokenType.DOT, TokenType.COLON}
+_TIGHT_BEFORE = {TokenType.COMMA, TokenType.SEMICOLON, TokenType.DOT, TokenType.COLON, TokenType.QUESTION}
 _RANGE_OPS = {TokenType.DOTDOT, TokenType.DOTDOT_EQ}
 
 

@@ -50,6 +50,7 @@ from .ast_nodes import (
     MethodCall,
     MethodDecl,
     NamedType,
+    NullableType,
     FnType,
     TypeParam,
     NumberLit,
@@ -918,8 +919,8 @@ class Parser:
         arms = []
         while self.current.type is not TokenType.BRACE_CLOSE:
             arms.append(self._parse_match_arm())
-        self.expect(TokenType.BRACE_CLOSE)
-        return MatchStmt(scrutinee=scrutinee, arms=arms, position=match_tok.position)
+        close = self.expect(TokenType.BRACE_CLOSE)
+        return MatchStmt(scrutinee=scrutinee, arms=arms, position=match_tok.position, end_position=close.position)
 
     def _parse_match_arm(self, allow_type_test: bool = False) -> MatchArm:
         """M25: `allow_type_test` is set only by `_parse_try`'s catch-arm
@@ -1010,6 +1011,8 @@ class Parser:
         while self.current.type is TokenType.OR:
             self.advance()
             throws.append(self._parse_type())
+        if any(isinstance(t, NullableType) for t in throws):
+            raise SyntaxError("A throws clause needs error types without '?'")
         return throws
 
     # -- patterns ------------------------------------------------------
@@ -1468,6 +1471,13 @@ class Parser:
     # expression, a completely different parse path.
 
     def _parse_type(self):
+        annotation = self._parse_type_atom()
+        if self.current.type is TokenType.QUESTION:
+            question = self.advance()
+            return NullableType(inner=annotation, position=question.position)
+        return annotation
+
+    def _parse_type_atom(self):
         if self.current.type is TokenType.FN:
             fn_tok = self.advance()
             self.expect(TokenType.PAREN_OPEN)

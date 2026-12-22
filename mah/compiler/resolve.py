@@ -211,6 +211,7 @@ from .ast_nodes import (
     FieldAccess,
     FnExpr,
     FnType,
+    NullableType,
     NamedType,
     TypeParam,
     Ident,
@@ -1022,6 +1023,9 @@ class Resolver:
         registers `type_position_index` for every struct/enum/trait name
         used, so LSP go-to-definition/hover/rename of that type cover its
         uses in annotations automatically."""
+        if isinstance(texpr, NullableType):
+            self._validate_type_expr(texpr.inner, tp_scope, inside_trait_or_impl)
+            return
         if isinstance(texpr, FnType):
             for p in texpr.params:
                 self._validate_type_expr(p, tp_scope, inside_trait_or_impl)

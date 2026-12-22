@@ -20,7 +20,7 @@ MANIFEST_NAME = "mah-project.toml"
 _PACKAGE_KEYS = {"name", "version", "entry", "lib"}
 _TARGET_KEYS = {"name", "profile", "out", "bundle", "self-contained"}
 _RUN_KEYS = {"vm"}
-_TYPES_KEYS = {"check"}
+_TYPES_KEYS = {"check", "strict_nullability"}
 _TOP_LEVEL_KEYS = {"package", "target", "run", "dependencies", "types"}
 _PROFILES = {"debug", "release"}
 VMS = ("python", "rust", "llvm")
@@ -172,6 +172,7 @@ class Project:
     dependencies: dict = field(default_factory=dict)
     # static type-checking strictness ([types] check) -- see mah/compiler/typecheck.py
     type_check: str = typecheck.DEFAULT_CHECK_LEVEL
+    strict_nullability: bool = False
     # M43: the library entry used when this project is installed as a
     # package ([package] lib, default src/lib.mh), as an absolute path
     lib: str = ""
@@ -310,6 +311,9 @@ def load_project(manifest_path: str) -> Project:
     type_check = types_table.get("check", typecheck.DEFAULT_CHECK_LEVEL)
     if type_check not in typecheck.CHECK_LEVELS:
         fail('types.check must be "loose", "strict" or "explicit"')
+    strict_nullability = types_table.get("strict_nullability", False)
+    if not isinstance(strict_nullability, bool):
+        fail("types.strict_nullability must be a boolean")
 
     return Project(
         root=root,
@@ -321,6 +325,7 @@ def load_project(manifest_path: str) -> Project:
         run_vm=run_vm,
         dependencies=parsed_dependencies,
         type_check=type_check,
+        strict_nullability=strict_nullability,
         lib=lib_path,
     )
 
@@ -331,13 +336,17 @@ def check_level_for(path: str | None) -> str:
     `typecheck.DEFAULT_CHECK_LEVEL` ("loose") when `path` is `None`, no
     manifest is found, or the manifest found is invalid. Files run outside
     a project are always loose -- see docs/TYPES.md's Strictness section."""
+    return type_options_for(path)[0]
+
+
+def type_options_for(path: str | None) -> tuple[str, bool]:
     if path is None:
-        return typecheck.DEFAULT_CHECK_LEVEL
+        return typecheck.DEFAULT_CHECK_LEVEL, False
     manifest_path = find_manifest(os.path.dirname(os.path.abspath(path)))
     if manifest_path is None:
-        return typecheck.DEFAULT_CHECK_LEVEL
+        return typecheck.DEFAULT_CHECK_LEVEL, False
     try:
         project = load_project(manifest_path)
     except MahProjectError:
-        return typecheck.DEFAULT_CHECK_LEVEL
-    return project.type_check
+        return typecheck.DEFAULT_CHECK_LEVEL, False
+    return project.type_check, project.strict_nullability

@@ -275,8 +275,8 @@ Explicit checking accepted this example. Execution failed because no arm matched
 4. Start with simple patterns. Extend to nested patterns using a pattern matrix that produces an example missing value. Retain the runtime fallback for dynamically typed inputs.
 5. Offer an LSP action to insert missing branches. Show missing cases by name, such as `E.B`.
 
-- [ ] Missing variants, duplicate cases, a guarded wildcard, nested payloads, complete Bool matches and complete Option matches have dedicated tests.
-- [ ] Adding an enum variant surfaces affected matches in strict projects.
+- [x] Missing variants, duplicate cases, guarded wildcards, nested payloads, and complete Bool and Option matches have dedicated tests.
+- [x] Adding an enum variant produces a warning in the checker. The language server can insert the missing branches.
 
 ### 4B. Strict nullability
 
@@ -304,16 +304,16 @@ Explicit checking reported no errors. Arithmetic failed on an Option at runtime.
 4. Supply explicit safe lookup helpers for cases where a missing map key and a stored `none` must be distinguished. Document migration examples for the standard library.
 5. Run the existing examples in compatibility mode and publish strict diagnostics before changing defaults.
 
-- [ ] Strict checking catches both examples. The same source produces identical runtime values with checking disabled or enabled.
-- [ ] Tests distinguish missing entries, present `none`, tagged `some` and nested nullable values.
+- [x] Opt-in `strict_nullability` catches both examples. Valid programs produce identical bytecode with the option enabled or disabled.
+- [x] Tests distinguish missing entries through `Map.has`, present `none`, tagged `some`, and nested nullable values.
 
 ### 4C. Separate unknown types from missing checker support
 
 Use distinct internal states for an open inference variable, a value requiring narrowing (`Unknown`), unreachable control flow (`Never`) and recovery after a reported error. Require type inference, narrowing or a diagnostic where an operation needs a type the checker cannot establish.
 
-- [ ] Audit unchecked fallbacks. Resolve each through inference or narrowing, or report unsupported analysis in explicit checking mode.
-- [ ] Checked code rejects operations on `Unknown` that require a more specific type until narrowing establishes that type.
-- [ ] A prior diagnostic suppresses cascading errors without hiding independent errors on later statements.
+- [x] Explicit checking reports unsupported analysis at unresolved calls, spreads, and iteration sites.
+- [x] Explicit checking requires narrowing before using `Unknown` in operations that need a concrete type. Runtime type guards and match patterns can supply that type.
+- [x] Recovery types suppress cascading diagnostics and preserve independent errors on later statements.
 
 ## Step 5 — Make logical evaluation and precedence predictable
 

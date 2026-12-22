@@ -64,6 +64,20 @@ digits. Two adjacent Unicode escapes spelling a high and low surrogate
 decode to one character. Isolated surrogates, incomplete hex escapes, and
 values above `U+10FFFF` are syntax errors.
 
+### Nullable and unknown values
+
+`T?` holds a bare `T` or `none`. To have the checker infer nullable results
+for collection lookups and reject missing values and returns, set
+`strict_nullability = true` with `check = "strict"` in the project's
+`[types]` table. Bind a lookup to a local, then check it with `if value != none`
+before using it as `T`. Use `Map.has(key)` to distinguish a missing key from
+a stored `none`. `some(value)` is the tagged `Option<T>` variant.
+
+With `check = "explicit"`, narrow an `Unknown` value before using an
+operation that needs a specific type. Struct and enum patterns can
+establish that type. For primitives, use `std:reflect` and a condition
+such as `reflect.type_of(value) == Number`.
+
 ## Operators
 
 Precedence, loosest to tightest. Note the unusual rules: ranges bind
@@ -348,6 +362,9 @@ fn sign(n) {
 - Every arm body is a `{ }` block. Arms are tried top to bottom; if none
   matches it's a runtime error.
 - Struct/enum patterns must list **every** field of that struct/variant.
+- The checker warns about missing cases in finite matches and arms already
+  covered by earlier patterns. A guard contributes to coverage only when
+  it is the literal `true`. The editor can insert missing branches.
 
 ## Ranges and iterators
 

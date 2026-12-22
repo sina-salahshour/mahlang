@@ -39,7 +39,7 @@ print(add(label.len()), scale(4), first([5]), show(Pair { left: 1, right: "x" }.
   `Promise<T>`, your structs/enums/traits (with their `<...>` arguments),
   a type parameter, `fn(A, B) -> R` (no `->` means it returns `none`),
   `Self` (inside `trait`/`impl`), `None` (the type of `none`), `Never`,
-  and `Unknown` (anything).
+  `Unknown`, and `T?` (a bare `T` or `none`).
 - `self` is never annotated. Type arguments are never written at a call
   (`first(v)`, not `first<Number>(v)`).
 - `Function` is not a type in annotations: write `fn(...) -> ...`.
@@ -90,18 +90,42 @@ The checker is stricter than the runtime in a few places:
   (shadow it with a new `let x = ...` instead).
 - `[...]` and `[k: v]` literals hold one element type, and range bounds
   are Numbers.
-- `none` fits any type.
+- In compatibility mode, `none` fits any type. Strict nullability
+  requires a nullable type for values that can be absent.
 - `+`, `*`, and comparisons on values whose type isn't known yet default
   to `Number`, so annotate `a: String` if `fn f(a, b) { a + b }` is meant
   to concatenate.
 - An `if`/`match` whose branches have different types is fine, but its
   value is `Unknown`.
-- `Unknown` (written explicitly) turns checking off for a value.
+- In `explicit` checking, narrow an `Unknown` value before using it where
+  a specific type is required.
 
-### Not checked yet
+### Strict nullability
 
-This is the checker's first version. Method calls (`v.len()`,
-`"abc".map(...)`) give `Unknown` (their arguments are still checked), and
-trait-typed values and bounds aren't checked. Those come next, along with
-a fully typed standard library, so that `"abc".map(fn(c) { ... })` knows
-`c` is a `String`, and hover/completion driven by inferred types.
+Set `strict_nullability = true` in the project's `[types]` table, with
+`check = "strict"` or `check = "explicit"`. To check a single file with
+this option, run `mah check --strict-nullability main.mh`.
+
+Collection lookups and operations such as Vector `pop` can return
+`none`. Bind the result to a local and check it before using it as `T`.
+For a Map, `has(key)` tells you whether a key exists even if its value is
+`none`.
+
+```mah
+let scores = ["ada": 91]
+let score: Number? = scores["ada"]
+if score != none {
+    print(score + 1)
+}
+```
+
+`T?` holds a bare value when present. `Option<T>` uses `some(value)` for
+its present case. Nullable annotations currently appear as `Unknown` in
+runtime reflection.
+
+### Narrowing Unknown
+
+In `explicit` checking, use a matching struct or enum pattern, or a guard
+such as `reflect.type_of(value) == Number` with `std:reflect`. The checker
+also reports operations it cannot verify, such as a call with spread
+arguments whose expanded types it cannot establish.

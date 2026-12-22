@@ -73,6 +73,7 @@ from .ast_nodes import (
     MatchStmt,
     MethodCall,
     NamedType,
+    NullableType,
     NumberLit,
     PrintStmt,
     RangePat,
@@ -92,6 +93,9 @@ from .ast_nodes import (
     WhileStmt,
     WildcardPat,
 )
+from .match_coverage import Coverage, Pattern
+from ..preprocessor import std_module_name
+from ..project.package_paths import package_of_path
 from .types import (
     ALL,
     BOOL,
@@ -115,6 +119,7 @@ from .types import (
     free_vars,
     instantiate,
     is_con,
+    nullable,
     prune,
     esets,
     show,
@@ -140,6 +145,7 @@ class TypeDiagnostic:
     kind: str
     message: str  # no position in it
     position: int  # offset in the combined (preprocessed) text
+    match_fix: tuple[int, tuple[str, ...]] | None = None
 
     def text(self) -> str:
         """The message in the compiler's usual `... at position N` form, so
@@ -147,10 +153,14 @@ class TypeDiagnostic:
         return f"{self.message} at position {self.position}"
 
 
-def check_program(program: list, resolver) -> list[TypeDiagnostic]:
+def check_program(
+    program: list, resolver, *, strict_nullability: bool = False, report_unsupported: bool = False,
+) -> list[TypeDiagnostic]:
     """Type-check a resolved program. Returns every diagnostic, sorted by
     position, whatever the level; filter with `reportable`."""
-    return Checker(resolver).check(program)
+    return Checker(
+        resolver, strict_nullability=strict_nullability, report_unsupported=report_unsupported,
+    ).check(program)
 
 
 def reportable(diagnostics: list[TypeDiagnostic], level: str) -> list[TypeDiagnostic]:
@@ -177,6 +187,10 @@ _PARAM_NAMES = ["T", "U", "V", "W", "A", "B", "C", "D", "E"]
 
 def _unchecked() -> TUnknown:
     return TUnknown("unchecked")
+
+
+def _recovery() -> TUnknown:
+    return TUnknown("recovery")
 
 
 def _walk(node):
@@ -304,10 +318,16 @@ class _PendingIndex:
 
 
 class Checker:
-    def __init__(self, resolver):
+    def __init__(self, resolver, *, strict_nullability: bool = False, report_unsupported: bool = False):
         self.r = resolver
         self.prelude_start = resolver.prelude_start
         self.u = Unifier()
+        self.strict_nullability = strict_nullability
+        self.report_unsupported = report_unsupported
+        self.user_files: dict = {}
+        self.narrowed: dict = {}
+        self.captured_writes: set = set()
+        self.assigned_symbols: set = set()
         self.level = 0
         self.diagnostics: list[TypeDiagnostic] = []
         # Symbol -> Type or Scheme, for every variable/parameter/binding.
@@ -328,6 +348,7 @@ class Checker:
         self.index_types: dict = {}  # bracket position -> (trait, method, signature)
         self.index_bounds: dict = {}  # rigid type parameter -> index trait bounds
         self.pending_indexes: list[_PendingIndex] = []
+        self.matches: list = []
         # type name -> {"inherent": {name: _Method}, "traits": {trait: {name: _Method}}}
         self.impl_methods: dict = {}
         self.trait_methods: dict = {}  # trait name -> {name: _Method}
@@ -380,9 +401,12 @@ class Checker:
                 continue
             if isinstance(stmt, LetStmt) and self._sym(self._name_pos(stmt)) in self.items:
                 continue
+            self.u.strict_nullability = self._strict_at(stmt.position)
             self._check_stmt(stmt)
+        self.u.strict_nullability = False
         self._check_decorators(program)
         self._finish_constraints()
+        self._check_match_coverage()
         self._report_implicit()
         self._report_errors()
         diagnostics = [d for d in self.diagnostics if not self._in_prelude(d.position)]
@@ -411,6 +435,45 @@ class Checker:
 
     def _in_prelude(self, position) -> bool:
         return self.prelude_start is not None and position is not None and position >= self.prelude_start
+
+    def _strict_at(self, position: int) -> bool:
+        return self.strict_nullability and self._user_source_at(position)
+
+    def _user_source_at(self, position: int) -> bool:
+        if self._in_prelude(position):
+            return False
+        pp = self.r._pp
+        if pp is None:
+            return True
+        path, _ = pp.map_to_source(position)
+        if path not in self.user_files:
+            self.user_files[path] = std_module_name(path) is None and package_of_path(path) is None
+        return self.user_files[path]
+
+    def _require_specific(self, typ, position: int, operation: str) -> bool:
+        unknown = prune(typ)
+        if not isinstance(unknown, TUnknown) or not self._user_source_at(position):
+            return True
+        if unknown.kind in ("explicit", "erased"):
+            self.diagnostics.append(TypeDiagnostic("implicit", f"Narrow Unknown before {operation}", position))
+            return False
+        if unknown.kind == "unchecked" and self.report_unsupported:
+            self._unsupported(position, f"Cannot establish a type for {operation}")
+            return False
+        return True
+
+    def _unsupported(self, position: int, message: str):
+        if self.report_unsupported and self._user_source_at(position):
+            self.diagnostics.append(TypeDiagnostic("implicit", message, position))
+            return _recovery()
+        return _unchecked()
+
+    def _invalidate_captured(self) -> None:
+        for symbol in self.narrowed.keys() & self.captured_writes:
+            self.narrowed.pop(symbol, None)
+
+    def _stable_refinements(self):
+        return {symbol: t for symbol, t in self.narrowed.items() if symbol not in self.assigned_symbols}
 
     def _sym(self, position):
         return self.r.position_index.get(position)
@@ -457,10 +520,39 @@ class Checker:
 
     def _expect(self, actual, expected, position: int, context: str = "") -> bool:
         """`actual` must be assignable to `expected`; report otherwise."""
+        target, source = prune(expected), prune(actual)
+        if (
+            isinstance(target, TUnknown) and target.kind == "erased" and source is not target
+            and not (isinstance(source, TUnknown) and source.kind == "recovery")
+        ):
+            if self._user_source_at(position):
+                self.diagnostics.append(TypeDiagnostic(
+                    "implicit", "Cannot assign to a value with an unknown type argument", position,
+                ))
+                return False
+        if not isinstance(target, (TVar, TUnknown)):
+            if not self._require_specific(actual, position, f"using it as {show(expected)}"):
+                return False
         self._check_pos = position
+        strict = self.u.strict_nullability
+        checked_unknown = self.u.checked_unknown
+        self.u.strict_nullability = self._strict_at(position)
+        self.u.checked_unknown = self._user_source_at(position)
         try:
             ok = self._try_assign(actual, expected)
+            if not ok and self.u.checked_unknown:
+                self.u.checked_unknown = False
+                if self._try_assign(actual, expected):
+                    context_text = f" {context}" if context else ""
+                    self.diagnostics.append(TypeDiagnostic(
+                        "implicit",
+                        f"Cannot verify assignment{context_text}: expected {show(expected)}, found {show(actual)}",
+                        position,
+                    ))
+                    return False
         finally:
+            self.u.strict_nullability = strict
+            self.u.checked_unknown = checked_unknown
             self._check_pos = None
         if ok:
             return True
@@ -536,7 +628,7 @@ class Checker:
         kind, value = outcome
         if kind == "error":
             self._error(position, value)
-            return BOOL if is_compare else _unchecked()
+            return BOOL if is_compare else _recovery()
         return value
 
     def _attach(self, c: _Constraint) -> None:
@@ -556,7 +648,7 @@ class Checker:
         kind, value = outcome
         if kind == "error":
             self._error(c.position, value)
-            value = _unchecked()
+            value = _recovery()
         if c.op not in _COMPARE_OPS:
             self._expect(value, c.result, c.position)
 
@@ -770,6 +862,8 @@ class Checker:
     # -- annotations -------------------------------------------------------
 
     def _convert(self, texpr):
+        if isinstance(texpr, NullableType):
+            return nullable(self._convert(texpr.inner))
         if isinstance(texpr, FnType):
             params = [self._convert(p) for p in texpr.params]
             ret = self._convert(texpr.ret) if texpr.ret is not None else NONE
@@ -856,6 +950,15 @@ class Checker:
             self.decls.append((self._name_pos(stmt), f"the return type of '{stmt.name}'", fn_type.ret))
 
     def _check_fn(self, fn: FnExpr, expected=None, on_sig=None, self_type=None):
+        strict, narrowed = self.u.strict_nullability, self.narrowed
+        self.u.strict_nullability = self._strict_at(fn.position)
+        self.narrowed = {}
+        try:
+            return self._check_fn_body(fn, expected, on_sig, self_type)
+        finally:
+            self.u.strict_nullability, self.narrowed = strict, narrowed
+
+    def _check_fn_body(self, fn: FnExpr, expected, on_sig, self_type):
         """Check a function literal. Returns its signature and its own
         declared type parameters."""
         own = {tp.name: TParam(tp.name) for tp in fn.type_params}
@@ -974,7 +1077,12 @@ class Checker:
 
     def _register_methods(self, program: list) -> None:
         for decl in _walk(program):
-            if isinstance(decl, TraitDecl):
+            if isinstance(decl, AssignStmt) and isinstance(decl.target, Ident):
+                symbol = self._sym(decl.target.position)
+                self.assigned_symbols.add(symbol)
+                if decl.target.address is not None and decl.target.address[0] > 0:
+                    self.captured_writes.add(symbol)
+            elif isinstance(decl, TraitDecl):
                 scope = {tp.name: TParam(tp.name) for tp in decl.type_params}
                 system = self._in_prelude(decl.position)
                 table = self.trait_methods.setdefault(decl.name, {})
@@ -1132,7 +1240,7 @@ class Checker:
             table = {
                 "len": ([], NUMBER),
                 "push": ([("value", NUMBER)], NONE),
-                "pop": ([], NUMBER),
+                "pop": ([], nullable(NUMBER) if self.u.strict_nullability else NUMBER),
                 "extend": ([("other", BYTES)], NONE),
                 "copy": ([], BYTES),
                 "to_vector": ([], TCon("Vector", [NUMBER])),
@@ -1147,9 +1255,9 @@ class Checker:
             table = {
                 "len": ([], NUMBER),
                 "push": ([("value", t)], NONE),
-                "pop": ([], t),
+                "pop": ([], nullable(t) if self.u.strict_nullability else t),
                 "push_start": ([("value", t)], NONE),
-                "pop_start": ([], t),
+                "pop_start": ([], nullable(t) if self.u.strict_nullability else t),
                 "copy": ([("deep", BOOL)], receiver),
                 "join": ([("sep", STRING)], STRING),  # M29
             }
@@ -1161,7 +1269,7 @@ class Checker:
                 "keys": ([], TCon("Vector", [k])),
                 "values": ([], TCon("Vector", [v])),
                 "has": ([("key", k)], BOOL),
-                "remove": ([("key", k)], v),
+                "remove": ([("key", k)], nullable(v) if self.u.strict_nullability else v),
                 "copy": ([("deep", BOOL)], receiver),
             }
         else:
@@ -1271,6 +1379,14 @@ class Checker:
         if isinstance(obj, Ident) and self._sym(obj.position) is None:
             return self._check_path_call(expr)
         receiver = prune(self._check_expr(obj))
+        if is_con(receiver, "?"):
+            self._error(expr.position, f"Check {show(receiver)} for none before calling '{expr.method}'")
+            self._check_args_only(expr.args, expr.kwargs)
+            return _recovery()
+        if not self._require_specific(receiver, expr.position, f"calling '{expr.method}'"):
+            self._check_args_only(expr.args, expr.kwargs)
+            self._raise_names({UNKNOWN_ERROR}, expr.position)
+            return _recovery()
         if isinstance(receiver, TVar):
             self._infer_receiver(receiver, expr.method)
             receiver = prune(receiver)
@@ -1283,9 +1399,12 @@ class Checker:
                 return self._apply_callee(prune(field), expr.args, expr.kwargs, expr.position)
         if sig is None:
             if isinstance(receiver, TUnknown) and receiver.kind != "unchecked":
-                self._raise_unknown(expr.position)
+                if receiver.kind != "recovery":
+                    self._raise_unknown(expr.position)
+                self._check_args_only(expr.args, expr.kwargs)
+                return receiver
             self._check_args_only(expr.args, expr.kwargs)
-            return _unchecked()
+            return self._unsupported(expr.position, f"Cannot resolve method '{expr.method}' for {show(receiver)}")
         self.method_types[expr.position] = sig
         return self._call_bound(sig, receiver, obj.position, expr.args, expr.kwargs, expr.position)
 
@@ -1306,7 +1425,7 @@ class Checker:
                 sig = instantiate(scheme, self.level) if scheme is not None else None
             if sig is None:
                 self._check_args_only(expr.args[1:], expr.kwargs)
-                return _unchecked()
+                return self._unsupported(expr.position, f"Cannot resolve '{name}.{expr.method}' for {show(receiver)}")
             self.method_types[expr.position] = sig
             return self._call_bound(sig, receiver, expr.args[0].position, expr.args[1:], expr.kwargs, expr.position)
         m = self._find_method(name, expr.method)
@@ -1320,7 +1439,7 @@ class Checker:
                 sig = self._native_method(instance, expr.method)
         if sig is None:
             self._check_args_only(expr.args, expr.kwargs)
-            return _unchecked()
+            return self._unsupported(expr.position, f"Cannot resolve '{name}.{expr.method}'")
         self.method_types[expr.position] = sig
         return self._apply_callee(prune(sig), expr.args, expr.kwargs, expr.position)
 
@@ -1332,6 +1451,8 @@ class Checker:
             if self._check_stmt(stmt):
                 diverges = True
         result = self._check_expr(block.tail, hint) if block.tail is not None else NONE
+        if self.narrowed and any(isinstance(stmt, DeferStmt) for stmt in block.stmts):
+            self._invalidate_captured()
         return NEVER if diverges else result
 
     def _check_stmt(self, stmt) -> bool:
@@ -1351,6 +1472,7 @@ class Checker:
                     self._expect(self._check_expr(value, BOOL), BOOL, value.position, "for print's flush option")
                 else:
                     self._check_expr(value)
+            self._invalidate_captured()
             return False
         if isinstance(stmt, (IfStmt, MatchStmt, WhileStmt, ForStmt, Block)):
             return is_con(prune(self._check_expr(stmt, used=False)), "Never")
@@ -1410,7 +1532,7 @@ class Checker:
             return is_con(prune(value), "Never")
         value = self._check_expr(stmt.value)
         pruned = prune(value)
-        if is_con(pruned, "None") or is_con(pruned, "Never"):
+        if (is_con(pruned, "None") and not self.u.strict_nullability) or is_con(pruned, "Never"):
             # `let x = none` leaves the type open: the first non-none value
             # assigned later decides it.
             var = self._fresh()
@@ -1426,11 +1548,19 @@ class Checker:
             expected = self._ident_type(target)
             value = self._check_expr(stmt.value, expected)
             self._expect(value, expected, stmt.value.position, f"assigning to '{target.name}'")
+            self.narrowed.pop(self._sym(target.position), None)
         elif isinstance(target, FieldAccess):
-            obj = self._check_expr(target.obj)
-            field_type, info, key = self._field_type(obj, target.field, target.position)
-            value = self._check_expr(stmt.value, field_type)
+            if self.u.strict_nullability or self.narrowed:
+                # The RHS can invalidate a refinement before the receiver loads.
+                value = self._check_expr(stmt.value)
+                obj = self._check_expr(target.obj)
+                field_type, info, key = self._field_type(obj, target.field, target.position)
+            else:
+                obj = self._check_expr(target.obj)
+                field_type, info, key = self._field_type(obj, target.field, target.position)
+                value = self._check_expr(stmt.value, field_type)
             self._expect_field(value, field_type, info, key, stmt.value.position)
+            self._invalidate_captured()
         elif isinstance(target, Index):
             value = self._check_expr(stmt.value)
             receiver = self._check_expr(target.obj)
@@ -1439,6 +1569,7 @@ class Checker:
                 receiver, target.obj.position, ((key, target.key.position), (value, stmt.value.position)),
                 target.position, write=True, bracket=True,
             )
+            self._invalidate_captured()
         else:
             self._check_expr(target)
             self._check_expr(stmt.value)
@@ -1446,6 +1577,16 @@ class Checker:
     # -- expressions -----------------------------------------------------
 
     def _check_expr(self, expr, hint=None, used: bool = True):
+        result = self._check_expr_type(expr, hint, used)
+        if self.narrowed and (
+            isinstance(expr, (Call, MethodCall, Index, DetachExpr, SleepAsyncExpr, StructLit, NativeCall))
+            or isinstance(expr, FieldAccess) and expr.field == "await"
+            or isinstance(expr, Binary) and expr.op == "+"
+        ):
+            self._invalidate_captured()
+        return result
+
+    def _check_expr_type(self, expr, hint, used: bool):
         if isinstance(expr, NumberLit):
             return NUMBER
         if isinstance(expr, StringLit):
@@ -1455,7 +1596,8 @@ class Checker:
         if isinstance(expr, Ident):
             if expr.type_value is not None:
                 return self._type_value_type(expr.type_value)
-            return self._ident_type(expr)
+            symbol = self._sym(expr.position)
+            return self.narrowed[symbol] if symbol in self.narrowed else self._ident_type(expr)
         if isinstance(expr, SpreadArg):
             # M41a: `...xs` / `**m` -- checked as the expression it wraps;
             # what it expands to isn't tracked.
@@ -1530,15 +1672,29 @@ class Checker:
         if isinstance(expr, VectorLit):
             hinted = prune(hint) if hint is not None else None
             element_hint = hinted.args[0] if is_con(hinted, "Vector") else None
-            element = self._fresh()
+            if self.u.strict_nullability and element_hint is None and expr.items:
+                elements = [(self._check_expr(item), item.position) for item in expr.items]
+                return TCon("Vector", [self._infer_collection_values(elements, "in a Vector element")])
+            element = element_hint if element_hint is not None else self._fresh()
             for item in expr.items:
                 self._expect(self._check_expr(item, element_hint), element, item.position, "in a Vector element")
             return TCon("Vector", [element])
         if isinstance(expr, MapLit):
-            key, value = self._fresh(), self._fresh()
+            hinted = prune(hint) if hint is not None else None
+            if is_con(hinted, "Map"):
+                key, value = hinted.args
+            else:
+                key, value = self._fresh(), self._fresh()
+            values = []
             for k, v in expr.pairs:
                 self._expect(self._check_expr(k), key, k.position, "in a Map key")
-                self._expect(self._check_expr(v), value, v.position, "in a Map value")
+                actual = self._check_expr(v, value)
+                if self.u.strict_nullability and not is_con(hinted, "Map"):
+                    values.append((actual, v.position))
+                else:
+                    self._expect(actual, value, v.position, "in a Map value")
+            if values:
+                value = self._infer_collection_values(values, "in a Map value")
             return TCon("Map", [key, value])
         if isinstance(expr, Index):
             return self._check_index(expr)
@@ -1555,8 +1711,19 @@ class Checker:
         if isinstance(expr, TryExpr):
             return self._check_try(expr, hint, used)
         if isinstance(expr, ErrorNode):
-            return _unchecked()
+            return _recovery()
         return _unchecked()
+
+    def _infer_collection_values(self, values, context):
+        types = [prune(t) for t, _ in values]
+        if all(is_con(t, "None") for t in types):
+            return NONE
+        element = self._fresh()
+        if any(is_con(t, "None") or is_con(t, "?") for t in types):
+            element = nullable(element)
+        for actual, position in values:
+            self._expect(actual, element, position, context)
+        return element
 
     def _type_value_type(self, type_value):
         """M41a: a bare type name is a value of type `Type<T>`; a generic
@@ -1608,6 +1775,11 @@ class Checker:
             self._expect(lhs, NUMBER, expr.lhs.position, f"in the left operand of '{op}'")
             self._expect(rhs, NUMBER, expr.rhs.position, f"in the right operand of '{op}'")
             return NUMBER
+        if op != "+" or not (is_con(prune(lhs), "String") or is_con(prune(rhs), "String")):
+            left = self._require_specific(lhs, expr.lhs.position, "using it as an operand")
+            right = self._require_specific(rhs, expr.rhs.position, "using it as an operand")
+            if not (left and right):
+                return _recovery()
         return self._binop(op, lhs, rhs, expr.position)
 
     def _check_call(self, expr: Call):
@@ -1633,8 +1805,11 @@ class Checker:
         if isinstance(callee, TUnknown) or not isinstance(callee, TFn):
             if not isinstance(callee, TUnknown):
                 self._error(position, f"{show(callee)} is not a function")
-                callee = _unchecked()
-            elif callee.kind != "unchecked":
+                callee = _recovery()
+            elif not self._require_specific(callee, position, "calling it"):
+                self._raise_names({UNKNOWN_ERROR}, position)
+                callee = _recovery()
+            elif callee.kind not in ("unchecked", "recovery"):
                 self._raise_unknown(position)
             self._check_args_only(args, kwargs)
             return callee
@@ -1665,6 +1840,7 @@ class Checker:
             # parameters; the call's own errors still count.
             self._check_args_only(args, kwargs)
             self._raise(callee.throws, position)
+            self._unsupported(position, "Cannot verify arguments expanded by a spread")
             return callee.ret
         params = callee.params
         # M41c: the last parameter(s) may be rest parameters: they take the
@@ -1794,13 +1970,14 @@ class Checker:
             self._try_unify(obj, TCon(info.name, info.fresh_args(self.level)))
             obj = prune(obj)
         if isinstance(obj, TUnknown):
-            return obj, None, None
+            field_type = obj if self._require_specific(obj, position, f"accessing '{field}'") else _recovery()
+            return field_type, None, None
         if isinstance(obj, TCon):
             info = self.structs.get(obj.name)
             if info is not None:
                 if field not in info.fields:
                     self._error(position, f"'{obj.name}' has no field '{field}'")
-                    return _unchecked(), None, None
+                    return _recovery(), None, None
                 mapping = dict(zip(info.params, obj.args))
                 return subst(info.fields[field], mapping), info, (None, field)
             info = self.enums.get(obj.name)
@@ -1809,9 +1986,10 @@ class Checker:
                 if len(having) == 1:
                     mapping = dict(zip(info.params, obj.args))
                     return subst(info.variants[having[0]][field], mapping), info, (having[0], field)
-                return _unchecked(), None, None
+                return self._unsupported(position, f"Cannot determine the type of '{field}' on {show(obj)}"), None, None
         if isinstance(obj, (TCon, TFn, TParam)):
             self._error(position, f"{show(obj)} has no field '{field}'")
+            return _recovery(), None, None
         return _unchecked(), None, None
 
     def _check_field_access(self, expr: FieldAccess):
@@ -1821,9 +1999,12 @@ class Checker:
                 return _unchecked()
             return TCon(info.name, info.fresh_args(self.level))
         obj = prune(self._check_expr(expr.obj))
+        if is_con(obj, "?"):
+            self._error(expr.position, f"Check {show(obj)} for none before accessing '{expr.field}'")
+            return _recovery()
         if expr.field == "await":
             if isinstance(obj, TUnknown):
-                return obj
+                return obj if self._require_specific(obj, expr.position, "awaiting it") else _recovery()
             result = self._fresh()
             if not self._try_unify(obj, TCon("Promise", [result], ESet("var", self.level))):
                 self._error(expr.position, f"'.await' needs a Promise, found {show(obj)}")
@@ -1855,12 +2036,15 @@ class Checker:
                 receiver, receiver_expr.position, arguments, expr.position, write=write, bracket=False,
             )
         # Named arguments and spreads use the normal method argument binder.
+        if not self._require_specific(receiver, expr.position, "indexing it"):
+            self._check_args_only(args, expr.kwargs)
+            return _recovery()
         sig = self._method_sig(receiver, expr.method, expr.trait_name)
         if sig is None:
             receiver = prune(receiver)
             if self._builtin_index_sig(receiver, _unchecked(), write) is not None:
                 self._check_args_only(args, expr.kwargs)
-                return _unchecked()
+                return self._unsupported(expr.position, "Cannot verify built-in index arguments in this call form")
             self._missing_index_trait(receiver, expr.trait_name, expr.position)
         else:
             self.method_types[expr.position] = sig
@@ -1909,7 +2093,7 @@ class Checker:
                 self.unknown_sites.append((index.position, index.catches))
 
     @staticmethod
-    def _builtin_index_sig(receiver, key, write):
+    def _builtin_index_sig(receiver, key, write, strict_nullability=False):
         key = prune(key)
         is_range = isinstance(key, TCon) and key.name in _RANGE_TYPES
         if not write and is_range and any(is_con(receiver, t) for t in ("Vector", "String", "Bytes")):
@@ -1926,10 +2110,13 @@ class Checker:
             return None
         if write:
             return TFn([receiver, key_type, item], NONE, names=("self", "key", "value"))
-        return TFn([receiver, key_type], item, names=("self", "key"))
+        return TFn([receiver, key_type], nullable(item) if strict_nullability else item, names=("self", "key"))
 
     def _missing_index_trait(self, receiver, trait, position):
         if isinstance(receiver, TUnknown):
+            return
+        if is_con(receiver, "?"):
+            self._error(position, f"Check {show(receiver)} for none before indexing")
             return
         if isinstance(receiver, TVar):
             self.diagnostics.append(TypeDiagnostic("implicit", f"Cannot infer the receiver's type for {trait}", position))
@@ -1945,9 +2132,9 @@ class Checker:
     def _resolve_index(self, receiver, receiver_position, arguments, position, write, bracket, *, error_sink=None):
         trait, method = ("IndexAssign", "index_assign") if write else ("Index", "index")
         if isinstance(receiver, TUnknown):
-            return receiver, None
+            return (receiver if self._require_specific(receiver, position, "indexing it") else _recovery()), None
         key = arguments[0][0] if arguments else _unchecked()
-        sig = self._builtin_index_sig(receiver, key, write)
+        sig = self._builtin_index_sig(receiver, key, write, self._strict_at(position))
         builtin = sig is not None
         if sig is None and isinstance(receiver, TParam):
             bound = self.index_bounds.get(receiver, {}).get(trait)
@@ -1962,7 +2149,7 @@ class Checker:
             sig = self._method_sig(receiver, method, trait)
         if sig is None:
             self._missing_index_trait(receiver, trait, position)
-            return _unchecked(), None
+            return _recovery(), None
         if isinstance(sig, TUnknown):
             return sig, None
         if bracket:
@@ -1993,37 +2180,181 @@ class Checker:
             return NEVER
         if len(live) == 1:
             return live[0]
+        has_none = False
+        if self.u.strict_nullability:
+            has_none = any(is_con(prune(t), "None") or is_con(prune(t), "?") for t in live)
+            live = [prune(t).args[0] if is_con(prune(t), "?") else t for t in live if not is_con(prune(t), "None")]
+            if not live:
+                return NONE
         result = self._fresh()
         for t in live:
             if not self._try_assign(t, result):
                 return TUnknown("implicit", position, "the branches' values")
-        return prune(result)
+        return nullable(result) if has_none else prune(result)
 
     def _check_if(self, expr: IfStmt, hint, used: bool):
-        self._check_expr(expr.cond)
-        types = [self._check_block(expr.then, hint)]
-        for cond, block in expr.elifs:
+        types, paths = [], []
+        for cond, block in ((expr.cond, expr.then), *expr.elifs):
             self._check_expr(cond)
-            types.append(self._check_block(block, hint))
+            next_path = self.narrowed.copy()
+            self._narrow_absence_test(cond, truth=True)
+            t = self._check_block(block, hint)
+            types.append(t)
+            if not is_con(prune(t), "Never"):
+                paths.append(self.narrowed)
+            self.narrowed = next_path
+            self._narrow_absence_test(cond, truth=False)
         if expr.else_ is not None:
             types.append(self._check_block(expr.else_, hint))
         else:
             types.append(NONE)
+        if not is_con(prune(types[-1]), "Never"):
+            paths.append(self.narrowed)
+        self.narrowed = self._common_refinements(paths)
         if not used:
             return NEVER if all(is_con(prune(t), "Never") for t in types) else NONE
         return self._join(types, expr.position)
 
+    @staticmethod
+    def _common_refinements(paths):
+        if not paths:
+            return {}
+        return {name: t for name, t in paths[0].items() if all(path.get(name) is t for path in paths[1:])}
+
+    @staticmethod
+    def _is_none_expr(expr):
+        return isinstance(expr, EnumLit) and (expr.type_name, expr.variant) == ("Option", "none")
+
+    def _narrow_absence_test(self, cond, *, truth: bool) -> None:
+        if not isinstance(cond, Binary) or cond.op not in ("eq", "neq"):
+            return
+        if self._is_none_expr(cond.rhs):
+            ident = cond.lhs
+        elif self._is_none_expr(cond.lhs):
+            ident = cond.rhs
+        else:
+            if truth == (cond.op == "eq"):
+                self._narrow_type_test(cond.lhs, cond.rhs)
+                self._narrow_type_test(cond.rhs, cond.lhs)
+            return
+        if not isinstance(ident, Ident):
+            return
+        symbol = self._sym(ident.position)
+        declared = prune(self.narrowed.get(symbol) or self._ident_type(ident))
+        if symbol is not None and is_con(declared, "?"):
+            absent = truth == (cond.op == "eq")
+            self.narrowed[symbol] = NONE if absent else declared.args[0]
+
+    def _narrow_type_test(self, call, target) -> None:
+        # Only the standard reflection native proves runtime type identity.
+        pp = self.r._pp
+        prefix = pp.std_prefix("reflect") if pp is not None else None
+        if prefix is None or not isinstance(call, Call) or not isinstance(call.callee, Ident):
+            return
+        if call.callee.name != prefix + "type_of" or call.kwargs or len(call.args) != 1:
+            return
+        if self._sym(call.callee.position) in self.assigned_symbols:
+            return
+        value = call.args[0]
+        if not isinstance(value, Ident) or not isinstance(target, Ident) or target.type_value is None:
+            return
+        symbol = self._sym(value.position)
+        declared = prune(self.narrowed.get(symbol) or self._ident_type(value))
+        if symbol is None or not isinstance(declared, TUnknown):
+            return
+        inner = self._type_value_type(target.type_value).args[0]
+        if isinstance(inner, TCon):
+            # Runtime type identity does not expose generic arguments.
+            self.narrowed[symbol] = TCon(inner.name, [TUnknown("erased") for _ in inner.args])
+
     def _check_match(self, expr: MatchStmt, hint, used: bool):
         scrutinee = self._check_expr(expr.scrutinee)
-        types = []
+        types, paths = [], []
+        fallthrough = self.narrowed.copy()
+        valid_patterns = True
         for arm in expr.arms:
+            self.narrowed = fallthrough.copy()
+            before = len(self.diagnostics)
             self._check_pattern(arm.pattern, scrutinee)
+            valid_patterns &= len(self.diagnostics) == before
+            self._narrow_match_subject(expr.scrutinee, scrutinee, arm.pattern)
             if arm.guard is not None:
+                before_guard = self.narrowed.copy()
                 self._check_expr(arm.guard)
-            types.append(self._check_block(arm.body, hint))
+                fallthrough = {
+                    symbol: t for symbol, t in fallthrough.items()
+                    if self.narrowed.get(symbol) is before_guard.get(symbol)
+                }
+            t = self._check_block(arm.body, hint)
+            types.append(t)
+            if not is_con(prune(t), "Never"):
+                paths.append(self.narrowed)
+        self.narrowed = self._common_refinements(paths)
+        if valid_patterns and not self._in_prelude(expr.position):
+            self.matches.append((expr, scrutinee))
         if not used:
             return NEVER if types and all(is_con(prune(t), "Never") for t in types) else NONE
         return self._join(types, expr.position)
+
+    def _narrow_match_subject(self, subject, typ, pattern) -> None:
+        if not isinstance(subject, Ident):
+            return
+        symbol = self._sym(subject.position)
+        if symbol is None:
+            return
+        typ = prune(typ)
+        narrowed = None
+        if isinstance(pattern, EnumPat) and (pattern.type_name, pattern.variant) == ("Option", "none"):
+            narrowed = NONE
+        elif isinstance(pattern, (EnumPat, StructPat)):
+            actual = prune(typ.args[0]) if is_con(typ, "?") else typ
+            if is_con(actual, pattern.type_name):
+                narrowed = actual
+            else:
+                info = self.enums.get(pattern.type_name) or self.structs.get(pattern.type_name)
+                if info is not None:
+                    narrowed = self._pattern_instance(info, actual)
+        elif isinstance(pattern, (NumberLit, StringLit, BoolLit)):
+            narrowed = self._check_expr(pattern)
+        if narrowed is not None:
+            self.narrowed[symbol] = narrowed
+
+    def _check_match_coverage(self) -> None:
+        coverage = Coverage(self.structs, self.enums)
+        for expr, scrutinee in self.matches:
+            rows = []
+            types = (scrutinee,)
+            for arm in expr.arms:
+                row = (coverage.pattern(arm.pattern, scrutinee),)
+                guard = arm.guard
+                if (isinstance(guard, BoolLit) and not guard.value) or coverage.witness(rows, row, types) is None:
+                    self._warn(arm.pattern.position, "Unreachable match arm")
+                elif guard is None or isinstance(guard, BoolLit):
+                    rows.append(row)
+            domain = coverage.constructors(scrutinee)
+            if domain is None:
+                subject = prune(scrutinee)
+                known_open = isinstance(subject, (TCon, TParam)) or (
+                    isinstance(subject, TUnknown) and subject.kind == "explicit"
+                )
+                if not known_open or coverage.witness(rows, (None,), types) is None:
+                    continue
+                message = "Match may be incomplete. Add a fallback arm."
+                branches = ("_",)
+            else:
+                examples, branches = [], []
+                for constructor in domain:
+                    pattern = Pattern(constructor.key, (None,) * len(constructor.fields))
+                    missing = coverage.witness(rows, (pattern,), types)
+                    if missing is not None:
+                        examples.append(coverage.describe(missing[0], scrutinee))
+                        branches.append(coverage.describe(pattern, scrutinee))
+                if not examples:
+                    continue
+                message = "Non-exhaustive match. Missing: " + ", ".join(examples)
+            self.diagnostics.append(TypeDiagnostic(
+                "warning", message, expr.position, (expr.end_position, tuple(branches)),
+            ))
 
     def _check_try(self, expr: TryExpr, hint, used: bool):
         """M25 (docs/ERRORS.md; minimal -- error-set checking is M26): catch
@@ -2035,6 +2366,7 @@ class Checker:
         # M26: the body's errors go to their own set; what the arms don't
         # fully handle flows on to the enclosing one (the arms' own errors
         # go there directly).
+        handler_entry = self._stable_refinements()
         body_errors = ESet("acc", self.level, position=expr.position)
         accs = self._accs()
         accs.append(body_errors)
@@ -2047,12 +2379,18 @@ class Checker:
         finally:
             accs.pop()
         types = [body_type]
+        paths = [self.narrowed] if not is_con(prune(body_type), "Never") else []
         if expr.fallback is not None:
             handled = ALL
-            types.append(self._check_expr(expr.fallback, hint))
+            self.narrowed = handler_entry.copy()
+            fallback_type = self._check_expr(expr.fallback, hint)
+            types.append(fallback_type)
+            if not is_con(prune(fallback_type), "Never"):
+                paths.append(self.narrowed)
         else:
             handled = self._handled(expr.arms)
             for arm in expr.arms:
+                self.narrowed = handler_entry.copy()
                 named = self._arm_type_name(arm.pattern)
                 if named is not None:
                     self.arm_checks.append((body_errors, named, arm.pattern.position))
@@ -2061,10 +2399,14 @@ class Checker:
                     self.rethrow[self._sym(arm.pattern.position)] = body_errors
                 if arm.guard is not None:
                     self._check_expr(arm.guard)
-                types.append(self._check_block(arm.body, hint))
+                arm_type = self._check_block(arm.body, hint)
+                types.append(arm_type)
+                if not is_con(prune(arm_type), "Never"):
+                    paths.append(self.narrowed)
         if "*" in handled:
             self.catch_all.add(body_errors.id)
         self._raise(body_errors, expr.position, handled)
+        self.narrowed = self._common_refinements(paths)
         if not used:
             return NEVER if types and all(is_con(prune(t), "Never") for t in types) else NONE
         return self._join(types, expr.position)
@@ -2082,12 +2424,18 @@ class Checker:
         return loop
 
     def _check_while(self, expr: WhileStmt, used: bool):
+        entry = self._stable_refinements()
+        self.narrowed = entry.copy()
         self._check_expr(expr.cond)
+        self._narrow_absence_test(expr.cond, truth=True)
         loop = self._run_loop(expr.body)
+        self.narrowed = entry
         endless = isinstance(expr.cond, BoolLit) and expr.cond.value
         if endless and not loop.broke:
             return NEVER
         if not endless:
+            if self.u.strict_nullability:
+                return nullable(loop.var) if used and loop.broke else NONE
             self._note_none(loop.var)
         return prune(loop.var) if used else NONE
 
@@ -2109,6 +2457,8 @@ class Checker:
 
     def _check_for(self, expr: ForStmt, used: bool):
         iterable = prune(self._check_expr(expr.iterable))
+        entry = self._stable_refinements()
+        self.narrowed = entry.copy()
         element = self._element_type(iterable, expr.iterable.position)
         value_symbol = self._sym(expr.value_position)
         if expr.value_type is not None:
@@ -2123,6 +2473,9 @@ class Checker:
                 self._expect(NUMBER, index_type, expr.index_position, "in the loop index")
             self._declare(self._sym(expr.index_position), index_type, expr.index_position, f"'{expr.index_name}'")
         loop = self._run_loop(expr.body)
+        self.narrowed = entry
+        if self.u.strict_nullability:
+            return nullable(loop.var) if used and loop.broke else NONE
         self._note_none(loop.var)
         return prune(loop.var) if used else NONE
 
@@ -2138,17 +2491,28 @@ class Checker:
         if is_con(iterable, "Range") or is_con(iterable, "FromRange"):
             return NUMBER
         if isinstance(iterable, TUnknown):
-            return iterable
+            return iterable if self._require_specific(iterable, position, "iterating over it") else _recovery()
+        if is_con(iterable, "?"):
+            self._error(position, f"Check {show(iterable)} for none before iterating")
+            return _recovery()
         if isinstance(iterable, TCon) and iterable.name in ("Number", "Bool", "None", "ToRange", "Option", "Promise"):
             self._error(position, f"{show(iterable)} can't be iterated")
         elif isinstance(iterable, TFn):
             self._error(position, f"{show(iterable)} can't be iterated")
         # A user Iterable (M23), a type parameter, or not known yet.
-        return _unchecked()
+        return self._unsupported(position, f"Cannot infer the iteration element type of {show(iterable)}")
 
     # -- patterns ------------------------------------------------------------
 
+    def _pattern_instance(self, info, subject):
+        if isinstance(subject, TUnknown) and subject.kind in ("explicit", "erased"):
+            return TCon(info.name, [TUnknown("erased") for _ in info.params])
+        return TCon(info.name, info.fresh_args(self.level))
+
     def _check_pattern(self, pattern, t) -> None:
+        outer = prune(t)
+        if is_con(outer, "?") and not isinstance(pattern, (BindPat, WildcardPat)):
+            t = outer.args[0]
         if isinstance(pattern, WildcardPat):
             return
         if isinstance(pattern, (NumberLit, StringLit, BoolLit)):
@@ -2174,7 +2538,7 @@ class Checker:
                 for _name, sub in pattern.fields:
                     self._check_pattern(sub, _unchecked())
                 return
-            instance = TCon(info.name, info.fresh_args(self.level))
+            instance = self._pattern_instance(info, prune(t))
             if not self._try_unify(instance, t):
                 self._error(pattern.position, f"Pattern '{info.name}' can't match a value of type {show(t)}")
             mapping = dict(zip(info.params, instance.args))
@@ -2190,7 +2554,7 @@ class Checker:
                 for _name, sub in pattern.fields:
                     self._check_pattern(sub, _unchecked())
                 return
-            instance = TCon(info.name, info.fresh_args(self.level))
+            instance = self._pattern_instance(info, prune(t))
             if not self._try_unify(instance, t):
                 self._error(
                     pattern.position,
@@ -2275,7 +2639,10 @@ class Checker:
             self._raise_names({t.name}, expr.position)
         elif isinstance(t, TFn):
             self._error(value.position, f"{show(t)} doesn't implement Error, so it can't be thrown")
-        elif isinstance(t, TUnknown) and t.kind == "unchecked":
+        elif isinstance(t, TUnknown) and t.kind in ("unchecked", "recovery"):
+            return
+        elif not self._require_specific(t, value.position, "throwing it"):
+            self._raise_names({UNKNOWN_ERROR}, expr.position)
             return
         else:
             self._raise_unknown(expr.position)

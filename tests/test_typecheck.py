@@ -912,10 +912,11 @@ export fn clean() -> Number { 1 }
             [("mismatch", "S doesn't implement Error, so it can't be thrown", 2)],
         )
 
-    def test_an_unknown_callee_is_reported_only_at_explicit(self):
+    def test_an_unknown_callee_needs_narrowing_even_with_a_catch(self):
         src = "let u: Unknown = 1\nu()"
-        self.assertEqual(self.diagnostics(src), [("implicit", "Can't infer what this throws; annotate it", 2)])
-        self.assertEqual(self.diagnostics("let u: Unknown = 1\ntry u() else 0"), [])
+        expected = [("implicit", "Narrow Unknown before calling it", 2)]
+        self.assertEqual(self.diagnostics(src), expected)
+        self.assertEqual(self.diagnostics("let u: Unknown = 1\ntry u() else 0"), expected)
 
     def test_levels(self):
         pp, program, resolver = _front_end(
@@ -941,9 +942,9 @@ class ExplicitLevelTests(_Base):
         diagnostics, _ = check("let v = []\nlet w = v")
         self.assertEqual(diagnostics, [("implicit", "Can't infer the type of 'v'; annotate it", 1)])
 
-    def test_explicit_unknown_is_allowed(self):
+    def test_unknown_field_access_needs_narrowing(self):
         diagnostics, types = check("let u: Unknown = 5\nlet u2 = u.anything")
-        self.assertEqual(diagnostics, [])
+        self.assertEqual(diagnostics, [("implicit", "Narrow Unknown before accessing 'anything'", 2)])
         self.assertEqual(types["u2"], ["Unknown"])
 
     def test_levels(self):

@@ -236,7 +236,8 @@ module.exports = grammar({
 
     _return_type: ($) => seq("->", field("return_type", $._type)),
 
-    _type: ($) => choice($.named_type, $.function_type, seq("(", $._type, ")")),
+    _type: ($) =>
+      prec.right(seq(choice($.named_type, $.function_type, seq("(", $._type, ")")), optional("?"))),
 
     // M41s: a namespaced import's type is `lib.Point` (the preprocessor
     // rewrites it; see docs/_archive/V2_DESIGN.md's M41s milestone).

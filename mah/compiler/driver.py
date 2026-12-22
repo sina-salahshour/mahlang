@@ -191,6 +191,7 @@ def compile_to_program(
     text: str | None = None,
     target: str = "debug",
     check: str = "loose",
+    strict_nullability: bool = False,
     test: bool = False,
     preprocessed: Preprocessed | None = None,
     optimize: bool = True,
@@ -211,7 +212,11 @@ def compile_to_program(
 
     # M22: zero cost under "loose" -- the checker never runs at all.
     if check != "loose":
-        diagnostics = drop_package_diagnostics(pp, typecheck.check_program(program, resolver))
+        diagnostics = drop_package_diagnostics(
+            pp, typecheck.check_program(
+                program, resolver, strict_nullability=strict_nullability, report_unsupported=check == "explicit",
+            ),
+        )
         # M26: a warning-only diagnostic (a `catch` arm for an error that's
         # never thrown) never fails a build.
         reportable = [d for d in typecheck.reportable(diagnostics, check) if not typecheck.is_warning(d, check)]
@@ -230,6 +235,7 @@ def compile_to_bytes(
     text: str | None = None,
     target: str = "debug",
     check: str = "loose",
+    strict_nullability: bool = False,
     test: bool = False,
     preprocessed: Preprocessed | None = None,
     optimize: bool = True,
@@ -237,11 +243,15 @@ def compile_to_bytes(
 ) -> bytes:
     return encode(compile_to_program(
         path=path, text=text, target=target, check=check, test=test, preprocessed=preprocessed,
+        strict_nullability=strict_nullability,
         optimize=optimize, optimize_ssa=optimize_ssa,
     ))
 
 
-def type_check(*, path: str | None = None, text: str | None = None, preprocessed: Preprocessed | None = None):
+def type_check(
+    *, path: str | None = None, text: str | None = None, preprocessed: Preprocessed | None = None,
+    strict_nullability: bool = False, report_unsupported: bool = False,
+):
     """preprocess -> lex -> parse -> resolve -> the full, unfiltered
     checker output, for `mah check` (which filters/labels the result
     itself with `typecheck.reportable`/`format_diagnostic`). Unlike
@@ -255,5 +265,9 @@ def type_check(*, path: str | None = None, text: str | None = None, preprocessed
     if preprocessed is not None:
         path = preprocessed.entry_path
     pp, program, resolver = _parse_and_resolve(path=path, text=text, test=is_test_file(path), preprocessed=preprocessed)
-    diagnostics = drop_package_diagnostics(pp, typecheck.check_program(program, resolver))
+    diagnostics = drop_package_diagnostics(
+        pp, typecheck.check_program(
+            program, resolver, strict_nullability=strict_nullability, report_unsupported=report_unsupported,
+        ),
+    )
     return pp, diagnostics

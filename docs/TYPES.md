@@ -110,7 +110,8 @@ for_binding := "let" NAME [":" type]
 | `Range`, `FromRange`, `ToRange` | the prelude's range structs (Number bounds) |
 | `fn(A, B) -> R` | function type. `fn(A)` with no `->` returns `None` |
 | `None` | the type of `none` (see below) |
-| `Unknown` | anything; turns checking off for that value (see below) |
+| `T?` | a bare value of type `T` or `none` |
+| `Unknown` | a value whose concrete type is unknown |
 | `Never` | no value: a `return`/`break`/`continue`, or a block that always does one |
 | `Self` | the impl target, inside `trait`/`impl` |
 | a struct/enum name, with `<args>` if generic | that type |
@@ -148,14 +149,16 @@ type: write `fn(...) -> ...`.
 
 ### Unknown
 
-`Unknown` is the gradual escape hatch, like TypeScript's `any`: a value of
-type `Unknown` can be used as anything, and anything can be passed where
-`Unknown` is expected. Calling it, indexing it, or reading a field or
-method on it gives `Unknown`, with no errors. It's written explicitly, or
-it's inferred when there isn't enough information (the checker "gives
-up"). Strictness level `explicit` rejects the inferred kind (see
-Strictness). Each `Unknown` remembers which kind it is and where it came
-from, so that error can point at the declaration that needs an annotation.
+A parameter typed `Unknown` accepts any value. In `explicit` checking,
+operations that require a specific type also require evidence for that
+type. Use a matching struct or enum pattern, or a guard such as
+`if reflect.type_of(value) == Number` with `std:reflect`. A type identity
+check establishes the outer type of a generic value and leaves its type
+arguments unknown.
+
+The checker distinguishes open inference variables, written `Unknown`,
+incomplete inference, unsupported analysis, and recovery after a diagnostic.
+`Never` represents control flow that cannot produce a value.
 
 ### none
 
@@ -177,24 +180,54 @@ but leniently:
 - `v[i]` on a `Vector<T>` is `T`, not `Option<T>`, even though it can be
   `none` at runtime. The same goes for `Map` lookups and `pop`.
 
-The cost: the checker won't catch "this might be `none`" bugs. A later
-`strict-none` option can add nullable types (`T?`) without changing
-anything else here.
+### Strict nullability
+
+Set `types.strict_nullability = true` with `types.check = "strict"` or
+`"explicit"` in a project. To try it on an individual file, run
+`mah check --strict-nullability path.mh`.
+
+In this mode, element reads from Vector, Map, String, and Bytes, as well
+as collection operations such as Vector `pop`, yield `T?`. Slices keep
+their collection type. A function declared to return `T` must produce
+that type on all paths that return normally. The compiler emits identical
+bytecode for a valid program in either checking mode.
+
+Bind a lookup to a local and check it before using it as `T`. Reassignment
+invalidates the refinement. A call can also invalidate it when the
+variable can be reassigned from a closure. Use `Map.has(key)` when you
+need to distinguish a missing key from a key explicitly mapped to `none`.
+
+```mah
+let scores: Map<String, Number?> = ["present": none, "score": 4]
+print(scores.has("present"), scores.has("missing"))
+let score = scores["score"]
+if score != none {
+    print(score + 1)
+}
+```
+
+`T?` and `Option<T>` have different success values. A nullable lookup
+returns a bare `T`, while `some(value)` is the tagged Option variant.
+`some(none)` and `none` remain distinct. Runtime reflection currently
+reports a written nullable annotation as `Unknown`.
 
 ### Assignability
 
 Checking uses one relation, "`S` is assignable to `T`", and one
 operation, unification, for inference variables:
 
-1. Either side `Unknown`: yes.
-2. `S` is `Never` or `None`: yes.
+1. A value is assignable to `Unknown`. `explicit` checking requires narrowing
+   an `Unknown` source before assigning it to a more specific type.
+2. `Never` is assignable to every type. Under strict nullability, `None` is
+   assignable to `None`, `Option<T>`, and `T?`. In compatibility mode it is
+   assignable to every type. A `T?` target also accepts `T`.
 3. Either side an unbound inference variable: bind it to the other side
    (a lower bound from `None` doesn't bind; see `let x = none`), then yes.
 4. `T` is a trait type `Tr<args>`: yes if `S` implements `Tr` with
    arguments unifying with `args` (see Traits). A `S` that's itself the
    trait type `Tr<args'>` or a type parameter bounded by it also counts.
 5. Both the same nominal type (`Name<a..>`, `Name<b..>`): compare the
-   arguments pairwise. `Option`, `Promise`, and function return types are
+   arguments pairwise. `Option`, `Promise`, `Type`, and function return types are
    covariant (assignability). Everything else is invariant (unification):
    `Vector`, `Map`, user structs/enums, since they're mutable, and
    function parameters, since contravariance can wait until someone needs
@@ -465,11 +498,9 @@ check = "loose"      # "loose" (default) | "strict" | "explicit"
 | `strict` | **error** in the LSP and in `mah run`/`build` (compile fails) | nothing |
 | `explicit` | **error**, as `strict` | **error** at the declaration (parameter, return, `let`, field) that ended up implicit `Unknown`: "can't infer the type of `x`; annotate it" |
 
-- `explicit` reports only declarations, never every expression that
-  touched an `Unknown`, so a single missing annotation gives a single
-  error. A generalized type parameter (`fn id(x) { x }`) is a real type,
-  not an implicit `Unknown`.
-- Explicitly written `Unknown` is allowed at every level.
+- `explicit` reports declarations that need annotations, uses of `Unknown`
+  that need narrowing, and operations the checker cannot verify. A generalized
+  parameter such as `T` in `fn(T) -> T` is a concrete inference result.
 - Files run outside a project (`mah run foo.mh` with no manifest) are
   `loose`.
 - `mah check` (new CLI command) runs the checker and prints every
@@ -478,9 +509,9 @@ check = "loose"      # "loose" (default) | "strict" | "explicit"
 - The prelude and `builtins.d.mh` are always checked at `explicit`, in
   tests, so the standard library stays fully typed.
 
-Diagnostics use the existing location format (`file#line:col`). A type
-error never stops the checker: it reports and carries on with `Unknown`
-for the offending expression, so one mistake doesn't cascade.
+Diagnostics use the location format `file#line:col`. After reporting an
+error, the checker uses a recovery type to avoid cascading diagnostics and
+continues checking later statements.
 
 ## Editor support
 

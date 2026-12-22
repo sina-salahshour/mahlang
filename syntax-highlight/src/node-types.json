@@ -948,6 +948,10 @@
             "named": false
           },
           {
+            "type": "?",
+            "named": false
+          },
+          {
             "type": "function_type",
             "named": true
           },
@@ -1030,6 +1034,10 @@
             "named": false
           },
           {
+            "type": "?",
+            "named": false
+          },
+          {
             "type": "function_type",
             "named": true
           },
@@ -1085,6 +1093,10 @@
           },
           {
             "type": ")",
+            "named": false
+          },
+          {
+            "type": "?",
             "named": false
           },
           {
@@ -1151,6 +1163,10 @@
           },
           {
             "type": ")",
+            "named": false
+          },
+          {
+            "type": "?",
             "named": false
           },
           {
@@ -1230,6 +1246,10 @@
             "named": false
           },
           {
+            "type": "?",
+            "named": false
+          },
+          {
             "type": "function_type",
             "named": true
           },
@@ -1265,6 +1285,10 @@
           },
           {
             "type": ")",
+            "named": false
+          },
+          {
+            "type": "?",
             "named": false
           },
           {
@@ -1438,6 +1462,10 @@
             "named": false
           },
           {
+            "type": "?",
+            "named": false
+          },
+          {
             "type": "function_type",
             "named": true
           },
@@ -1573,6 +1601,10 @@
           },
           {
             "type": ")",
+            "named": false
+          },
+          {
+            "type": "?",
             "named": false
           },
           {
@@ -1853,6 +1885,10 @@
           },
           {
             "type": ")",
+            "named": false
+          },
+          {
+            "type": "?",
             "named": false
           },
           {
@@ -2429,6 +2465,10 @@
             "named": false
           },
           {
+            "type": "?",
+            "named": false
+          },
+          {
             "type": "function_type",
             "named": true
           },
@@ -2527,6 +2567,10 @@
           },
           {
             "type": ")",
+            "named": false
+          },
+          {
+            "type": "?",
             "named": false
           },
           {
@@ -2774,6 +2818,10 @@
   },
   {
     "type": ">=",
+    "named": false
+  },
+  {
+    "type": "?",
     "named": false
   },
   {

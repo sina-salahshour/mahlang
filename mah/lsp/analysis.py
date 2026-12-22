@@ -31,7 +31,7 @@ from ..compiler.types import TCon, TFn, prune as prune_type, show as show_type, 
 from ..preprocessor import BUFFER_PATH, PRELUDE_PATH, STD_DIR, STD_PREFIX, demangle_message, preprocess, source_label  # noqa: E402
 from ..preprocessor import _contextual_keywords, scan as _pp_scan  # noqa: E402
 from ..project.package_paths import PKG_PREFIX, package_of_path  # noqa: E402
-from ..project.manifest import check_level_for  # noqa: E402
+from ..project.manifest import type_options_for  # noqa: E402
 from ..runtime_values import BUILTIN_TYPE_NAMES  # noqa: E402
 
 # --------------------------------------------------------------------------
@@ -667,9 +667,11 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
             # symbol table is complete. A checker crash must never take
             # diagnostics down with it (the checker is new/still evolving),
             # so it's isolated behind its own try/except and just logged.
-            level = check_level_for(path)
+            level, strict_nullability = type_options_for(path)
             try:
-                type_diagnostics = typecheck.check_program(program, resolver)
+                type_diagnostics = typecheck.check_program(
+                    program, resolver, strict_nullability=strict_nullability, report_unsupported=level == "explicit",
+                )
             except Exception as error:  # noqa: BLE001 - never let this kill diagnostics
                 try:
                     from .server import _log
@@ -684,19 +686,38 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
                 for diag in typecheck.reportable(type_diagnostics, level):
                     severity = SEVERITY_WARNING if typecheck.is_warning(diag, level) else SEVERITY_ERROR
                     length = _token_length_at(combined, diag.position)
-                    diagnostics.append(
-                        _diagnostic_for_combined_offset(
-                            pp,
-                            text,
-                            combined,
-                            diag.position,
-                            length,
-                            demangle_message(diag.message),
-                            severity=severity,
-                        )
+                    item = _diagnostic_for_combined_offset(
+                        pp, text, combined, diag.position, length, demangle_message(diag.message),
+                        severity=severity,
                     )
+                    if diag.match_fix is not None:
+                        closing, patterns = diag.match_fix
+                        path_at_match, match_offset = pp.map_to_source(diag.position)
+                        path_at_close, offset = pp.map_to_source(closing)
+                        if path_at_match == pp.entry_path == path_at_close and text[offset:offset + 1] == "}":
+                            item["code"] = "incomplete-match"
+                            item["data"] = {
+                                "closing": offset,
+                                "patterns": _visible_match_patterns(pp, patterns, match_offset),
+                            }
+                    diagnostics.append(item)
 
     return diagnostics
+
+
+def _visible_match_patterns(pp, patterns, match_offset):
+    prefixes = {
+        pp.module_index[site.resolved]: site.name
+        for site in pp.entry_namespaces
+        if site.exists and site.resolved in pp.module_index and site.offset < match_offset
+    }
+
+    def qualify(match):
+        prefix = prefixes.get(int(match.group(1)))
+        return f"{prefix}." if prefix is not None else match.group(0)
+
+    rendered = [re.sub(r"__mah_m(\d+)_", qualify, pattern) for pattern in patterns]
+    return ["_"] if any("__mah_m" in pattern for pattern in rendered) else rendered
 
 
 def _diagnostic_for_combined_offset(
@@ -1700,7 +1721,9 @@ def _checker_for(resolver):
     if program is None:
         return None
     if not hasattr(resolver, "lsp_checker"):
-        checker = typecheck.Checker(resolver)
+        path = resolver._pp.entry_path if resolver._pp is not None else BUFFER_PATH
+        _, strict_nullability = type_options_for(path if path != BUFFER_PATH else None)
+        checker = typecheck.Checker(resolver, strict_nullability=strict_nullability)
         try:
             checker.check(program)
         except Exception:  # noqa: BLE001 - hover must never crash
@@ -2842,12 +2865,20 @@ def toggle_line_comment(text: str, start_line: int, end_line: int) -> list[dict]
 
 
 def get_code_actions(
-    uri: str, text: str, start_line: int, end_line: int
+    uri: str, text: str, start_line: int, end_line: int, *, path: str | None = None,
+    diagnostics: list | None = None,
 ) -> list[dict]:
-    """Offer a comment-toggle code action for the selected line range."""
+    """Offer a comment toggle and fixes for incomplete matches."""
+    actions = []
+    if diagnostics is None or any(d.get("code") == "incomplete-match" for d in diagnostics):
+        for diagnostic in get_diagnostics(text, path):
+            line = diagnostic["range"]["start"]["line"]
+            if diagnostic.get("code") == "incomplete-match" and start_line <= line <= end_line:
+                actions.append(_add_match_arms(uri, text, diagnostic))
+
     edits = toggle_line_comment(text, start_line, end_line)
     if not edits:
-        return []
+        return actions
 
     lines = _split_lines_keepends(text)
     non_blank = [
@@ -2861,10 +2892,33 @@ def get_code_actions(
     )
     title = "Uncomment line(s)" if all_commented else "Comment line(s)"
 
-    return [
+    actions.append(
         {
             "title": title,
             "kind": "source.toggleComment",
             "edit": {"changes": {uri: edits}},
         }
-    ]
+    )
+    return actions
+
+
+def _add_match_arms(uri: str, text: str, diagnostic: dict) -> dict:
+    data = diagnostic["data"]
+    offset = data["closing"]
+    start = text.rfind("\n", 0, offset) + 1
+    before = text[start:offset]
+    indent = before[:len(before) - len(before.lstrip(" \t"))]
+    newline = "\r\n" if "\r\n" in text else "\n"
+    inline = bool(before.strip())
+    insertion = offset if inline else start
+    child_indent = indent + ("\t" if indent.startswith("\t") else "    ")
+    body = 'throw RuntimeError.MatchFailed { message: "Match branch not implemented" }'
+    arms = "".join(f"{child_indent}{pattern} => {{ {body} }}{newline}" for pattern in data["patterns"])
+    if inline:
+        arms = newline + arms + indent
+    return {
+        "title": "Add missing match branches",
+        "kind": "quickfix",
+        "diagnostics": [diagnostic],
+        "edit": {"changes": {uri: [{"range": make_range(text, insertion, insertion), "newText": arms}]}},
+    }

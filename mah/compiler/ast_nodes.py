@@ -107,7 +107,7 @@ from typing import Optional
 
 # -- M21: type annotations (syntax only -- see docs/TYPES.md) ------------
 #
-# `TypeExpr` means `NamedType | FnType` throughout this file's comments.
+# `TypeExpr` means `NamedType | FnType | NullableType`.
 # The parser stores these on the nodes below; nothing else (resolve.py's
 # name-validation aside) reads them yet -- codegen/bytecode/the VM are
 # unaffected. A parenthesized type `(T)` is not its own node: the parser
@@ -121,6 +121,12 @@ class NamedType:
     name: str
     args: list  # list[TypeExpr], [] when there's no `<...>`
     position: int  # the NAME token
+
+
+@dataclass
+class NullableType:
+    inner: object
+    position: int
 
 
 @dataclass
@@ -884,6 +890,7 @@ class MatchStmt:
     scrutinee: object  # Expr
     arms: list  # list[MatchArm]
     position: int
+    end_position: int
 
 
 # -- M28: test blocks (.test.mh files only) -------------------------------

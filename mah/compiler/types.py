@@ -70,11 +70,9 @@ class TParam(Type):
 
 
 class TUnknown(Type):
-    """The gradual escape hatch. `kind` is "explicit" (written `Unknown`),
-    "implicit" (the checker couldn't infer it -- reported at the explicit
-    level), or "unchecked" (something this version of the checker doesn't
-    type yet, or the recovery value after a reported error -- never
-    reported). `position`/`what` say where an implicit one came from."""
+    """A value without a known type. `explicit` is written `Unknown`,
+    `implicit` is failed inference, `unchecked` is unsupported analysis,
+    `erased` is a hidden type argument, and `recovery` follows a diagnostic."""
 
     __slots__ = ("kind", "position", "what")
 
@@ -226,7 +224,7 @@ BYTES = TCon("Bytes")  # M37
 PRIMITIVES = {"Number": NUMBER, "String": STRING, "Bool": BOOL, "None": NONE, "Never": NEVER, "Bytes": BYTES}
 # Built-in generic types whose arguments are covariant (docs/TYPES.md,
 # assignability rule 5); every other nominal type is invariant.
-COVARIANT = {"Option", "Promise"}
+COVARIANT = {"Option", "Promise", "Type"}
 
 
 class Scheme:
@@ -251,6 +249,13 @@ def prune(t: Type) -> Type:
 
 def is_con(t: Type, name: str) -> bool:
     return isinstance(t, TCon) and t.name == name
+
+
+def nullable(t: Type) -> Type:
+    t = prune(t)
+    if isinstance(t, TCon) and t.name in ("?", "None", "Option"):
+        return t
+    return TCon("?", [t])
 
 
 def subst(t: Type, mapping: dict, emap: dict | None = None) -> Type:
@@ -358,6 +363,10 @@ def show(t: Type) -> str:
     if isinstance(t, TParam):
         return t.name
     if isinstance(t, TCon):
+        if t.name == "?":
+            inner = prune(t.args[0])
+            text = show(inner)
+            return f"({text})?" if isinstance(inner, TFn) else f"{text}?"
         if not t.args:
             return t.name
         return f"{t.name}<{', '.join(show(a) for a in t.args)}>"
@@ -376,7 +385,9 @@ class Unifier:
     variables bound since the last `take_bound`, so the checker can re-try
     the operator constraints waiting on them."""
 
-    def __init__(self):
+    def __init__(self, *, strict_nullability: bool = False):
+        self.strict_nullability = strict_nullability
+        self.checked_unknown = False
         self.trail: list = []
         self.bound: list = []
         # M26: `(source ESet, sealed ESet)` pairs -- a value whose error set
@@ -491,6 +502,14 @@ class Unifier:
         if isinstance(b, TVar):
             return self.bind(b, a)
         if isinstance(a, TUnknown) or isinstance(b, TUnknown):
+            if self.checked_unknown:
+                kinds = {t.kind for t in (a, b) if isinstance(t, TUnknown)}
+                if "recovery" in kinds:
+                    return True
+                if "erased" in kinds:
+                    return False
+                if "explicit" in kinds and isinstance(a, TUnknown) != isinstance(b, TUnknown):
+                    return False
             return True
         if isinstance(a, TCon) and isinstance(b, TCon):
             ok = (
@@ -524,10 +543,30 @@ class Unifier:
             # Unknown is accepted, says nothing about the variable.
             return self.bind(t, s)
         if isinstance(s, TUnknown) or isinstance(t, TUnknown):
+            if self.checked_unknown:
+                if isinstance(s, TUnknown) and s.kind == "recovery":
+                    return True
+                if isinstance(t, TUnknown) and t.kind == "erased":
+                    return False
+                if isinstance(s, TUnknown) and not isinstance(t, TUnknown):
+                    return s.kind not in ("explicit", "erased")
             return True
         if is_con(s, "Never"):
             return True
+        if is_con(t, "?"):
+            if is_con(s, "None"):
+                return True
+            if is_con(s, "?"):
+                return self.assign(s.args[0], t.args[0])
+            if not isinstance(s, TVar):
+                return self.assign(s, t.args[0])
+        if is_con(s, "?") and is_con(t, "Option"):
+            return self.assign(s.args[0], t)
         if is_con(s, "None"):
+            if is_con(t, "Option"):
+                return True
+            if self.strict_nullability:
+                return self.unify(s, t)
             if isinstance(t, TVar):
                 self.note_none(t)
             return True

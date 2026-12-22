@@ -39,6 +39,7 @@ class TokenType(Enum):
     ARROW = "->"
     # M41b: `@` -- starts a decorator (`@get("/")`, docs/REFLECTION.md).
     AT = "@"
+    QUESTION = "?"
     # operators
     ADD = "+"
     SUB = "-"
@@ -140,6 +141,7 @@ _SINGLE_CHAR = {
     ".": TokenType.DOT,
     ":": TokenType.COLON,
     "@": TokenType.AT,
+    "?": TokenType.QUESTION,
     "+": TokenType.ADD,
     "-": TokenType.SUB,
     "*": TokenType.MUL,

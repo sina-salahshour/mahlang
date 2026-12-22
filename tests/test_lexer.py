@@ -64,7 +64,7 @@ class LexerTests(unittest.TestCase):
 
     def test_invalid_character_raises(self):
         with self.assertRaises(SyntaxError):
-            token_types("?")
+            token_types("~")
 
     def test_at_is_the_decorator_token(self):
         # M41b: `@` starts a decorator.

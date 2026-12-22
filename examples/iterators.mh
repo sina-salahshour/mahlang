@@ -15,6 +15,7 @@ fn describe(x) {
         0..10 => { "single digit" }
         10..100 => { "double digit" }
         100.. => { "big" }
+        _ => { "negative" }
     }
 }
 print(describe(4))

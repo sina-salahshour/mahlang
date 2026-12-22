@@ -320,7 +320,7 @@
       "patterns": [
         {
           "name": "punctuation.separator.delimiter.mah",
-          "match": "[.,:;]"
+          "match": "[.,:;?]"
         },
         {
           "name": "punctuation.section.braces.mah",

@@ -80,7 +80,7 @@ export const mahLanguage: LanguageRegistration = {
     },
     punctuation: {
       name: "punctuation.mah",
-      match: "(?:@|\\(|\\)|\\[|\\]|\\{|\\}|\\.|,|:|;)",
+      match: "(?:@|\\(|\\)|\\[|\\]|\\{|\\}|\\.|,|:|;|\\?)",
     },
   },
 };
