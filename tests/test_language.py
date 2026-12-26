@@ -47,6 +47,16 @@ class BooleanTests(unittest.TestCase):
         '''
         self.assertEqual(run_source(src).split(), ["false", "true", "2"])
 
+    def test_remainder_keeps_legacy_additive_precedence(self):
+        from mah.format import format_source
+
+        source = "print(2 + 3 % 4)\nprint(2 + (3 % 4))\n"
+        expected = "1\n5\n"
+        self.assertEqual(run_source(source), expected)
+        formatted = format_source(source)
+        self.assertEqual(run_source(formatted), expected)
+        self.assertEqual(format_source(formatted), formatted)
+
 
 class PrecedenceTests(unittest.TestCase):
     def test_unary_minus_binds_looser_than_pow(self):

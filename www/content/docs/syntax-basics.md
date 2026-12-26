@@ -64,7 +64,7 @@ shares a level with `+`/`-`.
 | 0 | `..` `..=` (ranges) | not chainable: `1..n + 1` is `1..(n + 1)` |
 | 1 | `&` (eager and), `\|` (eager or), `&&` (lazy and), `||` (lazy or) | left, same level |
 | 2 | `==` `!=` `<` `>` `<=` `>=` | left |
-| 3 | `+` `-` `%` | left: `1 + 6 % 4` is `(1 + 6) % 4` = `3` |
+| 3 | `+` `-` `%` | left: `2 + 3 % 4` is `(2 + 3) % 4` = `1` |
 | 4 | `*` `/` `//` | left |
 | 5 | unary `-`, `!` (not) | `!a == b` is `(!a) == b` |
 | 6 | `**` | right: `-2 ** 2` is `-(2 ** 2)` = `-4` |
@@ -76,6 +76,8 @@ shares a level with `+`/`-`.
 - `&`/`|` evaluate **both** sides (no short-circuit) and return a Bool.
   `&&`/`||` are lazy: they return a Bool and skip the right side when the
   left side determines the result.
+- `%` shares the `+`/`-` level for compatibility. Write
+  `2 + (3 % 4)` when you mean the conventional grouping; it evaluates to `5`.
 - `+` with a String on either side concatenates, converting the other
   side to text: `"n = " + 5` is `"n = 5"`. `"ab" * 3` is `"ababab"`.
 - `//` truncates toward zero; `%` takes the sign of the left operand.

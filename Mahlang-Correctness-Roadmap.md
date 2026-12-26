@@ -336,7 +336,7 @@ This currently raises division by zero, consistent with the [reference](https://
 
 ### 5B. Operator precedence
 
-Use `2 + 3 % 4` as the migration example. Current grouping gives `(2 + 3) % 4 = 1`. Conventional grouping gives `2 + (3 % 4) = 5`. The earlier example `1 + 6 % 4` gives 3 under both rules and cannot detect the difference.
+Use `2 + 3 % 4` as the migration example. Current grouping gives `(2 + 3) % 4 = 1`. Conventional grouping gives `2 + (3 % 4) = 5`. The earlier example `1 + 6 % 4` gives 3 under both rules and cannot detect the difference. There is no source-language version boundary, so retain the current grouping and document explicit parentheses for conventional arithmetic.
 
 **Proposed order, tightest first**
 
@@ -358,7 +358,7 @@ Use `2 + 3 % 4` as the migration example. Current grouping gives `(2 + 3) % 4 = 
 2. Warn on expressions that change grouping. Provide a rewrite that adds parentheses preserving the old parse tree. Keep the formatter from removing those parentheses.
 3. Change existing precedence only at a versioned language boundary. If no versioning exists, retain current grouping and recommend explicit parentheses.
 
-- [ ] Migrated examples keep their old outputs. New examples distinguish the two precedence tables.
+- [x] Existing grouping remains unchanged; runtime and formatter regressions distinguish `2 + 3 % 4` (1) from `2 + (3 % 4)` (5).
 
 ## Step 6 — Specify numeric precision and portable errors
 

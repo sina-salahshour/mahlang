@@ -88,6 +88,11 @@ class PrecedenceTests(unittest.TestCase):
         self.assertEqual(expr.op, "and_then")
         self.assertEqual(expr.lhs.op, "or_else")
 
+    def test_remainder_stays_at_additive_precedence(self):
+        expr = parse_expr("2 + 3 % 4")
+        self.assertEqual(expr.op, "%")
+        self.assertEqual(expr.lhs.op, "+")
+
 
 class FnDesugaringTests(unittest.TestCase):
     def test_named_fn_statement_desugars_to_let_of_fn_expr(self):
