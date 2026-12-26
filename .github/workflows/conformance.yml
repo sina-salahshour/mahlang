@@ -1,0 +1,46 @@
+name: Backend conformance
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: make test
+      - run: make test-rust
+      - name: Publish fixture results
+        if: always()
+        run: python3 -m tests.conformance_report | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+  llvm:
+    runs-on: ${{ (github.event_name == 'push' && vars.MAH_LLVM_RUNNER) || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Check for LLVM 23.1
+        id: llvm
+        shell: bash
+        run: |
+          if python3 -c 'import ctypes; ctypes.CDLL("libLLVM.so.23.1")'; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'LLVM unverified: libLLVM.so.23.1 unavailable' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.llvm.outputs.available == 'true'
+        run: make test-llvm-parity LLVM_TESTS=test_named_conformance_fixtures_without_fallback
+      - name: Publish fixture results
+        if: always()
+        run: python3 -m tests.conformance_report | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

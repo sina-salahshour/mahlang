@@ -433,10 +433,13 @@ execution without fallback is wired for the evaluation fixture through
 bounded integer programs with seed `0xC0FFEE`, checks them against an
 independent arithmetic oracle, and verifies format idempotence and behavior
 before and after formatting. Full inventory coverage, generated shrinking,
-and per-backend report metadata remain open.
+remain open. `python3 -m tests.conformance_report` compiles runtime fixtures
+once and publishes counts by backend with revision and platform in CI.
+LLVM runs directly when the required library is available; unsupported
+fixtures are counted as skips and missing binaries are reported as unverified.
 
 - [ ] Every original bug has a named regression or tooling test. CI publishes per-backend pass, fail and skip counts.
-- [ ] A deliberately incorrect expected value fails the harness even when every VM agrees.
+- [x] A deliberately incorrect expected value fails the harness even when every VM agrees.
 
 ## Step 8 — Reduce duplicated semantic rules
 

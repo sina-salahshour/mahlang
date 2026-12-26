@@ -41,6 +41,11 @@ useful while iterating on one area.
   behavior before and after formatting. LLVM fixtures marked
   `llvm_no_fallback` run through all available direct runners in the LLVM
   smoke suite.
+- `python3 -m tests.conformance_report` runs the named fixtures on a shared
+  bytecode artifact and reports counts per backend. Build with `make vm`
+  and `make llvm` for native coverage. The CI job records unavailable LLVM
+  runs as unverified. A push can use a runner with `libLLVM.so.23.1` via the
+  repository variable `MAH_LLVM_RUNNER`.
 - `mah/std/*.test.mh` (M28) — the standard library's own tests, written in
   Mah with `std:test` and run by `mah test` (`mah test --file
   mah/std/math.test.mh`). `tests/test_stdlib.py` runs every one of them on
