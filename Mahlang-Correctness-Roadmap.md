@@ -452,12 +452,13 @@ Retain the handwritten parser, source AST for tooling, optional checker and port
 3. Extend the pilot to method calls, operator dispatch, iteration and scope cleanup after comparing diagnostics and generated instructions. Model locations, reads, calls and cleanup boundaries explicitly.
 4. Migrate one operation family at a time. Compare old and new results on the corpus. Remove duplicate paths after parity.
 
-Initial pilot: `mah/compiler/index_ops.py` now describes bracket reads and
-writes with operation kind, required trait/method, receiver, arguments,
-source position, and evaluation order. The checker and codegen consume that
-description; codegen still lowers independently of checker output. Existing
-collection and index-trait tests preserve behavior. Broader operation
-families and generated parity comparisons remain open.
+`mah/compiler/index_ops.py` retains the source syntax and defines the
+trait, method and operand order for bracket reads and writes. The checker
+and codegen evaluate through the same operation and receive results in call
+order. Codegen remains independent of checker output. Bytecode matched the
+previous implementation on 39 examples and four index programs; diagnostics
+and inferred types also matched on the four index programs. Broader operation
+families remain open.
 
 ### 8B. Share machine-readable definitions
 

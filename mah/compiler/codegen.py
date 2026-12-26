@@ -741,8 +741,11 @@ class Codegen:
             src = self.gen_expr(stmt.value)
             self.buf.emit(("=", src, None, (0, stmt.address)))
         elif isinstance(stmt, AssignStmt):
+            if isinstance(stmt.target, Index):
+                self._gen_index(index_write(stmt.target, stmt.value))
+                return
             src = self.gen_expr(stmt.value) if isinstance(stmt.target, Ident) else self._gen_value(stmt.value)
-            self._gen_store(stmt.target, src, stmt.value)
+            self._gen_store(stmt.target, src)
         elif isinstance(stmt, ExprStmt):
             self.gen_expr(stmt.value)
         elif isinstance(stmt, PrintStmt):
@@ -954,7 +957,7 @@ class Codegen:
         self.buf.emit(("jmp", None, None, self.buf.code_pointer), address=skip)
         return dest
 
-    def _gen_store(self, target, src_addr, source_expr=None) -> None:
+    def _gen_store(self, target, src_addr) -> None:
         if isinstance(target, Ident):
             self.buf.emit(("=", src_addr, None, target.address))
         elif isinstance(target, FieldAccess):
@@ -975,19 +978,6 @@ class Codegen:
                 self.buf.emit(("jmpf", data, None, self.buf.code_pointer), address=skip)
                 src_addr = value
             self.buf.emit(("setfield", obj_addr, target.field, src_addr))
-        elif isinstance(target, Index):
-            operation = index_write(target, source_expr)
-            key = operation.arguments[0]
-            # The caller already evaluated the RHS; its address is src_addr.
-            obj_addr = self._gen_value(operation.receiver, preserve=not self._is_simple_expr(key))
-            key_addr = self.gen_expr(key)
-            self.buf.emit(
-                (
-                    "callmethod", obj_addr,
-                    (operation.method, (key_addr, src_addr), operation.required_trait, operation.position), None,
-                )
-            )
-            self.buf.emit(("retval", None, None, self._temp()))
         else:
             raise AssertionError(f"unhandled assignment target {target!r}")
 
@@ -1581,16 +1571,7 @@ class Codegen:
             self.buf.emit(("map", flat, None, dest))
             return dest
         if isinstance(expr, Index):
-            operation = index_read(expr)
-            key = operation.arguments[0]
-            obj_addr = self._gen_value(operation.receiver, preserve=not self._is_simple_expr(key))
-            key_addr = self.gen_expr(key)
-            dest = self._temp()
-            self.buf.emit(
-                ("callmethod", obj_addr, (operation.method, (key_addr,), operation.required_trait, operation.position), None)
-            )
-            self.buf.emit(("retval", None, None, dest))
-            return dest
+            return self._gen_index(index_read(expr))
         if isinstance(expr, ForStmt):
             dest = self._temp()
             self._gen_for_into(expr, dest)
@@ -1847,6 +1828,21 @@ class Codegen:
         self.buf.emit((op, callee, operands, dest if detached else None))
         if not detached:
             self.buf.emit(("retval", None, None, dest))
+        return dest
+
+    def _gen_index(self, operation) -> tuple:
+        def operand(expr, index):
+            # The RHS must survive receiver evaluation; the receiver only
+            # needs a snapshot when the key can change its binding.
+            preserve = index == 2 or (index == 0 and not self._is_simple_expr(operation.syntax.key))
+            return self._gen_value(expr, preserve=preserve)
+
+        receiver, args = operation.evaluate(operand)
+        dispatch = operation.dispatch
+        method_args = (dispatch.method, args, dispatch.required_trait, operation.syntax.position)
+        dest = self._temp()
+        self.buf.emit(("callmethod", receiver, method_args, None))
+        self.buf.emit(("retval", None, None, dest))
         return dest
 
     def _gen_method_call(self, expr: MethodCall, *, detached: bool = False) -> tuple:

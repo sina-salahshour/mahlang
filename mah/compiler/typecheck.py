@@ -93,7 +93,7 @@ from .ast_nodes import (
     WhileStmt,
     WildcardPat,
 )
-from .index_ops import index_read, index_write
+from .index_ops import READ, WRITE, index_read, index_write
 from .match_coverage import Coverage, Pattern
 from ..preprocessor import std_module_name
 from ..project.package_paths import package_of_path
@@ -1563,15 +1563,7 @@ class Checker:
             self._expect_field(value, field_type, info, key, stmt.value.position)
             self._invalidate_captured()
         elif isinstance(target, Index):
-            operation = index_write(target, stmt.value)
-            key_expr, value_expr = operation.arguments
-            value = self._check_expr(value_expr)
-            receiver = self._check_expr(operation.receiver)
-            key = self._check_expr(key_expr)
-            self._check_index_access(
-                receiver, operation.receiver.position, ((key, key_expr.position), (value, value_expr.position)),
-                operation.position, write=operation.kind == "write", bracket=True,
-            )
+            self._check_index(index_write(target, stmt.value))
             self._invalidate_captured()
         else:
             self._check_expr(target)
@@ -1700,7 +1692,7 @@ class Checker:
                 value = self._infer_collection_values(values, "in a Map value")
             return TCon("Map", [key, value])
         if isinstance(expr, Index):
-            return self._check_index(expr)
+            return self._check_index(index_read(expr))
         if isinstance(expr, NativeCall):
             # M27: an `extern fn`'s body; the declaration's annotations are
             # the native's type, so the call itself is unchecked.
@@ -2022,14 +2014,12 @@ class Checker:
 
     # -- indexing ----------------------------------------------------------
 
-    def _check_index(self, expr: Index):
-        operation = index_read(expr)
-        key_expr = operation.arguments[0]
-        receiver = self._check_expr(operation.receiver)
-        key = self._check_expr(key_expr)
+    def _check_index(self, operation):
+        receiver, arguments = operation.evaluate(lambda expr, _: self._check_expr(expr))
+        positions = tuple(expr.position for expr in operation.operands[1:])
         return self._check_index_access(
-            receiver, operation.receiver.position, ((key, key_expr.position),), operation.position,
-            write=operation.kind == "write", bracket=True,
+            receiver, operation.syntax.obj.position, tuple(zip(arguments, positions)), operation.syntax.position,
+            write=operation.dispatch is WRITE, bracket=True,
         )
 
     def _check_index_path_call(self, expr: MethodCall):
@@ -2136,7 +2126,8 @@ class Checker:
             self._error(position, f"{show(receiver)} does not implement trait {trait}")
 
     def _resolve_index(self, receiver, receiver_position, arguments, position, write, bracket, *, error_sink=None):
-        trait, method = ("IndexAssign", "index_assign") if write else ("Index", "index")
+        dispatch = WRITE if write else READ
+        trait, method = dispatch.required_trait, dispatch.method
         if isinstance(receiver, TUnknown):
             return (receiver if self._require_specific(receiver, position, "indexing it") else _recovery()), None
         key = arguments[0][0] if arguments else _unchecked()

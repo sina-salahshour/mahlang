@@ -6,28 +6,39 @@ without making codegen depend on checker results.
 """
 
 from dataclasses import dataclass
-from typing import Literal
 
 from .ast_nodes import Index
 
 
 @dataclass(frozen=True)
+class IndexDispatch:
+    required_trait: str
+    method: str
+    # Indices in call order (receiver, key, optional value).
+    evaluation_order: tuple[int, ...]
+
+
+READ = IndexDispatch("Index", "index", (0, 1))
+WRITE = IndexDispatch("IndexAssign", "index_assign", (2, 0, 1))
+
+
+@dataclass(frozen=True)
 class IndexOperation:
-    kind: Literal["read", "write"]
-    required_trait: Literal["Index", "IndexAssign"]
-    method: Literal["index", "index_assign"]
-    receiver: object
-    arguments: tuple[object, ...]
-    position: int
-    evaluation_order: tuple[str, ...]
+    dispatch: IndexDispatch
+    syntax: Index
+    operands: tuple[object, ...]
+
+    def evaluate(self, visit):
+        """Visit in evaluation order and return results in method-call order."""
+        results = [None] * len(self.operands)
+        for index in self.dispatch.evaluation_order:
+            results[index] = visit(self.operands[index], index)
+        return results[0], tuple(results[1:])
 
 
 def index_read(expr: Index) -> IndexOperation:
-    return IndexOperation("read", "Index", "index", expr.obj, (expr.key,), expr.position, ("receiver", "key"))
+    return IndexOperation(READ, expr, (expr.obj, expr.key))
 
 
 def index_write(expr: Index, value: object) -> IndexOperation:
-    return IndexOperation(
-        "write", "IndexAssign", "index_assign", expr.obj, (expr.key, value), expr.position,
-        ("value", "receiver", "key"),
-    )
+    return IndexOperation(WRITE, expr, (expr.obj, expr.key, value))
