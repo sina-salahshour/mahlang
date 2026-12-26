@@ -20,7 +20,7 @@ from mah.bytecode.disasm import disassemble
 from mah.bytecode.encode import encode
 from mah.bytecode.format import MahcFormatError
 from mah.bytecode.program import FunctionDecl, Instr, Program
-from tests.support import compile_program, run_source
+from tests.support import compile_program, run_source, run_source_and_error
 
 
 class ComparisonTests(unittest.TestCase):
@@ -85,6 +85,25 @@ class NegationTests(unittest.TestCase):
         print(by_number[-(-c)])
         '''
         self.assertEqual(run_source(source), "true true true\nexact\n")
+
+
+class NumericErrorTests(unittest.TestCase):
+    def test_invalid_power_errors_are_catchable_and_portable(self):
+        src = '''
+        print(try { 0 ** 0 } catch { e: RuntimeError => { e.message } })
+        print(try { (0 - 1) ** 0.5 } catch { e: RuntimeError => { e.message } })
+        print(try { 10 ** 1000000 } catch { e: RuntimeError => { e.message } })
+        '''
+        self.assertEqual(
+            run_source(src),
+            "Undefined operation: 0 ** 0\nCannot raise a negative Number to a fractional power\nNumeric overflow\n",
+        )
+
+    def test_uncaught_invalid_power_has_stable_message_and_location(self):
+        _, error = run_source_and_error("print(0 ** 0)")
+        self.assertIsNotNone(error)
+        self.assertEqual(str(error), "Undefined operation: 0 ** 0 at position #1:9")
+        self.assertNotIn("decimal.", str(error))
 
 
 class RangePatternLexingTests(unittest.TestCase):

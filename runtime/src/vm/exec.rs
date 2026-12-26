@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::decimal::Decimal;
+use crate::decimal::{DecError, Decimal};
 use crate::decode::{Addr, BinOp, HandlerEntry, Program};
 
 use super::error::{ErrorKind, RResult, RuntimeError};
@@ -23,6 +23,15 @@ use super::value::{
     self, display_name, is_number, map_key, truthy, type_name_of, values_equal, BuiltinTypeNames, ClosureData, Continuation,
     EnumData, FrameRef, FunctionInfo, MapData, Producer, PromiseData, StructData, TaskRef, Value,
 };
+
+fn decimal_runtime_error(error: DecError) -> RuntimeError {
+    match error {
+        DecError::DivisionByZero => RuntimeError::with_kind("Division by zero", ErrorKind::DivisionByZero),
+        DecError::InvalidOperation => RuntimeError::new("Invalid numeric operation"),
+        DecError::DivisionImpossible => RuntimeError::new("Numeric operation exceeds the supported precision"),
+        DecError::Overflow => RuntimeError::new("Numeric overflow"),
+    }
+}
 
 /// M25 (docs/MAHC_FORMAT.md #6.3): `matchtype` -- any variant matches, for
 /// an enum, so this is `matchstruct`/`matchenum` minus the variant check.
@@ -1082,7 +1091,7 @@ impl<'p> Vm<'p> {
             return Ok(Value::string(format!("{sa}{sb}").as_str()));
         }
         if let (Value::Number(x), Value::Number(y)) = (a, b) {
-            return x.add(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message()));
+            return x.add(y).map(Value::Number).map_err(decimal_runtime_error);
         }
         if let (Value::Bytes(x), Value::Bytes(y)) = (a, b) {
             return Ok(super::bytes::concat(x, y)); // M37
@@ -1095,7 +1104,7 @@ impl<'p> Vm<'p> {
 
     fn op_mul(&self, a: &Value, b: &Value) -> RResult<Value> {
         match (a, b) {
-            (Value::Number(x), Value::Number(y)) => x.mul(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message())),
+            (Value::Number(x), Value::Number(y)) => x.mul(y).map(Value::Number).map_err(decimal_runtime_error),
             (Value::Str(s), Value::Number(n)) if n.is_integer() => Ok(repeat_str(s, n)),
             (Value::Number(n), Value::Str(s)) if n.is_integer() => Ok(repeat_str(s, n)),
             _ => Err(RuntimeError::with_kind(
@@ -1118,31 +1127,36 @@ impl<'p> Vm<'p> {
             ));
         };
         match op {
-            BinOp::Sub => x.sub(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message())),
+            BinOp::Sub => x.sub(y).map(Value::Number).map_err(decimal_runtime_error),
             BinOp::Div => {
                 if y.is_zero() {
                     return Err(RuntimeError::with_kind("Division by zero", ErrorKind::DivisionByZero));
                 }
-                x.div(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message()))
+                x.div(y).map(Value::Number).map_err(decimal_runtime_error)
             }
             BinOp::Idiv => {
                 if y.is_zero() {
                     return Err(RuntimeError::with_kind("Division by zero", ErrorKind::DivisionByZero));
                 }
-                x.idiv(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message()))
+                x.idiv(y).map(Value::Number).map_err(decimal_runtime_error)
             }
             BinOp::Mod => {
                 if y.is_zero() {
                     return Err(RuntimeError::with_kind("Division by zero", ErrorKind::DivisionByZero));
                 }
-                x.rem(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message()))
+                x.rem(y).map(Value::Number).map_err(decimal_runtime_error)
             }
             BinOp::Pow => {
-                // Deliberate deviation matching the Python VM: 0 ** (negative) is Division by zero.
+                if x.is_zero() && y.is_zero() {
+                    return Err(RuntimeError::new("Undefined operation: 0 ** 0"));
+                }
                 if x.is_zero() && y.is_negative() {
                     return Err(RuntimeError::with_kind("Division by zero", ErrorKind::DivisionByZero));
                 }
-                x.pow(y).map(Value::Number).map_err(|e| RuntimeError::new(e.message()))
+                if x.is_negative() && !y.is_integer() {
+                    return Err(RuntimeError::new("Cannot raise a negative Number to a fractional power"));
+                }
+                x.pow(y).map(Value::Number).map_err(decimal_runtime_error)
             }
             _ => unreachable!(),
         }
@@ -1788,7 +1802,7 @@ impl<'p> Vm<'p> {
                         ErrorKind::TypeMismatch,
                     ));
                 };
-                let r = n.neg().map_err(|e| RuntimeError::new(e.message()))?;
+                let r = n.neg().map_err(decimal_runtime_error)?;
                 wr!(*dest, Value::Number(r));
             }
             LinkedInstr::Not { a, dest } => {

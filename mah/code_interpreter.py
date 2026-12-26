@@ -52,7 +52,7 @@ import queue
 import sys
 import threading
 import time
-from decimal import Decimal
+from decimal import Decimal, DecimalException, DivisionByZero, DivisionImpossible, InvalidOperation, Overflow
 from typing import Any, NamedTuple
 
 from .bytecode.decode import decode
@@ -1622,10 +1622,14 @@ def _execute_with(
                 raise MahRuntimeError("Division by zero", kind="DivisionByZero")
             return a % b
         if op == "pow":
+            if a == 0 and b == 0:
+                raise MahRuntimeError("Undefined operation: 0 ** 0", kind="Internal")
             if a == 0 and b < 0:
                 # `decimal` would return Infinity here (untrapped), which
                 # Mah has no representation for
                 raise MahRuntimeError("Division by zero", kind="DivisionByZero")
+            if a < 0 and b != b.to_integral_value():
+                raise MahRuntimeError("Cannot raise a negative Number to a fractional power", kind="Internal")
             return a**b
         raise AssertionError(op)
 
@@ -1856,6 +1860,21 @@ def _execute_with(
                     # untouched past this step loop too.
                     raise
                 value = EnumInstance("RuntimeError", exc.kind, {"message": str(exc)})
+                if not unwind(task, value, current_pc):
+                    return "failed", value
+                continue
+            except DecimalException as exc:
+                if isinstance(exc, DivisionByZero):
+                    kind, message = "DivisionByZero", "Division by zero"
+                elif isinstance(exc, Overflow):
+                    kind, message = "Internal", "Numeric overflow"
+                elif isinstance(exc, DivisionImpossible):
+                    kind, message = "Internal", "Numeric operation exceeds the supported precision"
+                elif isinstance(exc, InvalidOperation):
+                    kind, message = "Internal", "Invalid numeric operation"
+                else:
+                    kind, message = "Internal", "Numeric operation failed"
+                value = EnumInstance("RuntimeError", kind, {"message": message})
                 if not unwind(task, value, current_pc):
                     return "failed", value
                 continue

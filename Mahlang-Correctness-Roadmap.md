@@ -400,7 +400,7 @@ Both this expression and `(-1) ** 0.5` exposed `[<class 'decimal.InvalidOperatio
 2. Centralize user-visible wording. Remove dependence on Python exception representations in native compatibility tests.
 3. Test caught and uncaught failures, overflow, zero divisors and invalid powers. Compare categories and positions across VMs.
 
-- [ ] The chosen negation contract holds for high-precision inputs. Diagnostics contain no host class names or traceback fragments.
+- [x] Exact negation holds for 27-, 28-, and 29-digit inputs on Python and Rust. Invalid powers and overflow have matching catchable messages; uncaught diagnostics contain no Decimal host class names.
 
 ## Step 7 — Build a conformance suite across backends
 

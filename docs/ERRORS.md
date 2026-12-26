@@ -199,6 +199,13 @@ make every set non-empty and the sets would stop meaning anything (Java's
 checked/unchecked split, for the same reason). A catch arm naming
 `RuntimeError` is never warned about as unreachable.
 
+Numeric failures use stable Mah messages rather than host Decimal exception
+representations. `0 ** 0` is undefined and reports `Undefined operation:
+0 ** 0`; a negative base with a fractional exponent reports that it is
+outside the supported real-number domain. Decimal overflow reports
+`Numeric overflow`. These are catchable `RuntimeError.Internal` values;
+division by zero remains `RuntimeError.DivisionByZero`.
+
 ## Uncaught errors
 
 At the top of the program (a module's top-level code, or `main`):
