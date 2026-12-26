@@ -5,7 +5,6 @@ const settings = {
   fontSize: { key: "base-font-size", defaultValue: 100, min: 90, max: 125, step: 5 },
 } as const;
 
-export const readingSpeedSetting = settings.speed;
 export const fontSizeSetting = settings.fontSize;
 
 type ReadingPreference = keyof typeof settings;

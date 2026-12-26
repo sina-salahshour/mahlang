@@ -10,7 +10,6 @@ import { githubProfileLogin } from "~/lib/github-profile";
 import { enter, spring, tapPress } from "~/lib/motion";
 import {
   fontSizeSetting,
-  readingSpeedSetting,
   resetReadingPreferences,
   setReadingPreference,
   useReadingPreference,
@@ -145,35 +144,15 @@ function SettingsPage() {
               />
             </div>
           )}
-          <PreferenceStepper
-            name="fontSize"
-            label="Base font size"
-            suffix="%"
-            spokenUnit="percent"
-            onChange={() => setReset(false)}
-          />
+          <FontSizeStepper onChange={() => setReset(false)} />
         </section>
 
-        <section aria-labelledby="reading-title" {...enter(2, sectionStyles)}>
-          <h2 id="reading-title" className={headingStyles}>
-            Reading
-          </h2>
-          <PreferenceStepper
-            name="speed"
-            label="Auto-scroll speed"
-            suffix="px/s"
-            spokenUnit="pixels per second"
-            description="How quickly a note moves when you turn on auto-scroll."
-            onChange={() => setReset(false)}
-          />
-        </section>
-
-        <section aria-labelledby="reset-title" {...enter(3, sectionStyles)}>
+        <section aria-labelledby="reset-title" {...enter(2, sectionStyles)}>
           <h2 id="reset-title" className={headingStyles}>
             Reset preferences
           </h2>
           <p className="text-sm text-muted">
-            Clear the theme, palette, font size, and reading speed saved in this browser.
+            Clear the theme, palette, and font size saved in this browser.
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <motion.button
@@ -191,7 +170,7 @@ function SettingsPage() {
           </div>
         </section>
 
-        <section aria-labelledby="about-title" {...enter(4, sectionStyles)}>
+        <section aria-labelledby="about-title" {...enter(3, sectionStyles)}>
           <h2 id="about-title" className={headingStyles}>
             About {site.title}
           </h2>
@@ -248,25 +227,11 @@ function SettingsPage() {
   );
 }
 
-function PreferenceStepper({
-  name,
-  label,
-  suffix,
-  spokenUnit,
-  description,
-  onChange,
-}: {
-  name: "fontSize" | "speed";
-  label: string;
-  suffix: string;
-  spokenUnit: string;
-  description?: string;
-  onChange: () => void;
-}) {
-  const value = useReadingPreference(name);
+function FontSizeStepper({ onChange }: { onChange: () => void }) {
+  const value = useReadingPreference("fontSize");
   const [draft, setDraft] = useState<string | null>(null);
-  const { min, max, step } = name === "fontSize" ? fontSizeSetting : readingSpeedSetting;
-  const id = `setting-${name}`;
+  const { min, max, step } = fontSizeSetting;
+  const id = "setting-fontSize";
   const draftNumber = draft ? Number(draft) : value;
   const current = Number.isFinite(draftNumber) ? draftNumber : value;
   const commit = (number: number) => {
@@ -274,22 +239,15 @@ function PreferenceStepper({
     setDraft(null);
     if (next !== value) {
       onChange();
-      setReadingPreference(name, next);
+      setReadingPreference("fontSize", next);
     }
   };
 
   return (
     <div className={rowStyles}>
-      <div>
-        <label htmlFor={id} className="font-medium">
-          {label}
-        </label>
-        {description && (
-          <p id={`${id}-description`} className="mt-1 text-sm text-muted">
-            {description}
-          </p>
-        )}
-      </div>
+      <label htmlFor={id} className="font-medium">
+        Base font size
+      </label>
       <div className="grid grid-cols-[3rem_minmax(0,1fr)_3rem] rounded-xl border border-line bg-surface p-0.5 shadow-[var(--shadow-sm)] sm:w-60">
         {([-1, 1] as const).map((direction) => {
           const subtract = direction === -1;
@@ -300,7 +258,7 @@ function PreferenceStepper({
               key={direction}
               type="button"
               tabIndex={-1}
-              aria-label={`${subtract ? "Decrease" : "Increase"} ${label.toLowerCase()}`}
+              aria-label={`${subtract ? "Decrease" : "Increase"} base font size`}
               aria-controls={id}
               aria-disabled={atLimit}
               onClick={() => {
@@ -326,8 +284,7 @@ function PreferenceStepper({
             max={max}
             step={step}
             value={draft ?? value}
-            aria-valuetext={`${draft ?? value} ${spokenUnit}`}
-            aria-describedby={description ? `${id}-description` : undefined}
+            aria-valuetext={`${draft ?? value} percent`}
             onChange={(event) => setDraft(event.currentTarget.value)}
             onBlur={() => {
               if (draft !== null) commit(current);
@@ -347,7 +304,7 @@ function PreferenceStepper({
             className="h-12 w-[3ch] min-w-0 appearance-none bg-transparent text-right text-base font-medium text-fg tabular-nums focus-visible:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <span aria-hidden="true" className="shrink-0 text-xs text-muted">
-            {suffix}
+            %
           </span>
         </label>
       </div>
