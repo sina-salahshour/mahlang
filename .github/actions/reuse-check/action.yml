@@ -1,0 +1,50 @@
+name: Reuse successful backend checks
+description: Restore the previous result only when the tested files and runner match.
+outputs:
+  reused:
+    description: Whether the job can reuse a previous success
+    value: ${{ steps.result.outputs.reused }}
+runs:
+  using: composite
+  steps:
+    - name: Fingerprint tested files
+      id: inputs
+      shell: bash
+      run: |
+        # The editor grammar tests read the Shiki source. The shipped project
+        # templates are also test inputs, even when they contain Markdown.
+        # Hosted runner names change every run, even on the same image.
+        runner="${ImageVersion:-unknown}"
+        if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+          runner="$RUNNER_NAME"
+        fi
+        fingerprint=$(
+          {
+            git ls-files -s -- . ':!docs/' ':!www/' ':!*.md'
+            git ls-files -s -- mah/project/templates www/src/content/mdx/shiki.ts
+            printf '%s\n' "$runner" "${GITHUB_WORKFLOW_REF%@*}"
+          } | sha256sum | cut -d' ' -f1
+        )
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+    - name: Look for a successful run with identical inputs
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/mah-check-result
+        key: mah-check-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.fingerprint }}
+    - name: Record the source run
+      id: result
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        result="$RUNNER_TEMP/mah-check-result"
+        if [[ "$CACHE_HIT" == true && -s "$result" ]]; then
+          echo 'reused=true' >> "$GITHUB_OUTPUT"
+          echo 'Reused a successful check with identical inputs:' >> "$GITHUB_STEP_SUMMARY"
+          cat "$result" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo 'reused=false' >> "$GITHUB_OUTPUT"
+          # actions/cache saves this marker only after the entire job succeeds.
+          echo "[Run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) at $GITHUB_SHA" > "$result"
+        fi

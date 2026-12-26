@@ -16,6 +16,13 @@ useful while iterating on one area.
 
 ## Layout
 
+The GitHub Actions conformance and LLVM inventory jobs reuse a successful
+result when the tested files and runner match. The job summary links to the
+original run. Documentation and website-only edits normally reuse that result;
+the Shiki grammar and project templates are exceptions because tests read them.
+On a cache miss, the jobs run normally. Pull requests still compare bytecode
+identifiers against the current base revision, even on a cache hit.
+
 After editing bytecode or runtime declarations, regenerate the Rust tables
 with `python3 runtime/generate_contract.py`. `make check-llvm-inventory`
 checks that they match the Python definitions, validates the LLVM inventory

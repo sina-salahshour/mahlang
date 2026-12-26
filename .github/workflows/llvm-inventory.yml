@@ -14,8 +14,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/reuse-check
+        id: previous
       - run: make check-llvm-inventory
+        if: steps.previous.outputs.reused != 'true'
       - name: Preserve existing wire identifiers and layouts
+        # The PR base can move independently of the checked-out files.
         if: github.event_name == 'pull_request'
         shell: bash
         env:

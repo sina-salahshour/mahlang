@@ -12,13 +12,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/reuse-check
+        id: previous
       - uses: actions/setup-python@v5
+        if: steps.previous.outputs.reused != 'true'
         with:
           python-version: '3.14'
       - run: make test
+        if: steps.previous.outputs.reused != 'true'
       - run: make test-rust
+        if: steps.previous.outputs.reused != 'true'
       - name: Publish fixture results
-        if: always()
+        if: always() && steps.previous.outputs.reused != 'true'
         run: python3 -m tests.conformance_report | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
 
@@ -39,8 +44,11 @@ jobs:
             echo 'LLVM unverified: libLLVM.so.23.1 unavailable' >> "$GITHUB_STEP_SUMMARY"
           fi
       - if: steps.llvm.outputs.available == 'true'
+        uses: ./.github/actions/reuse-check
+        id: previous
+      - if: steps.llvm.outputs.available == 'true' && steps.previous.outputs.reused != 'true'
         run: make test-llvm-parity LLVM_TESTS=test_named_conformance_fixtures_without_fallback
       - name: Publish fixture results
-        if: always()
+        if: always() && steps.previous.outputs.reused != 'true'
         run: python3 -m tests.conformance_report | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
