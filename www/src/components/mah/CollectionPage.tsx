@@ -151,7 +151,10 @@ export function CollectionArticle({
   const activeHeading = useActiveHeading(headings.map((heading) => heading.id));
   const [navOpen, setNavOpen] = useState(false);
   return (
-    <main id="main" className="container-page py-8 sm:py-12">
+    <main
+      id="main"
+      className={`container-page py-8 sm:py-12 ${section === "blog" ? "max-w-[48rem] xl:max-w-[83rem]" : ""}`}
+    >
       <div className="mb-8 text-sm text-muted">
         <a href={section === "std" ? "/stdlib" : `/${section}`} className="hover:text-fg">
           {config[section].title}
@@ -224,7 +227,13 @@ export function CollectionArticle({
           ))}
         </nav>
       )}
-      <div className="grid gap-10 xl:grid-cols-[15rem_minmax(0,68ch)_13rem] xl:justify-between">
+      <div
+        className={`grid gap-10 ${
+          section === "blog"
+            ? "xl:grid-cols-[minmax(0,1fr)_44rem_minmax(0,1fr)]"
+            : "xl:grid-cols-[15rem_minmax(0,68ch)_13rem] xl:justify-between"
+        }`}
+      >
         <aside className="hidden xl:block">
           <nav
             aria-label={navLabel}
@@ -253,7 +262,9 @@ export function CollectionArticle({
             <p className="text-xs font-semibold tracking-[.14em] text-accent uppercase">
               {entry.sectionName ?? config[section].eyebrow}
             </p>
-            <h1 className="mt-3 font-serif text-4xl leading-tight tracking-tight sm:text-[2.75rem]">
+            <h1
+              className={`mt-3 font-serif text-4xl leading-tight tracking-tight sm:text-[2.75rem] ${section === "blog" ? "text-balance" : ""}`}
+            >
               {entry.title}
             </h1>
             {entry.summary && <p className="mt-4 text-lg leading-8 text-muted">{entry.summary}</p>}
