@@ -52,6 +52,9 @@ is truthy.
 Number literals accept Unicode decimal digits, such as `۱۲۳` and `١٢.٥`,
 and use `.` as the decimal separator. String-to-number conversion uses
 ASCII digits.
+Unary `-` changes only the sign and preserves all digits. Arithmetic such as
+addition and division rounds to the runtime's 28-significant-digit decimal
+precision.
 
 ## Operators
 

@@ -1034,7 +1034,7 @@ most one space after it, joined by `\n` (docs/REFLECTION.md).
 
 | type name | values |
 |---|---|
-| `Number` | decimal numbers. VMs **should** use base-10 arithmetic with at least 28 significant digits (the reference VM uses exactly 28, rounding beyond that); integer-valued results must be exact within that precision |
+| `Number` | decimal numbers. VMs **should** use base-10 arithmetic with at least 28 significant digits (the reference VM uses exactly 28, rounding arithmetic beyond that); integer-valued results must be exact within that precision. Unary sign changes preserve every digit and do not round. |
 | `String` | immutable Unicode text |
 | `Bool` | `true`, `false` |
 | `Option` | enum type 0; `none` is a single shared value |

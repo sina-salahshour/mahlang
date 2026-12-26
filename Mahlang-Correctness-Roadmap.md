@@ -372,10 +372,12 @@ print(-(-n))
 
 Observed `false` and `12345678901234567890123456790`. Literals retain more than 28 digits, while negation applies decimal context rounding. [Rust negation](https://github.com/sina-salahshour/mahlang/blob/2fd9b45171135ef92db9f19b72a3518895cf6ad4/runtime/src/decimal.rs#L587-L594) deliberately follows this rule. Native execution was not verified.
 
-1. Decide whether literal values are exact or rounded on entry. Prefer exact literals and sign changes. Document rounding boundaries for addition, division, powers and conversions.
+1. Literal values are exact when constructed. Unary sign changes are exact; arithmetic retains its existing 28-significant-digit rounding. Documented in the format and language references.
 2. For exact negation use a context-independent sign operation in Python and the corresponding coefficient-preserving change in Rust. Define zero formatting and verify equality, hashing and map lookup.
 3. Test 27-, 28- and 29-digit operands, ties, negative values, scientific input from string conversion and round-trips through bytecode and JSON.
 4. Evaluate the longer-term numeric model separately.
+
+- [x] Python and Rust preserve 27-, 28-, and 29-digit operands across double negation. Regression coverage also verifies numeric map lookup after sign changes.
 
 | Model | Benefit | Cost |
 |---|---|---|

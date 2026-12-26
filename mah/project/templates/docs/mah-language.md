@@ -58,6 +58,9 @@ truthy.
 
 Number literals accept Unicode decimal digits, such as `۱۲۳` and `١٢.٥`.
 The separator is `.`. String-to-number conversion uses ASCII digits.
+Unary `-` changes only the sign and preserves all digits. Arithmetic such as
+addition and division rounds to the runtime's 28-significant-digit decimal
+precision.
 
 Strings accept `\xHH`, `\uHHHH`, and `\UHHHHHHHH` escapes with hexadecimal
 digits. Two adjacent Unicode escapes spelling a high and low surrogate

@@ -584,12 +584,9 @@ impl Decimal {
         }
     }
 
-    /// `-self`, rounded to 28 digits like Python's `__neg__`.
+    /// `-self`, preserving the exact coefficient and exponent.
     pub fn neg(&self) -> DecResult {
-        if self.is_zero() {
-            return Ok(Decimal::zero());
-        }
-        round_result(!self.neg, self.to_biguint(), self.exp, false)
+        Ok(self.negated_raw())
     }
 
     /// Correctly rounded e**self.
@@ -1481,6 +1478,13 @@ mod tests {
             fmt(d("1E-999999").div(&d("10"))),
             format!("0.{}1", "0".repeat(999999))
         );
+    }
+
+    #[test]
+    fn negation_preserves_exact_decimal_digits() {
+        let n = d("12345678901234567890123456789");
+        assert_eq!(fmt(n.neg()), "-12345678901234567890123456789");
+        assert_eq!(fmt(n.neg().and_then(|v| v.neg())), n.format());
     }
 
     #[test]

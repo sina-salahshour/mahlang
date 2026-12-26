@@ -74,6 +74,19 @@ class NotTests(unittest.TestCase):
         self.assertEqual(run_source(src), "3\n")
 
 
+class NegationTests(unittest.TestCase):
+    def test_negation_preserves_exact_decimal_digits(self):
+        source = '''
+        let a = 123456789012345678901234567
+        let b = 1234567890123456789012345678
+        let c = 12345678901234567890123456789
+        print(-(-a) == a, -(-b) == b, -(-c) == c)
+        let by_number = [c: "exact"]
+        print(by_number[-(-c)])
+        '''
+        self.assertEqual(run_source(source), "true true true\nexact\n")
+
+
 class RangePatternLexingTests(unittest.TestCase):
     def test_range_patterns_still_lex_correctly_next_to_new_operators(self):
         src = 'match 3 { ..=3 => { print("le") } _ => { print("no") } }'

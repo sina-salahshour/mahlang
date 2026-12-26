@@ -1902,7 +1902,7 @@ def _execute_with(
                 v = _read(frame, a_addr)
                 if not _is_number(v):
                     raise MahRuntimeError(f"Cannot negate {type_name_of(v)}", kind="TypeMismatch")
-                _write(frame, dest, -v)
+                _write(frame, dest, v.copy_negate() if isinstance(v, Decimal) else -v)
             case ("not", a_addr, dest):
                 _write(frame, dest, bool(not truthy(_read(frame, a_addr))))
             case ("closure", function_info, dest):
