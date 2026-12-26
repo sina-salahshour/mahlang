@@ -93,6 +93,7 @@ from .ast_nodes import (
     WhileStmt,
     WildcardPat,
 )
+from .index_ops import index_read, index_write
 from .match_coverage import Coverage, Pattern
 from ..preprocessor import std_module_name
 from ..project.package_paths import package_of_path
@@ -1562,12 +1563,14 @@ class Checker:
             self._expect_field(value, field_type, info, key, stmt.value.position)
             self._invalidate_captured()
         elif isinstance(target, Index):
-            value = self._check_expr(stmt.value)
-            receiver = self._check_expr(target.obj)
-            key = self._check_expr(target.key)
+            operation = index_write(target, stmt.value)
+            key_expr, value_expr = operation.arguments
+            value = self._check_expr(value_expr)
+            receiver = self._check_expr(operation.receiver)
+            key = self._check_expr(key_expr)
             self._check_index_access(
-                receiver, target.obj.position, ((key, target.key.position), (value, stmt.value.position)),
-                target.position, write=True, bracket=True,
+                receiver, operation.receiver.position, ((key, key_expr.position), (value, value_expr.position)),
+                operation.position, write=operation.kind == "write", bracket=True,
             )
             self._invalidate_captured()
         else:
@@ -2020,10 +2023,13 @@ class Checker:
     # -- indexing ----------------------------------------------------------
 
     def _check_index(self, expr: Index):
-        receiver = self._check_expr(expr.obj)
-        key = self._check_expr(expr.key)
+        operation = index_read(expr)
+        key_expr = operation.arguments[0]
+        receiver = self._check_expr(operation.receiver)
+        key = self._check_expr(key_expr)
         return self._check_index_access(
-            receiver, expr.obj.position, ((key, expr.key.position),), expr.position, write=False, bracket=True,
+            receiver, operation.receiver.position, ((key, key_expr.position),), operation.position,
+            write=operation.kind == "write", bracket=True,
         )
 
     def _check_index_path_call(self, expr: MethodCall):

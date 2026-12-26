@@ -261,6 +261,7 @@ from .ast_nodes import (
     WhileStmt,
     WildcardPat,
 )
+from .index_ops import index_read, index_write
 from ..preprocessor import demangle_message
 from ..runtime_values import NONE_VALUE
 
@@ -741,7 +742,7 @@ class Codegen:
             self.buf.emit(("=", src, None, (0, stmt.address)))
         elif isinstance(stmt, AssignStmt):
             src = self.gen_expr(stmt.value) if isinstance(stmt.target, Ident) else self._gen_value(stmt.value)
-            self._gen_store(stmt.target, src)
+            self._gen_store(stmt.target, src, stmt.value)
         elif isinstance(stmt, ExprStmt):
             self.gen_expr(stmt.value)
         elif isinstance(stmt, PrintStmt):
@@ -953,7 +954,7 @@ class Codegen:
         self.buf.emit(("jmp", None, None, self.buf.code_pointer), address=skip)
         return dest
 
-    def _gen_store(self, target, src_addr) -> None:
+    def _gen_store(self, target, src_addr, source_expr=None) -> None:
         if isinstance(target, Ident):
             self.buf.emit(("=", src_addr, None, target.address))
         elif isinstance(target, FieldAccess):
@@ -975,11 +976,16 @@ class Codegen:
                 src_addr = value
             self.buf.emit(("setfield", obj_addr, target.field, src_addr))
         elif isinstance(target, Index):
-            # M19: `obj[key] = v` is `IndexAssign.index_assign(obj, key, v)`.
-            obj_addr = self._gen_value(target.obj, preserve=not self._is_simple_expr(target.key))
-            key_addr = self.gen_expr(target.key)
+            operation = index_write(target, source_expr)
+            key = operation.arguments[0]
+            # The caller already evaluated the RHS; its address is src_addr.
+            obj_addr = self._gen_value(operation.receiver, preserve=not self._is_simple_expr(key))
+            key_addr = self.gen_expr(key)
             self.buf.emit(
-                ("callmethod", obj_addr, ("index_assign", (key_addr, src_addr), "IndexAssign", target.position), None)
+                (
+                    "callmethod", obj_addr,
+                    (operation.method, (key_addr, src_addr), operation.required_trait, operation.position), None,
+                )
             )
             self.buf.emit(("retval", None, None, self._temp()))
         else:
@@ -1575,11 +1581,14 @@ class Codegen:
             self.buf.emit(("map", flat, None, dest))
             return dest
         if isinstance(expr, Index):
-            # M19: `obj[key]` is `Index.index(obj, key)`.
-            obj_addr = self._gen_value(expr.obj, preserve=not self._is_simple_expr(expr.key))
-            key_addr = self.gen_expr(expr.key)
+            operation = index_read(expr)
+            key = operation.arguments[0]
+            obj_addr = self._gen_value(operation.receiver, preserve=not self._is_simple_expr(key))
+            key_addr = self.gen_expr(key)
             dest = self._temp()
-            self.buf.emit(("callmethod", obj_addr, ("index", (key_addr,), "Index", expr.position), None))
+            self.buf.emit(
+                ("callmethod", obj_addr, (operation.method, (key_addr,), operation.required_trait, operation.position), None)
+            )
             self.buf.emit(("retval", None, None, dest))
             return dest
         if isinstance(expr, ForStmt):

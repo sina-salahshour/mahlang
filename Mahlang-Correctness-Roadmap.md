@@ -449,6 +449,13 @@ Retain the handwritten parser, source AST for tooling, optional checker and port
 3. Extend the pilot to method calls, operator dispatch, iteration and scope cleanup after comparing diagnostics and generated instructions. Model locations, reads, calls and cleanup boundaries explicitly.
 4. Migrate one operation family at a time. Compare old and new results on the corpus. Remove duplicate paths after parity.
 
+Initial pilot: `mah/compiler/index_ops.py` now describes bracket reads and
+writes with operation kind, required trait/method, receiver, arguments,
+source position, and evaluation order. The checker and codegen consume that
+description; codegen still lowers independently of checker output. Existing
+collection and index-trait tests preserve behavior. Broader operation
+families and generated parity comparisons remain open.
+
 ### 8B. Share machine-readable definitions
 
 Create versioned definitions for instruction names, operand layouts, native signatures, primitive types and runtime errors. Generate declarations, validation tables and reference tables where practical. Keep behavior in readable implementation code, with fixtures for each backend. Validate generated files in CI and protect historic bytecode identifiers from accidental reuse.
