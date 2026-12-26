@@ -262,6 +262,7 @@ from .ast_nodes import (
     WildcardPat,
 )
 from .index_ops import index_read, index_write
+from .iteration import Iteration
 from ..preprocessor import demangle_message
 from ..runtime_values import NONE_VALUE
 
@@ -1029,11 +1030,12 @@ class Codegen:
         gets "'X' does not implement trait 'Iterable'". `continue` jumps to
         `top`; `break` to `end`. Direct bounded ranges can step with ordinary
         arithmetic once the prelude has validated their endpoints."""
+        iteration = Iteration(stmt)
         inclusive = self._direct_range_inclusive(stmt.iterable)
         self.buf.emit(("ld", NONE_VALUE, None, dest))
         source = self.gen_expr(stmt.iterable)
         it = self._temp()
-        self.buf.emit(("callmethod", source, ("iter", (), "Iterable", stmt.position), None))
+        self.buf.emit(("callmethod", source, iteration.start(), None))
         self.buf.emit(("retval", None, None, it))
 
         counter = self._const(Decimal(0)) if stmt.index_address is not None else None
@@ -1043,13 +1045,13 @@ class Codegen:
             current, end, fast = self._range_loop_state(it)
             skip_fallback = self.buf.emit((None, None, None, None))
             fallback = self.buf.code_pointer
-            slow_exit = self._emit_iterator_step(it, value, stmt.position)
+            slow_exit = self._emit_iterator_step(it, value, iteration)
             slow_to_body = self.buf.emit((None, None, None, None))
 
         top = self.buf.code_pointer
         loop_ctx = self._push_loop(top, dest)
         if inclusive is None:
-            exit_jump, cond = self._emit_iterator_step(it, value, stmt.position)
+            exit_jump, cond = self._emit_iterator_step(it, value, iteration)
             exits = [(exit_jump, cond)]
         else:
             self.buf.emit(("jmp", None, None, top), address=skip_fallback)
@@ -1073,9 +1075,9 @@ class Codegen:
             self.buf.emit(("jmpf", cond, None, end_target), address=jump)
         self._pop_loop(loop_ctx, end_target)
 
-    def _emit_iterator_step(self, it, value, position: int) -> tuple:
+    def _emit_iterator_step(self, it, value, iteration: Iteration) -> tuple:
         item = self._temp()
-        self.buf.emit(("callmethod", it, ("next", (), "Iterator", position), None))
+        self.buf.emit(("callmethod", it, iteration.step(), None))
         self.buf.emit(("retval", None, None, item))
         is_some = self._temp()
         self.buf.emit(("matchtag", item, ("enum", "Option", "some"), is_some))

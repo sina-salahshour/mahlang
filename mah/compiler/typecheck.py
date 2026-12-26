@@ -94,6 +94,7 @@ from .ast_nodes import (
     WildcardPat,
 )
 from .index_ops import READ, WRITE, index_read, index_write
+from .iteration import Iteration
 from .match_coverage import Coverage, Pattern
 from ..preprocessor import std_module_name
 from ..project.package_paths import package_of_path
@@ -2457,7 +2458,7 @@ class Checker:
         iterable = prune(self._check_expr(expr.iterable))
         entry = self._stable_refinements()
         self.narrowed = entry.copy()
-        element = self._element_type(iterable, expr.iterable.position)
+        element = self._element_type(iterable, Iteration(expr))
         value_symbol = self._sym(expr.value_position)
         if expr.value_type is not None:
             declared = self._convert(expr.value_type)
@@ -2477,17 +2478,13 @@ class Checker:
         self._note_none(loop.var)
         return prune(loop.var) if used else NONE
 
-    def _element_type(self, iterable, position: int):
-        if is_con(iterable, "Vector"):
-            return iterable.args[0]
-        if is_con(iterable, "Map"):
-            return iterable.args[0]
-        if is_con(iterable, "String"):
-            return STRING
-        if is_con(iterable, "Bytes"):
-            return NUMBER
-        if is_con(iterable, "Range") or is_con(iterable, "FromRange"):
-            return NUMBER
+    def _element_type(self, iterable, iteration: Iteration):
+        position = iteration.syntax.iterable.position
+        if isinstance(iterable, TCon) and iterable.name in iteration.element_types:
+            element = iteration.element_types[iterable.name]
+            if isinstance(element, int):
+                return iterable.args[element]
+            return PRIMITIVES[element]
         if isinstance(iterable, TUnknown):
             return iterable if self._require_specific(iterable, position, "iterating over it") else _recovery()
         if is_con(iterable, "?"):

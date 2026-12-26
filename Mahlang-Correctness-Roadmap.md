@@ -465,6 +465,9 @@ also retained their checker results.
 `Binary.dispatch()` shares the eager operation and short-circuit result
 between checking and lowering. Four eager and lazy operator programs
 matched the previous bytecode and checker results.
+`Iteration` records the two protocol calls and the built-in element types,
+including map keys. Six loop programs matched prior bytecode and checker
+results, including the non-iterable diagnostic.
 
 ### 8B. Share machine-readable definitions
 
