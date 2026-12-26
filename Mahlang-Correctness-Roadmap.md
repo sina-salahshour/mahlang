@@ -477,9 +477,16 @@ matched the earlier bytecode and checker results.
 
 Create versioned definitions for instruction names, operand layouts, native signatures, primitive types and runtime errors. Generate declarations, validation tables and reference tables where practical. Keep behavior in readable implementation code, with fixtures for each backend. Validate generated files in CI and protect historic bytecode identifiers from accidental reuse.
 
-- [ ] One new trait operation can be checked and emitted from the same semantic definition.
-- [ ] Checker settings do not change executable behavior. Preserve explicitly written reflection metadata.
-- [ ] Existing bytecode fixtures still load or receive a deliberate version diagnostic.
+`runtime/generate_contract.py` generates Rust opcode dispatch and version
+gates, native arities and version gates, primitive codes and runtime error
+declarations from the Python tables. `make check-llvm-inventory` checks the
+generated file and the inventory's operand layouts. Pull requests compare
+opcode and native identities with the base revision, including the version
+and operand layout. The decoder retains explicit operand and range checks.
+
+- [x] One new trait operation can be checked and emitted from the same semantic definition.
+- [x] Checker settings do not change executable behavior. Preserve explicitly written reflection metadata.
+- [x] Existing bytecode fixtures still load or receive a deliberate version diagnostic.
 
 ## Step 9 — Handle cycles and plan memory reclamation
 

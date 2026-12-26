@@ -6,6 +6,7 @@
 
 pub mod bigint;
 pub mod bundle;
+mod contract;
 pub mod decimal;
 pub mod decode;
 pub mod vm;

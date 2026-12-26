@@ -187,18 +187,17 @@ def _export_shape(node, display_name):
 def _rust_natives():
     registry_source = (VM_SOURCE / "link.rs").read_text(encoding="utf-8")
     registry = registry_source.split("fn native_by_name(", 1)[1].split("\npub enum ", 1)[0]
-    entries = re.findall(r'^\s*"([^"]+)"\s*=>\s*Some\(\((\d+),\s*NativeFn::(\w+)\)\),', registry, re.MULTILINE)
-    arities = {name: int(arity) for name, arity, _ in entries}
-    if arities != NATIVE_ARITIES or len(entries) != len(arities):
-        mismatches = sorted(name for name in arities.keys() | NATIVE_ARITIES.keys()
-                            if arities.get(name) != NATIVE_ARITIES.get(name))
+    entries = re.findall(r'^\s*"([^"]+)"\s*=>\s*NativeFn::(\w+),', registry, re.MULTILINE)
+    names = {name for name, _ in entries}
+    if names != NATIVE_ARITIES.keys() or len(entries) != len(names):
+        mismatches = sorted(names ^ NATIVE_ARITIES.keys())
         raise ValueError(f"Rust native registry differs from the MAHC declarations: {', '.join(mismatches)}")
     dispatcher = (VM_SOURCE / "natives.rs").read_text(encoding="utf-8").split("pub fn call_native(", 1)[1]
     implementations = dict(re.findall(r"^\s*NativeFn::(\w+)\s*=>\s*([^\n]+)", dispatcher, re.MULTILINE))
-    if implementations.keys() != {variant for _, _, variant in entries}:
+    if implementations.keys() != {variant for _, variant in entries}:
         raise ValueError("Rust native registry differs from Rust call_native dispatch")
     paths = {}
-    for name, _, variant in entries:
+    for name, variant in entries:
         expression = implementations[variant]
         dispatch = f"runtime/src/vm/natives.rs::call_native[NativeFn::{variant}]"
         call = re.match(r"(?:super::(\w+)::)?([a-z_]\w*)\(", expression)

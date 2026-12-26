@@ -70,20 +70,12 @@ fn builtin_type_count(minor: u16) -> usize {
     }
 }
 
-/// M25: the fixed field-name list for each `RuntimeError` variant, in
-/// declaration order -- mirrors `mah/bytecode/format.py`'s
-/// `BUILTIN_TYPES_V4` and `compiler/resolve.py`'s pre-seeded `enum_decls`.
-pub const RUNTIME_ERROR_VARIANTS: &[&str] = &[
-    "DivisionByZero",
-    "TypeMismatch",
-    "NoSuchField",
-    "NoSuchMethod",
-    "ArgumentError",
-    "IndexOutOfRange",
-    "MatchFailed",
-    "InputError",
-    "Internal",
-];
+pub use crate::contract::RUNTIME_ERROR_VARIANTS;
+use crate::contract::{native_signature, opcode_info};
+
+fn native_since_minor(name: &str) -> Option<u16> {
+    native_signature(name).map(|(_, since)| since).filter(|&since| since != 0)
+}
 
 const TAG_NONE: u8 = 0;
 const TAG_FALSE: u8 = 1;
@@ -954,132 +946,6 @@ fn decode_b(pr: &mut Reader) -> FResult<bool> {
         0 => Ok(false),
         1 => Ok(true),
         other => err(format!("invalid boolean flag {other}")),
-    }
-}
-
-fn opcode_info(op: u8) -> Option<(&'static str, Option<u16>)> {
-    // (name, since_minor)
-    Some(match op {
-        0x00 => ("halt", None),
-        0x01 => ("move", None),
-        0x02 => ("loadk", None),
-        0x03 => ("jmp", None),
-        0x04 => ("jmpf", None),
-        0x05 => ("jmpset", Some(1)),
-        0x10 => ("add", None),
-        0x11 => ("sub", None),
-        0x12 => ("mul", None),
-        0x13 => ("div", None),
-        0x14 => ("idiv", None),
-        0x15 => ("mod", None),
-        0x16 => ("pow", None),
-        0x17 => ("eq", None),
-        0x18 => ("neq", None),
-        0x19 => ("lt", None),
-        0x1A => ("gt", None),
-        0x1B => ("and", None),
-        0x1C => ("or", None),
-        0x1D => ("neg", None),
-        0x1E => ("le", Some(2)),
-        0x1F => ("ge", Some(2)),
-        0x0F => ("not", Some(2)),
-        0x20 => ("closure", None),
-        0x21 => ("call", None),
-        0x22 => ("ret", None),
-        0x23 => ("retval", None),
-        0x26 => ("callkw", Some(1)),
-        0x24 => ("callmethod", None),
-        0x25 => ("defmethod", None),
-        0x27 => ("callmethodkw", Some(1)),
-        0x2D => ("callspread", Some(14)),
-        0x2E => ("callmethodspread", Some(14)),
-        0x28 => ("detach", None),
-        0x29 => ("detachmethod", None),
-        0x2A => ("await", None),
-        0x2B => ("detachkw", Some(1)),
-        0x2C => ("detachmethodkw", Some(1)),
-        0x30 => ("struct", None),
-        0x31 => ("enum", None),
-        0x32 => ("getfield", None),
-        0x33 => ("setfield", None),
-        0x34 => ("matchstruct", None),
-        0x35 => ("matchenum", None),
-        0x36 => ("matchfail", None),
-        0x37 => ("matchrange", Some(2)),
-        0x38 => ("vector", Some(3)),
-        0x39 => ("map", Some(3)),
-        0x3A => ("matchtype", Some(4)),
-        0x3B => ("loadtype", Some(14)),
-        0x3C => ("spread", Some(14)),
-        0x3D => ("decorate", Some(15)),
-        0x3E => ("paramhooks", Some(16)),
-        0x40 => ("deferpush", None),
-        0x41 => ("deferadd", None),
-        0x42 => ("deferpeek", None),
-        0x43 => ("deferpop", None),
-        0x44 => ("deferscopepop", None),
-        0x45 => ("deferdepth", Some(4)),
-        0x46 => ("deferabove", Some(4)),
-        0x50 => ("native", None),
-        0x60 => ("throw", Some(4)),
-        0x70 => ("sharedget", Some(21)),
-        0x71 => ("sharedset", Some(21)),
-        // 0x72/0x73: unassigned (M44's unreleased `sharedlock`/`sharedunlock`)
-        0x74 => ("atomicbegin", Some(21)),
-        0x75 => ("atomicend", Some(21)),
-        0x76 => ("atomicabort", Some(21)),
-        0x77 => ("retry", Some(21)),
-        _ => return None,
-    })
-}
-
-fn native_since_minor(name: &str) -> Option<u16> {
-    match name {
-        "io.write" => Some(1),
-        "io.print_flush"
-        | "io.stream_write"
-        | "io.stream_flush"
-        | "io.stream_set_buffering"
-        | "io.stream_get_buffering"
-        | "io.stream_is_terminal"
-        | "io.stream_discard"
-        | "io.stream_read_line"
-        | "io.stream_read_all"
-        | "io.stream_read_bytes"
-        | "io.stream_enter_raw"
-        | "io.stream_leave_raw" => Some(23),
-        "math.tan" | "math.asin" | "math.acos" | "math.atan" | "math.atan2" | "math.exp" | "math.log"
-        | "math.log10" => Some(5),
-        "value.type_name" | "value.fields" | "value.variant" | "string.chars" | "string.code_point"
-        | "string.from_code_point" => Some(7),
-        "random.seed" | "random.fresh" | "random.next" | "random.below" => Some(8),
-        "regex.find" | "regex.find_all" => Some(9),
-        "io.read_line" => Some(10),
-        "time.now_ms" | "time.monotonic_ms" | "time.cancel" | "promise.new" | "promise.resolve"
-        | "promise.fail" => Some(11),
-        "fs.read_text" | "fs.write_text" | "fs.append_text" | "fs.info" | "fs.list_dir" | "fs.mkdir"
-        | "fs.remove" | "fs.rename" | "fs.copy" | "fs.temp_dir" | "fs.open" | "fs.read_line" | "fs.read_all"
-        | "fs.write" | "fs.close" => Some(12),
-        "process.args" | "process.exit" | "process.env_get" | "process.env_set" | "process.env_remove"
-        | "process.env_all" | "process.cwd" | "process.pid" | "process.platform" | "process.run" => Some(13),
-        "reflect.type_of" | "reflect.signature" | "reflect.schema" | "reflect.methods" | "reflect.implements"
-        | "reflect.construct" | "reflect.construct_variant" => Some(14),
-        "reflect.decorators" => Some(15),
-        "hooks.has" | "hooks.adopt" | "hooks.same_fn" | "hooks.set_type" | "hooks.set_param" | "hooks.of"
-        | "hooks.get_field" | "hooks.set_field" => Some(16),
-        "bytes.new" | "bytes.from_vector" | "bytes.from_hex" | "bytes.from_base64" | "fs.read_bytes"
-        | "fs.write_bytes" | "fs.append_bytes" | "fs.file_read_bytes" | "fs.file_write_bytes" => Some(17),
-        "socket.connect" | "socket.listen" | "socket.accept" | "socket.send" | "socket.recv"
-        | "socket.shutdown" | "socket.close" => Some(18),
-        "socket.start_tls" => Some(19),
-        "socket.tls_server_config" | "socket.start_tls_server" => Some(20),
-        "thread.spawn" | "thread.submit" | "thread.close" | "thread.join" | "thread.pending" | "thread.current"
-        | "thread.cores" | "thread.semaphore_new" | "thread.semaphore_acquire" | "thread.semaphore_try_acquire"
-        | "thread.semaphore_release" | "thread.semaphore_available" | "thread.channel_new"
-        | "thread.channel_send" | "thread.channel_recv" | "thread.channel_try_recv" | "thread.channel_close"
-        | "thread.channel_len" | "thread.channel_closed" => Some(21),
-        "thread.ref_new" | "thread.ref_get" | "thread.ref_set" => Some(22),
-        _ => None,
     }
 }
 

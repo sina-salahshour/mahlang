@@ -412,10 +412,7 @@ pub struct TypeData {
     pub name: Rc<str>,
 }
 
-/// M41a: the primitive types a `Type` can be, by code (`loadtype 1, code`).
-/// M37 (1.17) adds `Bytes`, code 8.
-pub const PRIMITIVE_TYPE_NAMES: [&str; 9] =
-    ["Number", "String", "Bool", "Function", "Vector", "Map", "None", "Type", "Bytes"];
+pub use crate::contract::PRIMITIVE_TYPE_NAMES;
 
 // ---------------------------------------------------------------------------
 // The value type

@@ -16,6 +16,11 @@ useful while iterating on one area.
 
 ## Layout
 
+After editing bytecode or runtime declarations, regenerate the Rust tables
+with `python3 runtime/generate_contract.py`. `make check-llvm-inventory`
+checks that they match the Python definitions, validates the LLVM inventory
+and runs the Rust inventory tests.
+
 - `tests/support.py` — the only place that knows how to wire
   lexer → parser → resolve → codegen → `run_code` together and capture
   stdout/stdin. Test files call `run_source(mah_code, stdin="")` (in-memory

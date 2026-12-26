@@ -59,6 +59,7 @@ test-llvm: vm llvm check-llvm-inventory
 	$(CARGO) test --locked --manifest-path runtime-llvm/Cargo.toml
 
 check-llvm-inventory:
+	$(PYTHON) runtime/generate_contract.py --check
 	$(PYTHON) runtime-llvm/inventory.py
 	$(PYTHON) runtime-llvm/tests/test_inventory.py
 	$(CARGO) test --locked --manifest-path runtime/Cargo.toml --lib llvm_inventory_

@@ -133,9 +133,9 @@ def environment_variables():
 
 def expected_rows():
     variants = dict(BUILTIN_TYPES_V4)["RuntimeError"]
-    enum = (ROOT / "runtime/src/vm/error.rs").read_text(encoding="utf-8").split("pub enum ErrorKind {", 1)[1]
+    enum = (ROOT / "runtime/src/contract.rs").read_text(encoding="utf-8").split("pub enum ErrorKind {", 1)[1]
     rust_kinds = re.findall(r"^    (\w+),$", enum.split("}", 1)[0], re.MULTILINE)
-    if {kind for kind, _ in variants} != set(rust_kinds):
+    if [kind for kind, _ in variants] != rust_kinds:
         raise ValueError("the Python RuntimeError variants and Rust ErrorKind differ")
     return {
         **{f"error.kind.{kind}": (4, None, fields) for kind, fields in variants},
@@ -156,7 +156,7 @@ def expected_rows():
 def references(identity):
     match identity.split("."):
         case ["error", "kind", _]:
-            return ["mah/bytecode/format.py::BUILTIN_TYPES_V4", "runtime/src/vm/error.rs::ErrorKind", PYTHON_VM, RUST_VM]
+            return ["mah/bytecode/format.py::BUILTIN_TYPES_V4", "runtime/src/contract.rs::ErrorKind", PYTHON_VM, RUST_VM]
         case ["error", "std", module, name]:
             path, _ = standard_error_types()[f"{module}.{name}"]
             return [f"{path}::{name}", PYTHON_VM, RUST_VM]

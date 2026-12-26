@@ -19,36 +19,7 @@ use std::fmt;
 
 use super::value::{demangle_text, Value};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ErrorKind {
-    DivisionByZero,
-    TypeMismatch,
-    NoSuchField,
-    NoSuchMethod,
-    ArgumentError,
-    IndexOutOfRange,
-    MatchFailed,
-    InputError,
-    Internal,
-}
-
-impl ErrorKind {
-    /// The `RuntimeError` variant name, exactly as `decode::RUNTIME_ERROR_VARIANTS`
-    /// spells it (docs/MAHC_FORMAT.md #4.1).
-    pub fn variant_name(self) -> &'static str {
-        match self {
-            ErrorKind::DivisionByZero => "DivisionByZero",
-            ErrorKind::TypeMismatch => "TypeMismatch",
-            ErrorKind::NoSuchField => "NoSuchField",
-            ErrorKind::NoSuchMethod => "NoSuchMethod",
-            ErrorKind::ArgumentError => "ArgumentError",
-            ErrorKind::IndexOutOfRange => "IndexOutOfRange",
-            ErrorKind::MatchFailed => "MatchFailed",
-            ErrorKind::InputError => "InputError",
-            ErrorKind::Internal => "Internal",
-        }
-    }
-}
+pub use crate::contract::ErrorKind;
 
 /// M45 (docs/_archive/contracts/M45_atomic.md #6.4): why a transaction's attempt is
 /// abandoned -- a conflict (run it again) or `retry` (wait for a change).
