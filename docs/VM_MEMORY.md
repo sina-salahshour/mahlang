@@ -77,6 +77,7 @@ Build separately to keep the default VM available for comparisons:
 cargo build --manifest-path runtime/Cargo.toml --release --features cycle-prototype --target-dir /tmp/codera/mah-prototype
 python3 -m tests.measure_retention
 MAH_VM=/tmp/codera/mah-prototype/release/mah-vm MAH_CYCLE_STATS=1 python3 -m tests.measure_retention
+MAH_VM=/tmp/codera/mah-prototype/release/mah-vm python3 -m tests.measure_retention --check-cycles
 ```
 
 `runtime/src/vm/cycles.rs` registers literal vectors and maps weakly. After
@@ -87,6 +88,12 @@ unreachable containers. Untracked edges count as external owners. This
 conservatively retains cycles through frames, closures, promises or other
 untracked objects. It does not cover containers created by natives or worker
 graph materialization. Small runs may finish before a pass.
+
+`--check-cycles` runs the two-worker workload three times. It checks the
+captured values and requires each worker to reclaim at least 38,976 of the
+40,000 objects in discarded cycles. This allows one unfinished 1,024-object
+batch per worker. The check measures the prototype's collection interval;
+it does not impose a latency or RSS threshold on different machines.
 
 Two workers each created 20,000 mutual cycles while retaining a captured
 cycle. Both builds returned the expected sum of 11. In two batches of three

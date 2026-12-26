@@ -534,8 +534,9 @@ containers; Python reclaimed the tracked objects after collection. The same
 document inventories roots, ownership and candidate safe points. The opt-in
 Rust `cycle-prototype` reclaims cycles among literal vectors and maps. The
 two-worker stress run preserved captures and reduced median peak RSS from
-40,660 to 7,784 KiB. Coverage of other object families and an agreed
-reclamation budget remain open.
+40,660 to 7,784 KiB. `tests.measure_retention --check-cycles` checks that
+each worker leaves at most one allocation interval of discarded containers.
+Coverage of other object families and a release budget remain open.
 
 ## Release order and definition of done
 
