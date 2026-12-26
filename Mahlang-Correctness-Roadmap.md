@@ -332,7 +332,7 @@ This currently raises division by zero, consistent with the [reference](https://
 
 - [x] False-and and true-or skip an RHS that increments a counter. The other paths call it exactly once.
 - [x] Existing eager operators retain side effects.
-- [ ] Add a nullable receiver guard using the strict-nullability narrowing behavior.
+- [x] Add a nullable receiver guard using the strict-nullability narrowing behavior.
 
 ### 5B. Operator precedence
 

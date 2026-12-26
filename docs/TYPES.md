@@ -196,6 +196,10 @@ Bind a lookup to a local and check it before using it as `T`. Reassignment
 invalidates the refinement. A call can also invalidate it when the
 variable can be reassigned from a closure. Use `Map.has(key)` when you
 need to distinguish a missing key from a key explicitly mapped to `none`.
+Lazy `&&` and `||` refine the right operand along the path that evaluates
+it. For example, `s != none && s.len() > 0` and `s == none || s.len() == 0`
+both call `len` only when `s` is present. A mutation on the right can
+invalidate that refinement before the body of an `if` runs.
 
 ```mah
 let scores: Map<String, Number?> = ["present": none, "score": 4]

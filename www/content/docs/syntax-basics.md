@@ -79,6 +79,8 @@ shares a level with `+`/`-`.
 - `&`/`|` evaluate **both** sides (no short-circuit) and return a Bool.
   `&&`/`||` are lazy: they return a Bool and skip the right side when the
   left side determines the result.
+  With strict nullability, `s != none && s.len() > 0` and
+  `s == none || s.len() == 0` both check `s` as present on the right.
 - `%` shares the `+`/`-` level for compatibility. Write
   `2 + (3 % 4)` when you mean the conventional grouping; it evaluates to `5`.
 - `+` with a String on either side concatenates, converting the other

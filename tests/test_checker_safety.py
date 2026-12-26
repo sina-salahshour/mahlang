@@ -98,6 +98,30 @@ class MatchCoverageTests(unittest.TestCase):
 
 
 class NullabilityTests(unittest.TestCase):
+    def test_lazy_guards_narrow_receivers_only_on_reachable_paths(self):
+        source = '''
+        fn nonempty(s: String?) -> Bool { s != none && s.len() > 0 }
+        fn empty(s: String?) -> Bool { s == none || s.len() == 0 }
+        fn fallback(s: String?) -> String { if s == none { s.unwrap_or("missing") } else { s } }
+        fn size(s: String?) -> Number {
+            if s != none && s.len() > 0 { s.len() } else { 0 }
+        }
+        print(nonempty(none), empty(none), size("abc"), fallback(none))
+        '''
+        self.assertEqual(messages(source, strict_nullability=True), [])
+        self.assertEqual(run_source(source), "false true 3 missing\n")
+        for expr in ("s != none & s.len() > 0", "s != none || s.len() > 0", "s == none && s.len() > 0"):
+            with self.subTest(expr=expr):
+                self.assertTrue(messages(f"fn test(s: String?) {{ {expr} }}", strict_nullability=True))
+
+    def test_lazy_guard_does_not_restore_a_mutated_receiver(self):
+        source = '''
+        let s: String? = "abc"
+        fn reset() { s = none; true }
+        if s != none && reset() { print(s.len()) }
+        '''
+        self.assertEqual(messages(source, strict_nullability=True), ["Check String? for none before calling 'len'"])
+
     def test_lookup_and_return_checks_are_opt_in(self):
         source = """
         let numbers: Vector<Number> = [1]

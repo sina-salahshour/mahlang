@@ -104,6 +104,9 @@ shares a level with `+`/`-`.
 - `&`/`|` evaluate **both** sides (no short-circuit) and return a Bool.
   `&&`/`||` return a Bool and skip the right side when the left side
   determines the result. All four operators use Mah truthiness.
+  With strict nullability, `s != none && s.len() > 0` checks `s` as
+  present on the right. Likewise, `s == none || s.len() == 0` only calls
+  `len` when `s` is present.
 - `%` shares the `+`/`-` level for compatibility. Write
   `2 + (3 % 4)` when you mean the conventional grouping; it evaluates to `5`.
 - `+` with a String on either side concatenates, converting the other side
@@ -1727,7 +1730,7 @@ test "not ready yet" {
   `for` bindings, labeled `break`/`continue`.
 - String formatting/interpolation (use `+`,
   `pad_start`, and friends).
-- `&&`, `||`, `+=`, `++`, ternary `?:`.
+- `+=`, `++`, ternary `?:`.
 - Type-checking trait-typed values, bounds, and the prelude's iterator methods (the checker skips these for now); classes/inheritance.
 - `*args` (use `...args`, see Rest parameters), rest parameters on an `extern fn`
   or with a default; only `print` takes any number of arguments without one.

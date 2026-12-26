@@ -1394,6 +1394,9 @@ class Checker:
             self._infer_receiver(receiver, expr.method)
             receiver = prune(receiver)
         sig = self._method_sig(receiver, expr.method)
+        if sig is None and self.u.strict_nullability and is_con(receiver, "None"):
+            # `none` is the unit variant of Option and supports its methods.
+            sig = self._method_sig(TCon("Option", [self._fresh()]), expr.method)
         if sig is None and isinstance(receiver, TCon) and receiver.name in self.structs:
             if expr.method in self.structs[receiver.name].fields:
                 # A closure stored in a field: `p.f()`.
@@ -1401,6 +1404,10 @@ class Checker:
                 self.field_types[expr.position] = (receiver, field)
                 return self._apply_callee(prune(field), expr.args, expr.kwargs, expr.position)
         if sig is None:
+            if self.u.strict_nullability and is_con(receiver, "None"):
+                self._error(expr.position, f"None has no method '{expr.method}'")
+                self._check_args_only(expr.args, expr.kwargs)
+                return _recovery()
             if isinstance(receiver, TUnknown) and receiver.kind != "unchecked":
                 if receiver.kind != "recovery":
                     self._raise_unknown(expr.position)
@@ -1764,9 +1771,12 @@ class Checker:
         return t
 
     def _check_binary(self, expr: Binary):
+        op, short_value = expr.dispatch()
+        if short_value is not None:
+            self.narrowed = self._common_refinements(self._condition_paths(expr))
+            return BOOL
         lhs = self._check_expr(expr.lhs)
         rhs = self._check_expr(expr.rhs)
-        op, _ = expr.dispatch()
         if op in ("and", "or", "eq", "neq"):
             return BOOL
         if op in _ARITH_OPS:
@@ -2192,18 +2202,33 @@ class Checker:
                 return TUnknown("implicit", position, "the branches' values")
         return nullable(result) if has_none else prune(result)
 
+    def _condition_paths(self, cond):
+        """Check each operand once and return refinements for true and false exits."""
+        short_value = cond.dispatch()[1] if isinstance(cond, Binary) else None
+        if short_value is not None:
+            left_true, left_false = self._condition_paths(cond.lhs)
+            self.narrowed = left_false if short_value else left_true
+            right_true, right_false = self._condition_paths(cond.rhs)
+            if short_value:
+                return self._common_refinements([left_true, right_true]), right_false
+            return right_true, self._common_refinements([left_false, right_false])
+        self._check_expr(cond)
+        after = self.narrowed.copy()
+        self._narrow_absence_test(cond, truth=True)
+        true_path = self.narrowed
+        self.narrowed = after
+        self._narrow_absence_test(cond, truth=False)
+        return true_path, self.narrowed
+
     def _check_if(self, expr: IfStmt, hint, used: bool):
         types, paths = [], []
         for cond, block in ((expr.cond, expr.then), *expr.elifs):
-            self._check_expr(cond)
-            next_path = self.narrowed.copy()
-            self._narrow_absence_test(cond, truth=True)
+            self.narrowed, next_path = self._condition_paths(cond)
             t = self._check_block(block, hint)
             types.append(t)
             if not is_con(prune(t), "Never"):
                 paths.append(self.narrowed)
             self.narrowed = next_path
-            self._narrow_absence_test(cond, truth=False)
         if expr.else_ is not None:
             types.append(self._check_block(expr.else_, hint))
         else:
