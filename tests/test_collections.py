@@ -74,6 +74,16 @@ class ParsingTests(unittest.TestCase):
 
 
 class VectorTests(unittest.TestCase):
+    def test_structural_formatting_marks_cycles_but_repeats_shared_children(self):
+        self.assertEqual(
+            run_source("let v = []\nv.push(v)\nprint(v)\n"),
+            "[<cycle>]\n",
+        )
+        self.assertEqual(
+            run_source("let child = [1]\nprint([child, child])\n"),
+            "[[1], [1]]\n",
+        )
+
     def test_literal_print_and_len(self):
         self.assertEqual(run_source("let v = [1, 2, 3]\nprint(v, v.len(), [], [].len())"), "[1, 2, 3] 3 [] 0\n")
 

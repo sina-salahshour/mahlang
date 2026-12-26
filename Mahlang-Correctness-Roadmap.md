@@ -483,6 +483,12 @@ The Python VM reported a maximum recursion depth error. This example demonstrate
 - [ ] A self-referential vector renders a bounded result such as `[<cycle>]`. Shared acyclic children render normally twice.
 - [ ] A written memory model identifies roots and safe collection points. Stress tests preserve live captures and demonstrate reclamation of unreachable cycles within an agreed budget.
 
+Initial cycle-formatting fix: both Python and Rust structural formatting now
+track composite identities on the active formatting path and emit
+`<cycle>` on re-entry. A regression covers a self-referential vector and
+shared acyclic children. Depth/output limits, JSON cycle rejection, memory
+retention measurements, and an ownership model remain open.
+
 ## Release order and definition of done
 
 **First corrective release.** Merge the highlighter repair, evaluation fixes, indexing checks and diagnostic improvements as separate changes. Document any newly reported type errors and the side-effect behavior changes. Recompile existing source fixtures because old bytecode already contains the earlier evaluation order.

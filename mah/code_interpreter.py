@@ -1467,19 +1467,34 @@ def _execute_with(
             raise MahThrow(value)
         return value
 
+    formatting_path: set[int] = set()
+
     def to_str(val) -> str:
-        entry = method_table.get((type_name_of(val), "to_string"))
-        target = entry["traits"].get("Printable") if entry else None
-        if target is not None and isinstance(target[0], Closure):
-            result = invoke_sync(target[0], [val], "to_string")
-            if not isinstance(result, str):
-                raise MahRuntimeError(
-                    f"Printable.to_string for '{type_name_of(val)}' must return a String, got "
-                    f"{type_name_of(result)}",
-                    kind="TypeMismatch",
-                )
-            return result
-        return _format_value(val, to_str)
+        # Only structural values can recursively contain themselves. Track
+        # the active path (not every object seen during the top-level call),
+        # so shared acyclic children still format normally at each occurrence.
+        composite = isinstance(val, (EnumInstance, StructInstance, VectorValue, MapValue))
+        identity = id(val)
+        if composite and identity in formatting_path:
+            return "<cycle>"
+        if composite:
+            formatting_path.add(identity)
+        try:
+            entry = method_table.get((type_name_of(val), "to_string"))
+            target = entry["traits"].get("Printable") if entry else None
+            if target is not None and isinstance(target[0], Closure):
+                result = invoke_sync(target[0], [val], "to_string")
+                if not isinstance(result, str):
+                    raise MahRuntimeError(
+                        f"Printable.to_string for '{type_name_of(val)}' must return a String, got "
+                        f"{type_name_of(result)}",
+                        kind="TypeMismatch",
+                    )
+                return result
+            return _format_value(val, to_str)
+        finally:
+            if composite:
+                formatting_path.remove(identity)
 
     def schedule_timer(delay_seconds: float, promise: PromiseInstance) -> None:
         heapq.heappush(timers, (time.monotonic() + delay_seconds, next(timer_seq), promise))

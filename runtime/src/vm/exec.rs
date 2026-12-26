@@ -565,6 +565,10 @@ pub struct Vm<'p> {
     debug: Option<&'p super::link::DebugIndex>,
     pub names: BuiltinTypeNames,
     pub(super) method_table: HashMap<(Rc<str>, Rc<str>), MethodEntry>,
+    /// Composite identities currently being formatted. This is an active
+    /// recursion path, not a global visited set: shared acyclic children must
+    /// print once at each occurrence.
+    formatting_path: std::collections::HashSet<usize>,
     /// M41b: the decorators `decorate` stored this run, by target
     /// `(kind, a, b)` (`b` is 0 for kinds 0 and 2), each a Vector.
     pub(super) decorators: HashMap<(u64, usize, usize), Value>,
@@ -1370,6 +1374,26 @@ impl<'p> Vm<'p> {
     }
 
     pub fn to_str(&mut self, val: &Value) -> RResult<String> {
+        let identity = match val {
+            Value::Struct(data) => Some(Rc::as_ptr(data) as usize),
+            Value::Enum(data) => Some(Rc::as_ptr(data) as usize),
+            Value::Vector(data) => Some(Rc::as_ptr(data) as usize),
+            Value::Map(data) => Some(Rc::as_ptr(data) as usize),
+            _ => None,
+        };
+        if let Some(identity) = identity {
+            if !self.formatting_path.insert(identity) {
+                return Ok("<cycle>".to_string());
+            }
+        }
+        let result = self.to_str_inner(val);
+        if let Some(identity) = identity {
+            self.formatting_path.remove(&identity);
+        }
+        result
+    }
+
+    fn to_str_inner(&mut self, val: &Value) -> RResult<String> {
         let tname = type_name_of(val, &self.names);
         let target: Option<Callable> = self
             .method_table
@@ -2521,6 +2545,7 @@ fn new_vm<'p>(
         debug: linked.debug.as_ref(),
         names,
         method_table,
+        formatting_path: std::collections::HashSet::new(),
         decorators: HashMap::new(),
         hook_types: HashMap::new(),
         hook_params: HashMap::new(),
