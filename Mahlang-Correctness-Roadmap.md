@@ -424,6 +424,17 @@ The [test helpers](https://github.com/sina-salahshour/mahlang/blob/2fd9b45171135
 
 Additional properties for generated tests include formatter idempotence, program behavior before and after formatting, and semantic equivalence after bytecode encode/decode. Restrict `x + 0 == x` and `x * 1 == x` to values exactly representable in the chosen arithmetic context. Exclude programs that intentionally observe formatting or source locations from output-equivalence checks.
 
+Initial harness slice: `tests/conformance/cases.json` records evaluation,
+defer/return, numeric-error, and parser-diagnostic fixtures with written
+expectations. `tests/test_conformance.py` runs the same fixtures on Python
+and Rust through the normal `make test` and `make test-rust` paths. LLVM
+execution without fallback is wired for the evaluation fixture through
+`runtime-llvm/tests/smoke.py`. The conformance test also generates 40
+bounded integer programs with seed `0xC0FFEE`, checks them against an
+independent arithmetic oracle, and verifies format idempotence and behavior
+before and after formatting. Full inventory coverage, generated shrinking,
+and per-backend report metadata remain open.
+
 - [ ] Every original bug has a named regression or tooling test. CI publishes per-backend pass, fail and skip counts.
 - [ ] A deliberately incorrect expected value fails the harness even when every VM agrees.
 

@@ -1,0 +1,43 @@
+[
+  {
+    "id": "evaluation.capture_before_later_call",
+    "stage": "runtime",
+    "llvm_no_fallback": true,
+    "source": "let x = 1\nfn bump() { x = 9; 2 }\nprint(x + bump())\n",
+    "expected": {
+      "status": 0,
+      "stdout": "3\n",
+      "error": null
+    }
+  },
+  {
+    "id": "cleanup.capture_return_before_defer",
+    "stage": "runtime",
+    "source": "fn example() { let x = 1; defer { x = 2 }; return x }\nprint(example())\n",
+    "expected": {
+      "status": 0,
+      "stdout": "1\n",
+      "error": null
+    }
+  },
+  {
+    "id": "decimal.exact_negation_and_power_errors",
+    "stage": "runtime",
+    "source": "let n = 12345678901234567890123456789\nprint(-(-n) == n)\nprint(try { 0 ** 0 } catch { e: RuntimeError => { e.message } })\n",
+    "expected": {
+      "status": 0,
+      "stdout": "true\nUndefined operation: 0 ** 0\n",
+      "error": null
+    }
+  },
+  {
+    "id": "parser.missing_expression_reports_location",
+    "stage": "compile_error",
+    "source": "print(\n",
+    "expected": {
+      "status": 1,
+      "diagnostic_category": "ParseError",
+      "diagnostic": "Invalid syntax '<EOF,'$'>' at position #2:1"
+    }
+  }
+]

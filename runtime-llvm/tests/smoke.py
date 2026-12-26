@@ -1,6 +1,7 @@
 """Compatibility checks for the standalone LLVM runtime."""
 
 import os
+import json
 from pathlib import Path
 import re
 import shutil
@@ -91,6 +92,18 @@ class BackendSmokeTests(unittest.TestCase):
                         (result.returncode, result.stdout, result.stderr),
                         (int(error is not None), expected, stderr),
                     )
+
+    def test_named_conformance_fixtures_without_fallback(self):
+        fixtures = ROOT / "tests/conformance/cases.json"
+        cases = json.loads(fixtures.read_text(encoding="utf-8"))
+        for case in cases:
+            if not case.get("llvm_no_fallback"):
+                continue
+            with self.subTest(case=case["id"]):
+                self.compare_direct_runners(
+                    compile_to_bytes(text=case["source"]),
+                    case["expected"]["stdout"].encode(),
+                )
 
     def test_native_calls_with_current_debug_and_release_bytecode(self):
         source = """

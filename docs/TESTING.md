@@ -32,6 +32,15 @@ useful while iterating on one area.
   refactors of resolve.py/codegen.py that don't change behavior).
 - `tests/test_examples.py` — golden-output tests for everything under
   `examples/`.
+- `tests/conformance/cases.json` and `tests/test_conformance.py` — named,
+  deterministic source fixtures with written runtime or compile-diagnostic
+  expectations. `make test` checks them on Python; `make test-rust` checks
+  the same fixtures on Rust. Keep the fixture's expected result independent
+  of another VM's output. The suite also runs fixed-seed bounded arithmetic
+  generation against a separate oracle and checks formatting and runtime
+  behavior before and after formatting. LLVM fixtures marked
+  `llvm_no_fallback` run through all available direct runners in the LLVM
+  smoke suite.
 - `mah/std/*.test.mh` (M28) — the standard library's own tests, written in
   Mah with `std:test` and run by `mah test` (`mah test --file
   mah/std/math.test.mh`). `tests/test_stdlib.py` runs every one of them on
