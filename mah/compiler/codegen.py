@@ -1409,24 +1409,24 @@ class Codegen:
             self.buf.emit((op, src, None, tmp))
             return tmp
         if isinstance(expr, Binary):
-            if expr.op in ("and_then", "or_else"):
+            op, short_value = expr.dispatch()
+            if short_value is not None:
                 left = self._gen_value(expr.lhs, preserve=True)
                 result = self._temp()
-                short_value = expr.op == "or_else"
                 self.buf.emit(("ld", short_value, None, result))
                 condition = left
-                if expr.op == "or_else":
+                if short_value:
                     condition = self._temp()
                     self.buf.emit(("not", left, None, condition))
                 branch = self.buf.emit(("jmpf", condition, None, None))
                 right = self.gen_expr(expr.rhs)
-                self.buf.emit(("and" if expr.op == "and_then" else "or", left, right, result))
+                self.buf.emit((op, left, right, result))
                 self.buf.emit(("jmpf", condition, None, self.buf.code_pointer), address=branch)
                 return result
             left = self._gen_value(expr.lhs, preserve=not self._is_simple_expr(expr.rhs))
             right = self.gen_expr(expr.rhs)
             tmp = self._temp()
-            self.buf.emit((expr.op, left, right, tmp))
+            self.buf.emit((op, left, right, tmp))
             return tmp
         if isinstance(expr, Call):
             if expr.builtin == "input":

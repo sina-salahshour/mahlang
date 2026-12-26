@@ -462,6 +462,9 @@ families remain open. `MethodCall.dynamic_operands()` now shares receiver
 selection across the checker and ordinary, detached and spread lowering.
 Bytecode matched on the same examples and six method-call programs; the six
 also retained their checker results.
+`Binary.dispatch()` shares the eager operation and short-circuit result
+between checking and lowering. Four eager and lazy operator programs
+matched the previous bytecode and checker results.
 
 ### 8B. Share machine-readable definitions
 

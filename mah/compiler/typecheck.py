@@ -1764,8 +1764,8 @@ class Checker:
     def _check_binary(self, expr: Binary):
         lhs = self._check_expr(expr.lhs)
         rhs = self._check_expr(expr.rhs)
-        op = expr.op
-        if op in ("and", "or", "and_then", "or_else", "eq", "neq"):
+        op, _ = expr.dispatch()
+        if op in ("and", "or", "eq", "neq"):
             return BOOL
         if op in _ARITH_OPS:
             self._expect(lhs, NUMBER, expr.lhs.position, f"in the left operand of '{op}'")

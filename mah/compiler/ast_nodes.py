@@ -218,6 +218,14 @@ class Binary:
     rhs: object
     position: int
 
+    def dispatch(self) -> tuple[str, Optional[bool]]:
+        """Return the eager operation and, for lazy logic, the short-circuit result."""
+        if self.op == "and_then":
+            return "and", False
+        if self.op == "or_else":
+            return "or", True
+        return self.op, None
+
 
 @dataclass
 class Call:
