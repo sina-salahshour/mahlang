@@ -61,6 +61,14 @@ class VsCodeGrammarTests(unittest.TestCase):
 
 
 class TreeSitterGrammarTests(unittest.TestCase):
+    def test_lazy_operators_are_generated_and_highlighted_as_single_tokens(self):
+        nodes = json.loads(_read("syntax-highlight", "src", "node-types.json"))
+        highlights = _read("syntax-highlight", "queries", "mah", "highlights.scm")
+        for op in ("&&", "||"):
+            with self.subTest(op=op):
+                self.assertIn({"type": op, "named": False}, nodes)
+                self.assertIn(f'"{op}" @operator', highlights)
+
     def test_grammar_has_atomic_expr_and_no_lock_expr(self):
         source = _read("syntax-highlight", "grammar.js")
         self.assertIn("atomic_expr: ($) => seq(\"atomic\", field(\"body\", $.block))", source)

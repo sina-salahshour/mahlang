@@ -19,6 +19,7 @@ test("Mah scopes contextual keywords, identifiers, strings and comments", async 
       '"atomic retry"',
       "# atomic retry",
       "fn f() throws Error { try {} catch {} }",
+      "a && b || c & d | e",
     ];
     const { tokens } = highlighter.codeToTokens(source.join("\n"), {
       lang: "mah",
@@ -41,6 +42,7 @@ test("Mah scopes contextual keywords, identifiers, strings and comments", async 
     expect(textWithScope(3, "string.quoted.double.mah")).toContain("atomic retry");
     expect(textWithScope(4, "comment.line.number-sign.mah")).toBe(source[4]);
     expect(textWithScope(5, keyword)).toBe("throws try catch");
+    expect(textWithScope(6, "keyword.operator.mah")).toBe("&& || & |");
   } finally {
     highlighter.dispose();
   }

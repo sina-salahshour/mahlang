@@ -76,7 +76,7 @@ export const mahLanguage: LanguageRegistration = {
     },
     operators: {
       name: "keyword.operator.mah",
-      match: "(?:\\.\\.=|\\.\\.|==|!=|<=|>=|//|\\*\\*|[+*/%<>=!&|\\-])",
+      match: "(?:\\.\\.=|\\.\\.|==|!=|<=|>=|//|\\*\\*|&&|\\|\\||[+*/%<>=!&|\\-])",
     },
     punctuation: {
       name: "punctuation.mah",
