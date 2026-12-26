@@ -81,13 +81,13 @@ such as `reflect.type_of(value) == Number`.
 ## Operators
 
 Precedence, loosest to tightest. Note the unusual rules: ranges bind
-loosest of all, `&`/`|` share one level, and `%` shares a level with
-`+`/`-`.
+loosest of all, eager `&`/`|` and lazy `&&`/`||` share one level, and `%`
+shares a level with `+`/`-`.
 
 | level | operators | associativity |
 |---|---|---|
 | 0 | `..` `..=` (ranges) | not chainable: `1..n + 1` is `1..(n + 1)` |
-| 1 | `&` (and), `\|` (or) | left, same level: `a \| b & c` is `(a \| b) & c` |
+| 1 | `&` (eager and), `\|` (eager or), `&&` (lazy and), `||` (lazy or) | left, same level |
 | 2 | `==` `!=` `<` `>` `<=` `>=` | left |
 | 3 | `+` `-` `%` | left: `1 + 6 % 4` is `(1 + 6) % 4` = `3` |
 | 4 | `*` `/` `//` | left |
@@ -96,10 +96,11 @@ loosest of all, `&`/`|` share one level, and `%` shares a level with
 | 7 | `x.field`, `x.method()`, `x[key]` | postfix, left to right: `m["k"].len()` |
 
 - `!x` is `true` when `x` is falsy (see Truthiness) and `false` otherwise.
-  There is no `&&` or `||`: use `&` and `|`.
 - `<`, `>`, `<=`, `>=` compare two Numbers or two Strings; anything else is
   a runtime error.
 - `&`/`|` evaluate **both** sides (no short-circuit) and return a Bool.
+  `&&`/`||` return a Bool and skip the right side when the left side
+  determines the result. All four operators use Mah truthiness.
 - `+` with a String on either side concatenates, converting the other side
   to text: `"n = " + 5` is `"n = 5"`. `"ab" * 3` is `"ababab"`.
 - `//` truncates toward zero; `%` takes the sign of the left operand.

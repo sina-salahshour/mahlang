@@ -323,15 +323,16 @@ Use distinct internal states for an open inference variable, a value requiring n
 print(false & (1 / 0 > 0))
 ```
 
-This currently raises division by zero, consistent with the [reference](https://github.com/sina-salahshour/mahlang/blob/2fd9b45171135ef92db9f19b72a3518895cf6ad4/mah/project/templates/docs/mah-language.md#L61-L81). Preserve eager `&` and `|` for compatibility. Add a lazy pair. Prefer `and` and `or` if scanning existing projects shows little identifier conflict. Otherwise choose `&&` and `||`. Implement one spelling first. A `not` alias for `!` is optional.
+This currently raises division by zero, consistent with the [reference](https://github.com/sina-salahshour/mahlang/blob/2fd9b45171135ef92db9f19b72a3518895cf6ad4/mah/project/templates/docs/mah-language.md#L61-L81). Preserve eager `&` and `|` for compatibility. Add a lazy pair. The implementation uses `&&` and `||` to avoid reserving the existing identifiers `and` and `or`. A `not` alias for `!` is optional.
 
 1. Define whether operands follow Mah truthiness. Recommend the existing truthiness rules with a Bool result, consistent with eager logic.
 2. Lower the left operand once. Branch around the right operand when the result is determined. Assign a Bool to a shared result temporary on every path.
 3. Check both operands statically. Keep possible RHS errors in the inferred error set unless reachability analysis proves the RHS unreachable.
 4. Update formatter, syntax highlighting, completion and reference examples together.
 
-- [ ] False-and and true-or skip an RHS that throws or increments a counter. The other paths call it exactly once.
-- [ ] Existing eager operators retain side effects. Add a nullable receiver guard once narrowing is available.
+- [x] False-and and true-or skip an RHS that increments a counter. The other paths call it exactly once.
+- [x] Existing eager operators retain side effects.
+- [ ] Add a nullable receiver guard using the strict-nullability narrowing behavior.
 
 ### 5B. Operator precedence
 

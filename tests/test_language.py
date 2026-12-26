@@ -24,6 +24,29 @@ class BooleanTests(unittest.TestCase):
             run_source('let a = true\nif a { print("yes") }'), "yes\n"
         )
 
+    def test_lazy_logical_operators_skip_or_evaluate_rhs(self):
+        src = '''
+        let count = 0
+        fn rhs() { count = count + 1; return true }
+        print(false && rhs())
+        print(true || rhs())
+        print(count)
+        print(true && rhs())
+        print(false || rhs())
+        print(count)
+        '''
+        self.assertEqual(run_source(src).split(), ["false", "true", "0", "true", "true", "2"])
+
+    def test_eager_logical_operators_remain_eager(self):
+        src = '''
+        let count = 0
+        fn rhs() { count = count + 1; return true }
+        print(false & rhs())
+        print(true | rhs())
+        print(count)
+        '''
+        self.assertEqual(run_source(src).split(), ["false", "true", "2"])
+
 
 class PrecedenceTests(unittest.TestCase):
     def test_unary_minus_binds_looser_than_pow(self):

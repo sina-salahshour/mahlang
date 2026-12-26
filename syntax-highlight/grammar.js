@@ -684,7 +684,7 @@ module.exports = grammar({
 
     binary_expr: ($) =>
       choice(
-        prec.left(PREC.OR_AND, seq($.expr, choice("&", "|"), $.expr)),
+        prec.left(PREC.OR_AND, seq($.expr, choice("&", "|", "&&", "||"), $.expr)),
         prec.left(
           PREC.COMPARE,
           seq($.expr, choice("==", "!=", "<", ">", "<=", ">="), $.expr),

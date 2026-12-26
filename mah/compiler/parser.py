@@ -1904,10 +1904,13 @@ class Parser:
 
     def _parse_or_and(self):
         left = self._parse_compare()
-        while self.current.type in (TokenType.OR, TokenType.AND):
+        while self.current.type in (TokenType.OR, TokenType.AND, TokenType.OR_ELSE, TokenType.AND_THEN):
             op_tok = self.advance()
             right = self._parse_compare()
-            op = "or" if op_tok.type is TokenType.OR else "and"
+            op = {
+                TokenType.OR: "or", TokenType.AND: "and",
+                TokenType.OR_ELSE: "or_else", TokenType.AND_THEN: "and_then",
+            }[op_tok.type]
             left = Binary(op=op, lhs=left, rhs=right, position=op_tok.position)
         return left
 

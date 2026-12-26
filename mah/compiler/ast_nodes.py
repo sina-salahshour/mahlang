@@ -213,7 +213,7 @@ class Unary:
 
 @dataclass
 class Binary:
-    op: str  # "+" "-" "*" "/" "//" "%" "**" "eq" "neq" "lt" "gt" "and" "or"
+    op: str  # arithmetic/comparison, eager "and"/"or", lazy "and_then"/"or_else"
     lhs: object
     rhs: object
     position: int

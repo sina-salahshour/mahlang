@@ -83,6 +83,11 @@ class PrecedenceTests(unittest.TestCase):
         self.assertIsInstance(expr.operand, Binary)  # negates the whole `2 ** 2`
         self.assertEqual(expr.operand.op, "**")
 
+    def test_lazy_and_or_share_eager_logical_precedence(self):
+        expr = parse_expr("a || b && c")
+        self.assertEqual(expr.op, "and_then")
+        self.assertEqual(expr.lhs.op, "or_else")
+
 
 class FnDesugaringTests(unittest.TestCase):
     def test_named_fn_statement_desugars_to_let_of_fn_expr(self):

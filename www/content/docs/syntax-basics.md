@@ -56,13 +56,13 @@ ASCII digits.
 ## Operators
 
 Precedence, loosest to tightest. Note the unusual rules: ranges bind
-loosest of all, `&`/`|` share one level, and `%` shares a level with
-`+`/`-`.
+loosest of all, eager `&`/`|` and lazy `&&`/`||` share one level, and `%`
+shares a level with `+`/`-`.
 
 | level | operators | associativity |
 |---|---|---|
 | 0 | `..` `..=` (ranges) | not chainable: `1..n + 1` is `1..(n + 1)` |
-| 1 | `&` (and), `\|` (or) | left, same level: `a \| b & c` is `(a \| b) & c` |
+| 1 | `&` (eager and), `\|` (eager or), `&&` (lazy and), `||` (lazy or) | left, same level |
 | 2 | `==` `!=` `<` `>` `<=` `>=` | left |
 | 3 | `+` `-` `%` | left: `1 + 6 % 4` is `(1 + 6) % 4` = `3` |
 | 4 | `*` `/` `//` | left |
@@ -70,11 +70,12 @@ loosest of all, `&`/`|` share one level, and `%` shares a level with
 | 6 | `**` | right: `-2 ** 2` is `-(2 ** 2)` = `-4` |
 | 7 | `x.field`, `x.method()`, `x[key]` | postfix, left to right: `m["k"].len()` |
 
-- `!x` is `true` when `x` is falsy and `false` otherwise. There is no
-  `&&` or `||`: use `&` and `|`.
+- `!x` is `true` when `x` is falsy and `false` otherwise.
 - `<`, `>`, `<=`, `>=` compare two Numbers or two Strings; anything else
   is a runtime error.
 - `&`/`|` evaluate **both** sides (no short-circuit) and return a Bool.
+  `&&`/`||` are lazy: they return a Bool and skip the right side when the
+  left side determines the result.
 - `+` with a String on either side concatenates, converting the other
   side to text: `"n = " + 5` is `"n = 5"`. `"ab" * 3` is `"ababab"`.
 - `//` truncates toward zero; `%` takes the sign of the left operand.
@@ -154,7 +155,7 @@ let none_found = for let n in 1..3 { if n > 5 { break n } }  # none
 
 ## What's not there (on purpose)
 
-Tuples, sets, `&&`/`||`, `+=`/`++`, ternary `?:`, C-style `for`,
+Tuples, sets, `+=`/`++`, ternary `?:`, C-style `for`,
 labeled `break`/`continue`, and exceptions/`try` don't exist. See each
-topic page for what a construct is replaced with (e.g. `&`/`|` instead
-of `&&`/`||`, `match` instead of `try`).
+topic page for what a construct is replaced with (e.g. `match` instead
+of `try`).

@@ -58,6 +58,8 @@ class TokenType(Enum):
     BANG = "!"
     AND = "&"
     OR = "|"
+    AND_THEN = "&&"
+    OR_ELSE = "||"
     # keywords
     LET = "let"
     PRINT = "print"
@@ -156,6 +158,8 @@ _SINGLE_CHAR = {
 }
 
 _TWO_CHAR = {
+    "&&": TokenType.AND_THEN,
+    "||": TokenType.OR_ELSE,
     "**": TokenType.POW,
     "//": TokenType.TRUEDIV,
     "==": TokenType.EQ,
