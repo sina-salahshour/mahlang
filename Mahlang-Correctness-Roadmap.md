@@ -489,7 +489,11 @@ track composite identities on the active formatting path and emit
 shared acyclic children. Structural display raises `RuntimeError.ArgumentError`
 above 64 nested values or 1 MiB of UTF-8 per value. The existing `std:json`
 serializer rejects cycles with `JsonError.Shape` (see `mah/std/json.test.mh`).
-Memory retention measurements and an ownership model remain open.
+`python3 -m tests.measure_retention` measures repeated requests. The baseline
+in `docs/VM_MEMORY.md` shows the largest Rust RSS growth for mutually linked
+containers; Python reclaimed the tracked objects after collection. The same
+document inventories roots, ownership and candidate safe points. A collector
+prototype and a reclamation budget remain open.
 
 ## Release order and definition of done
 
