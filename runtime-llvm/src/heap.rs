@@ -82,6 +82,11 @@ impl Default for Heap {
     }
 }
 
+struct DisplayPath {
+    active: Vec<usize>,
+    start: usize,
+}
+
 impl Heap {
     pub(crate) fn allocate_decimal(
         &mut self,
@@ -534,7 +539,8 @@ impl Heap {
         value: &ScalarValue,
         output: &mut String,
     ) -> Option<()> {
-        self.write_value_at(program, value, output, &mut Vec::new())
+        let mut path = DisplayPath { active: Vec::new(), start: output.len() };
+        self.write_value_at(program, value, output, &mut path)
     }
 
     fn write_value_at(
@@ -542,10 +548,15 @@ impl Heap {
         program: &Program,
         value: &ScalarValue,
         output: &mut String,
-        path: &mut Vec<usize>,
+        path: &mut DisplayPath,
     ) -> Option<()> {
         use std::fmt::Write as _;
 
+        // Let the reference VM report display-limit errors. Stop traversing
+        // shared children as soon as the current value exceeds its budget.
+        if output.len() - path.start > 1 << 20 {
+            return None;
+        }
         let type_name = self.dispatch_type(program, value)?;
         if self.methods.overrides_printable(type_name) {
             return None;
@@ -587,10 +598,14 @@ impl Heap {
             _ => {}
         }
         let index = handle_index(value)?;
-        if path.len() == 128 || path.contains(&index) {
+        if path.active.contains(&index) {
+            output.push_str("<cycle>");
+            return Some(());
+        }
+        if path.active.len() >= 64 {
             return None;
         }
-        path.push(index);
+        path.active.push(index);
         match object {
             Object::Enum {
                 type_index: 0,
@@ -672,8 +687,8 @@ impl Heap {
             }
             _ => return None,
         }
-        path.pop();
-        Some(())
+        path.active.pop();
+        (output.len() - path.start <= 1 << 20).then_some(())
     }
 
     fn write_fields(
@@ -682,7 +697,7 @@ impl Heap {
         names: &[usize],
         fields: &[ScalarValue],
         output: &mut String,
-        path: &mut Vec<usize>,
+        path: &mut DisplayPath,
     ) -> Option<()> {
         output.push_str(" { ");
         for (index, (&name, field)) in names.iter().zip(fields).enumerate() {

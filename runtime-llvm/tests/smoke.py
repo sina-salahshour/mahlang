@@ -108,6 +108,16 @@ class BackendSmokeTests(unittest.TestCase):
                     error=f"RuntimeError: {error}\n".encode() if error else None,
                 )
 
+    def test_display_limits_preserve_reference_errors(self):
+        for source, message in (
+            ("let v = []\nfor let i in 0..64 { v = [v] }\nprint(v)", "Display exceeds 64 nested values"),
+            ("let v = [1]\nfor let i in 0..24 { v = [v, v] }\nprint(v)", "Display exceeds 1048576 UTF-8 bytes"),
+        ):
+            with self.subTest(message=message):
+                result = self.compare(compile_to_bytes(text=source))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message.encode(), result.stderr)
+
     def test_native_calls_with_current_debug_and_release_bytecode(self):
         source = """
 fn choose(flag, n) {

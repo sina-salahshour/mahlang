@@ -428,7 +428,7 @@ Initial harness slice: `tests/conformance/cases.json` records evaluation,
 defer/return, numeric-error, and parser-diagnostic fixtures with written
 expectations. `tests/test_conformance.py` runs the same fixtures on Python
 and Rust through the normal `make test` and `make test-rust` paths. LLVM
-execution without fallback is wired for six fixtures through
+execution without fallback is wired for seven fixtures through
 `runtime-llvm/tests/smoke.py`. The conformance test also generates 40
 bounded integer programs with seed `0xC0FFEE`, checks them against an
 independent arithmetic oracle, and verifies format idempotence and behavior
@@ -522,11 +522,12 @@ The Python VM reported a maximum recursion depth error. This example demonstrate
 - [x] A self-referential vector renders a bounded result such as `[<cycle>]`. Shared acyclic children render normally twice.
 - [ ] A written memory model identifies roots and safe collection points. Stress tests preserve live captures and demonstrate reclamation of unreachable cycles within an agreed budget.
 
-Initial cycle-formatting fix: both Python and Rust structural formatting now
+Python, Rust and LLVM structural formatting now
 track composite identities on the active formatting path and emit
 `<cycle>` on re-entry. A regression covers a self-referential vector and
 shared acyclic children. Structural display raises `RuntimeError.ArgumentError`
-above 64 nested values or 1 MiB of UTF-8 per value. The existing `std:json`
+above 64 nested values or 1 MiB of UTF-8 per value. LLVM delegates those
+limit errors to the Rust fallback. The existing `std:json`
 serializer rejects cycles with `JsonError.Shape` (see `mah/std/json.test.mh`).
 `python3 -m tests.measure_retention` measures repeated requests. The baseline
 in `docs/VM_MEMORY.md` shows the largest Rust RSS growth for mutually linked

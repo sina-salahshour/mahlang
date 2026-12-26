@@ -32,6 +32,7 @@
   },
   {
     "id": "display.cycle_and_shared_children",
+    "llvm_no_fallback": true,
     "stage": "runtime",
     "source": "let v = []\nv.push(v)\nlet child = [1]\nprint(v, [child, child])\n",
     "expected": {
