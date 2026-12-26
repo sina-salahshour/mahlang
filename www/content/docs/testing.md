@@ -100,3 +100,16 @@ assert_eq failed at src/calc.test.mh:8
 
 The exit code is 1 if any test failed (or a test file doesn't compile),
 so `mah test` works as a CI step.
+
+## Testing Mah itself
+
+The [Mahlang repository on GitHub](https://github.com/sina-salahshour/mahlang)
+includes a [correctness roadmap](https://github.com/sina-salahshour/mahlang/blob/main/Mahlang-Correctness-Roadmap.md)
+and [named regression cases](https://github.com/sina-salahshour/mahlang/blob/main/tests/conformance/cases.json).
+Each case specifies the expected output or diagnostic. This catches a bug
+even when every runtime produces the same wrong result.
+
+From a checkout, run `python3 -m tests.conformance_report` to compare the
+Python, Rust and LLVM runtimes. Build the native runners with `make vm` and
+`make llvm` for full coverage. The report counts unavailable runners and cases
+that need LLVM fallback as skips.
