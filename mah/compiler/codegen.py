@@ -260,6 +260,7 @@ from .ast_nodes import (
     Unary,
     WhileStmt,
     WildcardPat,
+    opens_defer_scope,
 )
 from .index_ops import index_read, index_write
 from .iteration import Iteration
@@ -479,10 +480,7 @@ class Codegen:
         # block's own `stmts` -- push/drain a defer scope only when a
         # top-level `defer` is directly present, so a top-level defer
         # correctly runs at program end, right before the halt sentinel.
-        has_defer = any(isinstance(s, DeferStmt) for s in stmts)
-        if has_defer:
-            self.buf.emit(("deferpush", None, None, None))
-            self._defer_depth += 1
+        boundary = self._enter_scope(stmts)
         last_position = 0
         for stmt in stmts:
             position = getattr(stmt, "position", None)
@@ -496,9 +494,7 @@ class Codegen:
             self.gen_stmt(stmt)
         while phases:
             self._gen_decorator_phase(phases.pop(0)[1])
-        if has_defer:
-            self._emit_defer_unwind(1)
-            self._defer_depth -= 1
+        self._leave_scope(boundary)
         self.buf.emit((None, None, None, None))
 
         if program_has_defer:
@@ -797,31 +793,35 @@ class Codegen:
         direct defer costs nothing (see `CODE_LIMIT`/no-regression
         requirement in docs/_archive/V2_DESIGN.md's M9 milestone). When present, a
         `deferpush` runs on entry and the block's own scope is drained via
-        `_emit_defer_unwind(1)` on normal fallthrough exit; a `return`/
+        `_leave_scope` on normal fallthrough exit; a `return`/
         `break`/`continue` that jumps out of this block drains it (and any
         other currently-open scopes) via `_gen_return`/`_gen_break`/
         `_gen_continue` instead, before actually jumping."""
-        has_defer = any(isinstance(s, DeferStmt) for s in block.stmts)
-        if has_defer:
-            self.buf.emit(("deferpush", None, None, None))
-            self._defer_depth += 1
+        boundary = self._enter_scope(block.stmts)
         for stmt in block.stmts:
             self.gen_stmt(stmt)
         tail_addr = None
         if block.tail is not None:
-            tail_addr = self._gen_value(block.tail) if has_defer else self.gen_expr(block.tail)
-        if has_defer:
-            self._emit_defer_unwind(1)
-            self._defer_depth -= 1
+            tail_addr = self._gen_value(block.tail, preserve=self._defer_depth > boundary)
+        self._leave_scope(boundary)
         return tail_addr
 
-    def _emit_defer_unwind(self, count: int) -> None:
-        """M9: emit code to drain and discard `count` currently-open defer
-        scopes, innermost (most recently pushed) first -- used before a
-        `return`/`break`/`continue` jumps past that many block boundaries,
-        and by `gen_block`'s own normal-fallthrough exit (count=1, its own
-        scope)."""
-        for _ in range(count):
+    def _enter_scope(self, statements) -> int:
+        boundary = self._defer_depth
+        if opens_defer_scope(statements):
+            self.buf.emit(("deferpush", None, None, None))
+            self._defer_depth += 1
+        return boundary
+
+    def _leave_scope(self, boundary: int) -> None:
+        self._emit_defer_unwind(boundary)
+        self._defer_depth = boundary
+
+    def _emit_defer_unwind(self, boundary: int) -> None:
+        """Drain scopes above the boundary, innermost first. The boundary
+        is the depth to keep; jumps leave lexical
+        depth unchanged for the other paths still to be generated."""
+        for _ in range(self._defer_depth - boundary):
             self._emit_drain_one_defer_scope()
 
     def _emit_drain_one_defer_scope(self) -> None:
@@ -1285,7 +1285,7 @@ class Codegen:
             # Evaluated before any defers run, like `return`'s value.
             src = self.gen_expr(stmt.value)
             self.buf.emit(("=", src, None, loop_ctx["dest"]))
-        self._emit_defer_unwind(self._defer_depth - loop_ctx["defer_depth_at_entry"])
+        self._emit_defer_unwind(loop_ctx["defer_depth_at_entry"])
         placeholder = self.buf.emit((None, None, None, None))
         self._while_stack[-1]["break_placeholders"].append(placeholder)
 
@@ -1293,7 +1293,7 @@ class Codegen:
         if not self._while_stack:
             self._reject_in_detached("continue", stmt.position)
             raise Exception(f"'continue' used outside a loop at position {stmt.position}")
-        self._emit_defer_unwind(self._defer_depth - self._while_stack[-1]["defer_depth_at_entry"])
+        self._emit_defer_unwind(self._while_stack[-1]["defer_depth_at_entry"])
         target = self._while_stack[-1]["continue_target"]
         self.buf.emit(("jmp", None, None, target))
 
@@ -1328,7 +1328,7 @@ class Codegen:
         # returning -- `self._defer_depth` is reset to 0 at the start of
         # each function's own body by `_gen_fn_expr`, so this never tries
         # to unwind an outer function's or enclosing while-loop's scopes.
-        self._emit_defer_unwind(self._defer_depth)
+        self._emit_defer_unwind(0)
         self.buf.emit(("ret", src, None, None))
 
     # -- expressions -------------------------------------------------------

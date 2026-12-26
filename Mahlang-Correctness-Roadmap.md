@@ -458,7 +458,7 @@ and codegen evaluate through the same operation and receive results in call
 order. Codegen remains independent of checker output. Bytecode matched the
 previous implementation on 39 examples and four index programs; diagnostics
 and inferred types also matched on the four index programs. Broader operation
-families remain open. `MethodCall.dynamic_operands()` now shares receiver
+families were migrated separately. `MethodCall.dynamic_operands()` shares receiver
 selection across the checker and ordinary, detached and spread lowering.
 Bytecode matched on the same examples and six method-call programs; the six
 also retained their checker results.
@@ -468,6 +468,10 @@ matched the previous bytecode and checker results.
 `Iteration` records the two protocol calls and the built-in element types,
 including map keys. Six loop programs matched prior bytecode and checker
 results, including the non-iterable diagnostic.
+The checker and codegen share the rule for opening a defer scope. Lowering
+uses the depth to keep as the cleanup boundary on fallthrough, return, break
+and continue. Five programs covering nested cleanup and exceptional exits
+matched the earlier bytecode and checker results.
 
 ### 8B. Share machine-readable definitions
 

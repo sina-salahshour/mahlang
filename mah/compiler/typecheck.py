@@ -92,6 +92,7 @@ from .ast_nodes import (
     VectorLit,
     WhileStmt,
     WildcardPat,
+    opens_defer_scope,
 )
 from .index_ops import READ, WRITE, index_read, index_write
 from .iteration import Iteration
@@ -1454,7 +1455,7 @@ class Checker:
             if self._check_stmt(stmt):
                 diverges = True
         result = self._check_expr(block.tail, hint) if block.tail is not None else NONE
-        if self.narrowed and any(isinstance(stmt, DeferStmt) for stmt in block.stmts):
+        if self.narrowed and opens_defer_scope(block.stmts):
             self._invalidate_captured()
         return NEVER if diverges else result
 

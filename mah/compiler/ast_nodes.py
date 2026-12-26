@@ -396,6 +396,11 @@ class ErrorNode:
 # -- blocks / statements ------------------------------------------------
 
 
+def opens_defer_scope(statements) -> bool:
+    """Only direct defers belong to this scope; nested blocks own theirs."""
+    return any(isinstance(stmt, DeferStmt) for stmt in statements)
+
+
 @dataclass
 class Block:
     stmts: list
