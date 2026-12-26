@@ -439,6 +439,9 @@ impl Binary {
         let (Some(a_num), Some(b_num)) = (a.number(), b.number()) else {
             return Some(Err(self.type_fault(program, heap, a, b, pc)?));
         };
+        if matches!(self, Self::Pow) && let Some(message) = a_num.power_domain_error(&b_num) {
+            return Some(Err(RuntimeFault { pc, message: message.to_owned() }));
+        }
         if (matches!(self, Self::Div | Self::Idiv | Self::Mod) && b_num.is_zero())
             || (matches!(self, Self::Pow) && a_num.is_zero() && b_num.is_negative())
         {
@@ -463,7 +466,7 @@ impl Binary {
                 .map(ScalarValue::from_number)
                 .map_err(|error| RuntimeFault {
                     pc,
-                    message: error.message().to_owned(),
+                    message: error.mah_message().to_owned(),
                 }),
         )
     }
@@ -520,7 +523,7 @@ pub(crate) fn negate(
             .map(ScalarValue::from_number)
             .map_err(|error| RuntimeFault {
                 pc,
-                message: error.message().to_owned(),
+                message: error.mah_message().to_owned(),
             }),
     )
 }

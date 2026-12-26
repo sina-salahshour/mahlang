@@ -26,10 +26,8 @@ use super::value::{
 
 fn decimal_runtime_error(error: DecError) -> RuntimeError {
     match error {
-        DecError::DivisionByZero => RuntimeError::with_kind("Division by zero", ErrorKind::DivisionByZero),
-        DecError::InvalidOperation => RuntimeError::new("Invalid numeric operation"),
-        DecError::DivisionImpossible => RuntimeError::new("Numeric operation exceeds the supported precision"),
-        DecError::Overflow => RuntimeError::new("Numeric overflow"),
+        DecError::DivisionByZero => RuntimeError::with_kind(error.mah_message(), ErrorKind::DivisionByZero),
+        _ => RuntimeError::new(error.mah_message()),
     }
 }
 
@@ -1153,14 +1151,11 @@ impl<'p> Vm<'p> {
                 x.rem(y).map(Value::Number).map_err(decimal_runtime_error)
             }
             BinOp::Pow => {
-                if x.is_zero() && y.is_zero() {
-                    return Err(RuntimeError::new("Undefined operation: 0 ** 0"));
+                if let Some(message) = x.power_domain_error(y) {
+                    return Err(RuntimeError::new(message));
                 }
                 if x.is_zero() && y.is_negative() {
                     return Err(RuntimeError::with_kind("Division by zero", ErrorKind::DivisionByZero));
-                }
-                if x.is_negative() && !y.is_integer() {
-                    return Err(RuntimeError::new("Cannot raise a negative Number to a fractional power"));
                 }
                 x.pow(y).map(Value::Number).map_err(decimal_runtime_error)
             }

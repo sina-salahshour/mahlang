@@ -27,6 +27,17 @@ pub enum DecError {
 }
 
 impl DecError {
+    /// Language-level diagnostics shared by the Rust and LLVM runtimes.
+    pub fn mah_message(self) -> &'static str {
+        match self {
+            DecError::DivisionByZero => "Division by zero",
+            DecError::InvalidOperation => "Invalid numeric operation",
+            DecError::DivisionImpossible => "Numeric operation exceeds the supported precision",
+            DecError::Overflow => "Numeric overflow",
+        }
+    }
+
+    /// The decimal oracle uses the host spelling for comparison with libmpdec.
     pub fn message(self) -> &'static str {
         match self {
             DecError::InvalidOperation => "[<class 'decimal.InvalidOperation'>]",
@@ -408,6 +419,16 @@ impl Decimal {
         let s = format!("{}{}e{}", if self.neg { "-" } else { "" }, digits, self.exp);
         s.parse::<f64>()
             .unwrap_or(if self.neg { f64::NEG_INFINITY } else { f64::INFINITY })
+    }
+
+    pub fn power_domain_error(&self, exponent: &Self) -> Option<&'static str> {
+        if self.is_zero() && exponent.is_zero() {
+            Some("Undefined operation: 0 ** 0")
+        } else if self.is_negative() && !exponent.is_integer() {
+            Some("Cannot raise a negative Number to a fractional power")
+        } else {
+            None
+        }
     }
 
     pub fn is_zero(&self) -> bool {
