@@ -458,7 +458,10 @@ and codegen evaluate through the same operation and receive results in call
 order. Codegen remains independent of checker output. Bytecode matched the
 previous implementation on 39 examples and four index programs; diagnostics
 and inferred types also matched on the four index programs. Broader operation
-families remain open.
+families remain open. `MethodCall.dynamic_operands()` now shares receiver
+selection across the checker and ordinary, detached and spread lowering.
+Bytecode matched on the same examples and six method-call programs; the six
+also retained their checker results.
 
 ### 8B. Share machine-readable definitions
 

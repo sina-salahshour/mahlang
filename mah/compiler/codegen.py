@@ -1853,10 +1853,8 @@ class Codegen:
             args, kw_names = self._gen_call_args(expr.args, expr.kwargs)
             return self._emit_call(expr.static_address, args, kw_names, detached=detached)
 
-        # Trait.method(recv, ...) and BuiltinType.method(recv, ...) put
-        # the receiver first in args. Other calls take it from expr.obj.
-        args = expr.args if expr.trait_name is not None or expr.native_inherent else [expr.obj, *expr.args]
-        operands, kw_names = self._gen_call_args(args, expr.kwargs)
+        receiver_expr, arguments = expr.dynamic_operands()
+        operands, kw_names = self._gen_call_args([receiver_expr, *arguments], expr.kwargs)
         receiver, args = operands[0], operands[1:]
         dest = self._temp()
         op = "detachmethod" if detached else "callmethod"
@@ -1881,19 +1879,14 @@ class Codegen:
             self.buf.emit(("callspread", expr.static_address, (vec, kw_map), None))
             self.buf.emit(("retval", None, None, dest))
             return dest
-        if expr.trait_name is not None or expr.native_inherent:
-            trait = expr.trait_name if expr.trait_name is not None else None
-            if isinstance(expr.args[0], SpreadArg):
-                raise SyntaxError(
-                    f"the receiver of '{expr.obj.name}.{expr.method}(...)' can't be a spread argument "
-                    f"at position {expr.position}"
-                )
-            recv = self._gen_value(expr.args[0])
-            vec, kw_map = self._gen_spread_args(expr.args[1:], expr.kwargs)
-        else:
-            trait = None
-            recv = self._gen_value(expr.obj)
-            vec, kw_map = self._gen_spread_args(expr.args, expr.kwargs)
-        self.buf.emit(("callmethodspread", recv, (expr.method, vec, kw_map, trait, expr.position), None))
+        receiver, arguments = expr.dynamic_operands()
+        if isinstance(receiver, SpreadArg):
+            raise SyntaxError(
+                f"the receiver of '{expr.obj.name}.{expr.method}(...)' can't be a spread argument "
+                f"at position {expr.position}"
+            )
+        recv = self._gen_value(receiver)
+        vec, kw_map = self._gen_spread_args(arguments, expr.kwargs)
+        self.buf.emit(("callmethodspread", recv, (expr.method, vec, kw_map, expr.trait_name, expr.position), None))
         self.buf.emit(("retval", None, None, dest))
         return dest

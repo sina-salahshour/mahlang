@@ -797,6 +797,12 @@ class MethodCall:
     # inherent-before-trait dispatch order.
     native_inherent: bool = field(default=False, repr=False)
 
+    def dynamic_operands(self):
+        """Return the receiver and positional arguments of a resolved dynamic call."""
+        if self.trait_name is not None or self.native_inherent:
+            return self.args[0], self.args[1:]
+        return self.obj, self.args
+
 
 # -- M4: patterns / match ------------------------------------------------
 #

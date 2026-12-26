@@ -1417,7 +1417,8 @@ class Checker:
         if expr.trait_name in ("Index", "IndexAssign"):
             return self._check_index_path_call(expr)
         if name in self.trait_methods and name not in self.impl_methods and expr.args:
-            receiver = prune(self._check_expr(expr.args[0]))
+            receiver_expr, arguments = expr.dynamic_operands()
+            receiver = prune(self._check_expr(receiver_expr))
             sig = None
             if isinstance(receiver, TCon):
                 sig = self._method_sig(receiver, expr.method)
@@ -1425,10 +1426,10 @@ class Checker:
                 scheme = self._method_scheme(self.trait_methods[name][expr.method])
                 sig = instantiate(scheme, self.level) if scheme is not None else None
             if sig is None:
-                self._check_args_only(expr.args[1:], expr.kwargs)
+                self._check_args_only(arguments, expr.kwargs)
                 return self._unsupported(expr.position, f"Cannot resolve '{name}.{expr.method}' for {show(receiver)}")
             self.method_types[expr.position] = sig
-            return self._call_bound(sig, receiver, expr.args[0].position, expr.args[1:], expr.kwargs, expr.position)
+            return self._call_bound(sig, receiver, receiver_expr.position, arguments, expr.kwargs, expr.position)
         m = self._find_method(name, expr.method)
         sig = None
         if m is not None:
@@ -2023,7 +2024,7 @@ class Checker:
         )
 
     def _check_index_path_call(self, expr: MethodCall):
-        receiver_expr, *args = expr.args
+        receiver_expr, args = expr.dynamic_operands()
         receiver = self._check_expr(receiver_expr)
         write = expr.trait_name == "IndexAssign"
         if not expr.kwargs and not self._has_spread(args, ()) and not isinstance(receiver_expr, SpreadArg):
