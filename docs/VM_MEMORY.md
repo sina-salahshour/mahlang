@@ -68,3 +68,33 @@ external owner. This preserves unenumerated stack references, but requires
 complete edge accounting and weak registration that does not itself keep
 objects alive. Measure reclaimed objects, peak memory, throughput and pauses
 on the same workloads, including concurrent workers, before choosing a design.
+
+## Rust cycle prototype
+
+Build separately to keep the default VM available for comparisons:
+
+```sh
+cargo build --manifest-path runtime/Cargo.toml --release --features cycle-prototype --target-dir /tmp/codera/mah-prototype
+python3 -m tests.measure_retention
+MAH_VM=/tmp/codera/mah-prototype/release/mah-vm MAH_CYCLE_STATS=1 python3 -m tests.measure_retention
+```
+
+`runtime/src/vm/cycles.rs` registers literal vectors and maps weakly. After
+1024 allocations, the next completed outer instruction outside a transaction
+can run a pass. It subtracts internal edges and the pass's temporary owners
+from strong counts, marks reachable nodes iteratively, then clears only
+unreachable containers. Untracked edges count as external owners. This
+conservatively retains cycles through frames, closures, promises or other
+untracked objects. It does not cover containers created by natives or worker
+graph materialization. Small runs may finish before a pass.
+
+Two workers each created 20,000 mutual cycles while retaining a captured
+cycle. Both builds returned the expected sum of 11. In two batches of three
+runs, median peak RSS fell from 40,660–40,724 to 7,716–7,784 KiB. Median
+elapsed time to the checkpoint was 63.7–73.7 ms without collection and
+52.4–66.8 ms with collection (about 543–628k and 599–763k requests/s,
+including startup). Each worker reclaimed 39,932 objects in 39 passes;
+the longest observed pause was 814 µs. These
+are local measurements, not a release budget. A growing live set can make
+each pass more expensive. Full tracing would require tracking the additional
+roots above and handling the native stack; it has not been benchmarked.

@@ -8,6 +8,8 @@
 //! `crate::decode::Program`).
 
 mod bytes;
+#[cfg(feature = "cycle-prototype")]
+mod cycles;
 mod error;
 mod exec;
 mod fs;

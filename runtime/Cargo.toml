@@ -5,6 +5,9 @@ edition = "2024"
 description = "Native (Rust) runtime for Mah .mahc bytecode -- see docs/RUST_VM.md"
 publish = false
 
+[features]
+cycle-prototype = []
+
 # A small, vetted set of dependencies (docs/STDLIB.md "Decisions"), each
 # with its reason:
 [dependencies]

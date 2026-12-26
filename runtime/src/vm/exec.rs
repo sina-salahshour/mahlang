@@ -569,6 +569,8 @@ pub struct Vm<'p> {
     /// recursion path, not a global visited set: shared acyclic children must
     /// print once at each occurrence.
     formatting_path: std::collections::HashSet<usize>,
+    #[cfg(feature = "cycle-prototype")]
+    cycles: super::cycles::Candidates,
     /// M41b: the decorators `decorate` stored this run, by target
     /// `(kind, a, b)` (`b` is 0 for kinds 0 and 2), each a Vector.
     pub(super) decorators: HashMap<(u64, usize, usize), Value>,
@@ -1646,7 +1648,13 @@ impl<'p> Vm<'p> {
             };
             match self.exec_one(task, current_pc) {
                 Ok(Some(outcome)) => return Ok(outcome),
-                Ok(None) => continue,
+                Ok(None) => {
+                    #[cfg(feature = "cycle-prototype")]
+                    if self.stepping.len() == 1 && task.borrow().tx.is_none() {
+                        self.cycles.collect_if_due();
+                    }
+                    continue;
+                }
                 Err(e) => {
                     if let Some(sig) = e.restart {
                         // M45 (#6.4): a conflict or `retry` -- only the
@@ -2237,7 +2245,10 @@ impl<'p> Vm<'p> {
             }
             LinkedInstr::Vector { items, dest } => {
                 let vals: Vec<Value> = items.iter().map(|a| rd(*a)).collect::<RResult<_>>()?;
-                wr!(*dest, Value::Vector(Rc::new(RefCell::new(vals))));
+                let vector = Rc::new(RefCell::new(vals));
+                #[cfg(feature = "cycle-prototype")]
+                self.cycles.vector(&vector);
+                wr!(*dest, Value::Vector(vector));
             }
             LinkedInstr::Map { pairs, dest } => {
                 let m = MapData::new();
@@ -2252,6 +2263,8 @@ impl<'p> Vm<'p> {
                     })?;
                     m.borrow_mut().index_assign(mk, k, v);
                 }
+                #[cfg(feature = "cycle-prototype")]
+                self.cycles.map(&m);
                 wr!(*dest, Value::Map(m));
             }
             LinkedInstr::DeferPush => task.borrow_mut().defer_stack.push(Vec::new()),
@@ -2572,6 +2585,8 @@ fn new_vm<'p>(
         names,
         method_table,
         formatting_path: std::collections::HashSet::new(),
+        #[cfg(feature = "cycle-prototype")]
+        cycles: super::cycles::Candidates::default(),
         decorators: HashMap::new(),
         hook_types: HashMap::new(),
         hook_params: HashMap::new(),
