@@ -679,6 +679,12 @@ print(p)            # (10, 2), also used by "text " + p
 Without an impl, values print structurally (`Point { x: 1, y: 2 }`).
 `to_string` must return a String.
 
+In the Python and Rust VMs, structural display prints `<cycle>` for a value
+that contains itself and prints shared children at each occurrence. It raises
+`RuntimeError.ArgumentError` beyond 64 nested values or 1 MiB of UTF-8 per
+value. Plain strings can still be printed directly. `std:json` rejects cycles
+with `JsonError.Shape`.
+
 ## `defer`
 
 ```mah

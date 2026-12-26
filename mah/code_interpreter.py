@@ -1469,7 +1469,13 @@ def _execute_with(
 
     formatting_path: set[int] = set()
 
-    def to_str(val) -> str:
+    def display_size(text, limit):
+        size = len(text.encode("utf-8")) if len(text) <= limit else len(text)
+        if size > limit:
+            raise MahRuntimeError("Display exceeds 1048576 UTF-8 bytes", kind="ArgumentError")
+        return size
+
+    def to_str(val, limit=1 << 20) -> str:
         # Only structural values can recursively contain themselves. Track
         # the active path (not every object seen during the top-level call),
         # so shared acyclic children still format normally at each occurrence.
@@ -1478,6 +1484,8 @@ def _execute_with(
         if composite and identity in formatting_path:
             return "<cycle>"
         if composite:
+            if len(formatting_path) >= 64:
+                raise MahRuntimeError("Display exceeds 64 nested values", kind="ArgumentError")
             formatting_path.add(identity)
         try:
             entry = method_table.get((type_name_of(val), "to_string"))
@@ -1491,7 +1499,26 @@ def _execute_with(
                         kind="TypeMismatch",
                     )
                 return result
-            return _format_value(val, to_str)
+            if not composite:
+                return _format_value(val, to_str)
+
+            # Charge each child before visiting its siblings. A small graph
+            # of shared values can otherwise expand exponentially.
+            remaining = limit
+            first = True
+
+            def render_child(child):
+                nonlocal remaining, first
+                if not first:
+                    remaining -= 2  # Every pair of children has a separator.
+                first = False
+                text = to_str(child, remaining)
+                remaining -= display_size(text, remaining)
+                return text
+
+            text = _format_value(val, render_child)
+            display_size(text, limit)
+            return text
         finally:
             if composite:
                 formatting_path.remove(identity)

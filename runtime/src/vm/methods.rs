@@ -75,7 +75,7 @@ pub fn format_value(val: &Value, recurse: &mut dyn FnMut(&Value) -> RResult<Stri
         }
         Value::Vector(v) => {
             let items = v.borrow();
-            let mut parts = Vec::with_capacity(items.len());
+            let mut parts = Vec::new();
             for x in items.iter() {
                 parts.push(recurse(x)?);
             }

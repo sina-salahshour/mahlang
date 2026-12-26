@@ -480,14 +480,16 @@ The Python VM reported a maximum recursion depth error. This example demonstrate
 4. Inventory roots including stack frames, captured environments, globals, deferred closures, scheduler queues, worker handoffs and native handles. Document ownership and synchronization before selecting a collector.
 5. Compare reference counting with cycle detection against tracing collection. Prototype on the native backend with the clearest retention evidence. Measure peak memory, throughput, pause time and correctness under concurrent work.
 
-- [ ] A self-referential vector renders a bounded result such as `[<cycle>]`. Shared acyclic children render normally twice.
+- [x] A self-referential vector renders a bounded result such as `[<cycle>]`. Shared acyclic children render normally twice.
 - [ ] A written memory model identifies roots and safe collection points. Stress tests preserve live captures and demonstrate reclamation of unreachable cycles within an agreed budget.
 
 Initial cycle-formatting fix: both Python and Rust structural formatting now
 track composite identities on the active formatting path and emit
 `<cycle>` on re-entry. A regression covers a self-referential vector and
-shared acyclic children. Depth/output limits, JSON cycle rejection, memory
-retention measurements, and an ownership model remain open.
+shared acyclic children. Structural display raises `RuntimeError.ArgumentError`
+above 64 nested values or 1 MiB of UTF-8 per value. The existing `std:json`
+serializer rejects cycles with `JsonError.Shape` (see `mah/std/json.test.mh`).
+Memory retention measurements and an ownership model remain open.
 
 ## Release order and definition of done
 

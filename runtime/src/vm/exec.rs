@@ -1374,26 +1374,35 @@ impl<'p> Vm<'p> {
     }
 
     pub fn to_str(&mut self, val: &Value) -> RResult<String> {
+        self.render_value(val, 1 << 20)
+    }
+
+    fn render_value(&mut self, val: &Value, limit: usize) -> RResult<String> {
         let identity = match val {
             Value::Struct(data) => Some(Rc::as_ptr(data) as usize),
             Value::Enum(data) => Some(Rc::as_ptr(data) as usize),
+            Value::Promise(data) => Some(Rc::as_ptr(data) as usize),
             Value::Vector(data) => Some(Rc::as_ptr(data) as usize),
             Value::Map(data) => Some(Rc::as_ptr(data) as usize),
             _ => None,
         };
         if let Some(identity) = identity {
-            if !self.formatting_path.insert(identity) {
+            if self.formatting_path.contains(&identity) {
                 return Ok("<cycle>".to_string());
             }
+            if self.formatting_path.len() >= 64 {
+                return Err(RuntimeError::with_kind("Display exceeds 64 nested values", ErrorKind::ArgumentError));
+            }
+            self.formatting_path.insert(identity);
         }
-        let result = self.to_str_inner(val);
+        let result = self.to_str_inner(val, limit, identity.is_some());
         if let Some(identity) = identity {
             self.formatting_path.remove(&identity);
         }
         result
     }
 
-    fn to_str_inner(&mut self, val: &Value) -> RResult<String> {
+    fn to_str_inner(&mut self, val: &Value, limit: usize, composite: bool) -> RResult<String> {
         let tname = type_name_of(val, &self.names);
         let target: Option<Callable> = self
             .method_table
@@ -1414,7 +1423,24 @@ impl<'p> Vm<'p> {
                     )),
                 }
             }
-            _ => methods::format_value(val, &mut |v| self.to_str(v)),
+            _ => {
+                let too_large = || RuntimeError::with_kind("Display exceeds 1048576 UTF-8 bytes", ErrorKind::ArgumentError);
+                let mut remaining = limit;
+                let mut first = true;
+                let text = methods::format_value(val, &mut |child| {
+                    if !first {
+                        remaining = remaining.checked_sub(2).ok_or_else(too_large)?;
+                    }
+                    first = false;
+                    let text = self.render_value(child, remaining)?;
+                    remaining = remaining.checked_sub(text.len()).ok_or_else(too_large)?;
+                    Ok(text)
+                })?;
+                if composite && text.len() > limit {
+                    return Err(too_large());
+                }
+                Ok(text)
+            }
         }
     }
 

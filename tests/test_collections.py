@@ -74,6 +74,21 @@ class ParsingTests(unittest.TestCase):
 
 
 class VectorTests(unittest.TestCase):
+    def test_structural_limits_stop_expansion_and_reset_after_errors(self):
+        self.assertEqual(run_source('''
+            let deep = []
+            for let i in 0..64 { deep = [deep] }
+            let wide = ["é" * 524288]
+            let shared = [1]
+            for let i in 0..24 { shared = [shared, shared] }
+            for let value in [deep, wide, shared] {
+                print(try { value.to_string() } catch { RuntimeError.ArgumentError { message } => { message } })
+            }
+            print(deep[0] == deep, wide[0].len(), shared[0] == shared[1])
+            print([1])
+        '''), "Display exceeds 64 nested values\n" + "Display exceeds 1048576 UTF-8 bytes\n" * 2
+            + "false 524288 true\n[1]\n")
+
     def test_structural_formatting_marks_cycles_but_repeats_shared_children(self):
         self.assertEqual(
             run_source("let v = []\nv.push(v)\nprint(v)\n"),

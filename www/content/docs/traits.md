@@ -81,6 +81,12 @@ impl Printable for Point {
 print(Point { x: 10, y: 2 })   # (10, 2)
 ```
 
+In the Python and Rust VMs, structural printing shows `<cycle>` when a value
+contains itself. Shared children print at each occurrence. Structural display
+raises `RuntimeError.ArgumentError` beyond 64 nested values or 1 MiB of UTF-8
+per value. Plain strings can still be printed directly. `std:json` rejects
+cycles with `JsonError.Shape`.
+
 ## `Iterable`/`Iterator`: give your type `for`, `map`, `filter`, ...
 
 Implement `Iterable` (an `iter` method returning an iterator) and
