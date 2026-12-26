@@ -440,7 +440,20 @@ once and publishes counts by backend with revision and platform in CI.
 LLVM runs directly when the required library is available; unsupported
 fixtures are counted as skips and missing binaries are reported as unverified.
 
-- [ ] Every original bug has a named regression or tooling test. CI publishes per-backend pass, fail and skip counts.
+The original findings are covered by these named regressions:
+
+| Finding | Test |
+| --- | --- |
+| BUG-01 | `test_evaluation.EvaluationOrderTests.test_operands_are_saved_before_later_arguments` |
+| BUG-02 | `test_evaluation.EvaluationOrderTests.test_return_and_block_results_survive_defer` |
+| BUG-03 | `test_evaluation.EvaluationOrderTests.test_failed_guard_cannot_replace_the_match_subject` |
+| BUG-04 | `test_typecheck.IndexTraitTests.test_generic_index_impl_specializes_for_reads_and_writes` |
+| BUG-05 | `test_typecheck.IndexTraitTests.test_all_spellings_accumulate_the_selected_methods_errors` |
+| BUG-06 | `test_source_literals.DecimalLiteralTests.test_non_decimal_digit_diagnostics_and_recovery` |
+| BUG-07 | `test_source_literals.UnicodeLiteralTests.test_errors_highlight_escape_spans_in_utf16` |
+| BUG-08 | `test_editor_grammars.WebsiteHighlighterTests.test_keyword_patterns_highlight_atomic_and_retry` and `www/src/content/__tests__/shiki.test.ts` |
+
+- [x] Every original bug has a named regression or tooling test. CI publishes per-backend pass, fail and skip counts.
 - [x] A deliberately incorrect expected value fails the harness even when every VM agrees.
 
 ## Step 8 — Reduce duplicated semantic rules

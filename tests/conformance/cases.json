@@ -91,6 +91,26 @@
     "expected": {"status": 0, "stdout": "é é 😀\n", "error": null}
   },
   {
+    "id": "parser.non_decimal_digit_reports_location",
+    "stage": "compile_error",
+    "source": "print(²)\n",
+    "expected": {
+      "status": 1,
+      "diagnostic_category": "ParseError",
+      "diagnostic": "Expected a decimal digit, found '²' at position #1:7"
+    }
+  },
+  {
+    "id": "parser.isolated_surrogate_reports_location",
+    "stage": "compile_error",
+    "source": "print(\"\\uD800\")\n",
+    "expected": {
+      "status": 1,
+      "diagnostic_category": "ParseError",
+      "diagnostic": "Isolated Unicode surrogate escape at position #1:8"
+    }
+  },
+  {
     "id": "parser.missing_expression_reports_location",
     "stage": "compile_error",
     "source": "print(\n",
