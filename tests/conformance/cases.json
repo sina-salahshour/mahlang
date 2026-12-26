@@ -42,6 +42,7 @@
   },
   {
     "id": "logic.short_circuit_skips_throwing_rhs",
+    "llvm_no_fallback": true,
     "stage": "runtime",
     "source": "print(false && (1 / 0), true || (1 / 0))\n",
     "expected": {
@@ -52,6 +53,7 @@
   },
   {
     "id": "runtime.division_by_zero_after_output",
+    "llvm_no_fallback": true,
     "stage": "runtime",
     "source": "print(\"before\")\nprint(1 / 0)\n",
     "expected": {
@@ -59,6 +61,34 @@
       "stdout": "before\n",
       "error": "Division by zero at position #2:9"
     }
+  },
+  {
+    "id": "guard.rebinding_preserves_subject",
+    "llvm_no_fallback": true,
+    "stage": "runtime",
+    "source": "let x = 1\nfn guard() { x = 2; false }\nprint(match x { 1 if guard() => { 0 } 1 => { 1 } 2 => { 2 } })\nprint(x)\n",
+    "expected": {"status": 0, "stdout": "1\n2\n", "error": null}
+  },
+  {
+    "id": "cleanup.throw_replaces_return_and_drains_outer_scope",
+    "stage": "runtime",
+    "source": "enum E { Failed }\nimpl Error for E {}\nfn f() { defer print(\"outer\"); { defer throw E.Failed; return 1 } }\nprint(try { f() } catch { E.Failed => { \"caught\" } })\n",
+    "expected": {"status": 0, "stdout": "outer\ncaught\n", "error": null}
+  },
+  {
+    "id": "index.generic_read_write_and_qualified_dispatch",
+    "llvm_no_fallback": true,
+    "stage": "runtime",
+    "source": "struct Box<T> { value: T }\nimpl<T> Index for Box<T> { fn index(self, key: Number) -> T { self.value } }\nimpl<T> IndexAssign for Box<T> { fn index_assign(self, key: Number, value: T) { self.value = value } }\nlet box = Box { value: 1 }\nbox[0] = 2\nprint(box[0], Index.index(box, 0))\n",
+    "expected": {"status": 0, "stdout": "2 2\n", "error": null}
+  },
+  {
+    "id": "unicode.scalar_sequence_round_trip",
+    "check_format": true,
+    "llvm_no_fallback": true,
+    "stage": "runtime",
+    "source": "print(\"é é 😀\")\n",
+    "expected": {"status": 0, "stdout": "é é 😀\n", "error": null}
   },
   {
     "id": "parser.missing_expression_reports_location",

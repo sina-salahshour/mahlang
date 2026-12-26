@@ -100,9 +100,12 @@ class BackendSmokeTests(unittest.TestCase):
             if not case.get("llvm_no_fallback"):
                 continue
             with self.subTest(case=case["id"]):
+                expected = case["expected"]
+                error = expected["error"]
                 self.compare_direct_runners(
                     compile_to_bytes(text=case["source"]),
-                    case["expected"]["stdout"].encode(),
+                    expected["stdout"].encode(),
+                    error=f"RuntimeError: {error}\n".encode() if error else None,
                 )
 
     def test_native_calls_with_current_debug_and_release_bytecode(self):

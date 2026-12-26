@@ -428,12 +428,14 @@ Initial harness slice: `tests/conformance/cases.json` records evaluation,
 defer/return, numeric-error, and parser-diagnostic fixtures with written
 expectations. `tests/test_conformance.py` runs the same fixtures on Python
 and Rust through the normal `make test` and `make test-rust` paths. LLVM
-execution without fallback is wired for the evaluation fixture through
+execution without fallback is wired for six fixtures through
 `runtime-llvm/tests/smoke.py`. The conformance test also generates 40
 bounded integer programs with seed `0xC0FFEE`, checks them against an
 independent arithmetic oracle, and verifies format idempotence and behavior
-before and after formatting. Full inventory coverage, generated shrinking,
-remain open. `python3 -m tests.conformance_report` compiles runtime fixtures
+before and after formatting. Failed properties reduce the expression while
+preserving the failure category. The fixtures cover guard rebinding, cleanup
+throws, generic indexing, Unicode scalar sequences and cyclic display.
+`python3 -m tests.conformance_report` compiles runtime fixtures
 once and publishes counts by backend with revision and platform in CI.
 LLVM runs directly when the required library is available; unsupported
 fixtures are counted as skips and missing binaries are reported as unverified.

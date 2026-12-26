@@ -43,7 +43,8 @@ and runs the Rust inventory tests.
   the same fixtures on Rust. Keep the fixture's expected result independent
   of another VM's output. The suite also runs fixed-seed bounded arithmetic
   generation against a separate oracle and checks formatting and runtime
-  behavior before and after formatting. LLVM fixtures marked
+  behavior before and after formatting. Failed generated properties report
+  the seed, case, backend and a reduced expression. LLVM fixtures marked
   `llvm_no_fallback` run through all available direct runners in the LLVM
   smoke suite.
 - `python3 -m tests.conformance_report` runs the named fixtures on a shared
