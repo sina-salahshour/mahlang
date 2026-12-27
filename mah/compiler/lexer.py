@@ -183,8 +183,10 @@ class Token:
 
 
 class Lexer:
-    def __init__(self, input_str: str) -> None:
+    def __init__(self, input_str: str, *, offset: int = 0) -> None:
         self.input_str = input_str
+        # Scan locally, but report token locations in the program's source map.
+        self.offset = offset
         self.position = 0
         self.recover = False
         # M41a (docs/REFLECTION.md, "Doc comments"): the full-line `##`
@@ -214,12 +216,16 @@ class Lexer:
             else:
                 break
 
+    def source_between(self, start: int, end: int) -> str:
+        return self.input_str[start - self.offset : end - self.offset]
+
     def doc_above(self, position: int):
         """M41a: the doc comment (a run of full-line `##` comments directly
         above the line `position` starts, nothing but whitespace before it
         on that line) as text -- lines joined with `\n` -- or `None`. A
         blank line or a plain `#` comment ends the run, so a `#` comment
         never becomes documentation."""
+        position -= self.offset
         text = self.input_str
         line_start = text.rfind("\n", 0, position) + 1
         if text[line_start:position].strip():
@@ -282,6 +288,14 @@ class Lexer:
         return end, invalid
 
     def get_next_token(self) -> Token:
+        token = self._scan_token()
+        token.position += self.offset
+        if token.diagnostic is not None:
+            diag = token.diagnostic
+            token.diagnostic = SyntaxDiagnostic(diag.message, diag.position + self.offset, diag.length)
+        return token
+
+    def _scan_token(self) -> Token:
         self._skip_trivia()
         text = self.input_str
         n = len(text)

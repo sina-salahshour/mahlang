@@ -32,7 +32,7 @@ EXAMPLES_DIR = os.path.join(_REPO_ROOT, "examples")
 from mah.bytecode.program import Program  # noqa: E402
 from mah.code_interpreter import run_bytes  # noqa: E402
 from mah.compiler.codegen import Codegen  # noqa: E402
-from mah.compiler.driver import compile_to_bytes, compile_to_program  # noqa: E402
+from mah.compiler.driver import compile_to_bytes, compile_to_program, parse_modules  # noqa: E402
 from mah.compiler.lexer import Lexer  # noqa: E402
 from mah.compiler.parser import Parser  # noqa: E402
 from mah.compiler.resolve import Resolver  # noqa: E402
@@ -50,14 +50,11 @@ def compile_source(*, path: str | None = None, text: str | None = None):
         message, _offset, _length = pp.errors[0]
         raise SyntaxError(message)
 
-    lexer = Lexer(pp.text)
-    parser = Parser(lexer)
-    program = parser.parse_program()
+    program, diagnostics = parse_modules(pp)
     # The parser recovers from syntax errors and collects them (for the
     # LSP); the compiler proper refuses them, and so must this.
-    if parser.errors:
-        message, _position = parser.errors[0]
-        raise SyntaxError(message)
+    if diagnostics:
+        raise SyntaxError(diagnostics[0].message)
 
     resolver = Resolver(prelude_start=pp.prelude_start, pp=pp)
     resolver.resolve_program(program)

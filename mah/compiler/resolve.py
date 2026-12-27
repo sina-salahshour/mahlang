@@ -240,7 +240,7 @@ from .ast_nodes import (
     WildcardPat,
 )
 from ..bytecode.format import NATIVE_ARITIES
-from ..preprocessor import STD_DIR, demangle_message, std_module_name
+from ..preprocessor import STD_DIR, demangle_message, source_label, std_module_name
 from ..runtime_values import BUILTIN_TYPE_NAMES, SYSTEM_TRAIT_NATIVE_TYPES, SYSTEM_TRAITS, display_name
 
 # M21 (syntax only -- see docs/TYPES.md): known type names' arity (the
@@ -276,6 +276,10 @@ class FrameLevel:
         self.depth = depth
         self.parent = parent
         self.next_slot = 0
+        self.linked_functions: set[int] = set()
+        # Only cyclic value exports need a separate initialization flag: `none`
+        # is itself a valid exported value.
+        self.initialization_flags: dict[int, int] = {}
 
     def alloc(self) -> int:
         slot = self.next_slot
@@ -351,6 +355,7 @@ class Resolver:
         self.global_frame = FrameLevel(depth=0, parent=None)
         self.frame_stack: list[FrameLevel] = [self.global_frame]
         self.scopes: list[dict] = [{}]
+        self._linked_exports: dict[str, tuple[FrameLevel, int, Symbol]] = {}
         # struct type name -> list[str] of declared field names. Flat,
         # non-scoped (not part of self.scopes/frame levels): struct *type*
         # names live in a separate namespace from variable/function names
@@ -663,7 +668,8 @@ class Resolver:
     # -- name table helpers ----------------------------------------------
 
     def _declare(
-        self, name: str, slot: int, position: int, kind: str = "let", allow_shadow: bool = False
+        self, name: str, slot: int, position: int, kind: str = "let", allow_shadow: bool = False,
+        *, symbol: Symbol | None = None,
     ) -> "Symbol":
         # M12: `Self`/`self` are reserved names -- see this module's
         # docstring and docs/_archive/V2_DESIGN.md's M12 milestone. `self` is only
@@ -687,7 +693,8 @@ class Resolver:
         # raise -- see docs/TYPES.md's "Shadowing" section.
         if name in scope and not allow_shadow:
             raise NameError(f"Error at position {position}: variable is already defined {name}")
-        symbol = Symbol(name, position, kind)
+        if symbol is None:
+            symbol = Symbol(name, position, kind)
         self.position_index[position] = symbol
         scope[name] = (self.frame_stack[-1], slot, symbol)
         return symbol
@@ -695,16 +702,29 @@ class Resolver:
     def _lookup(self, name: str, position: int):
         for scope in reversed(self.scopes):
             if name in scope:
-                frame_level, slot, symbol = scope[name]
-                symbol.references.append(position)
-                self.position_index[position] = symbol
-                if symbol.top_level_let and self._decorator_module is not None:
-                    self._check_decorator_variable(name, position)
-                return frame_level, slot
+                return self._record_reference(scope[name], position)
+        linked = self._linked_exports.get(name)
+        if linked is not None and self._module_of(position) != self._module_of(linked[2].decl_position):
+            if linked[1] in self.global_frame.initialization_flags and self._at_top_level():
+                importer, _ = self._pp.map_to_source(position)
+                target, _ = self._pp.map_to_source(linked[2].decl_position)
+                raise NameError(
+                    f"Cannot read '{display_name(name)}' before initialization in circular import "
+                    f"{source_label(importer)} -> {source_label(target)} at position {position}"
+                )
+            return self._record_reference(linked, position)
         if name == "retry":
             # M45 E6: an undefined `retry` is the keyword written outside atomic
             raise NameError(f"'retry' is only allowed inside 'atomic {{ }}' at position {position}")
         raise NameError(f"Undefined variable '{name}' at position {position}")
+
+    def _record_reference(self, binding: tuple[FrameLevel, int, Symbol], position: int):
+        frame_level, slot, symbol = binding
+        symbol.references.append(position)
+        self.position_index[position] = symbol
+        if symbol.top_level_let and self._decorator_module is not None:
+            self._check_decorator_variable(symbol.name, position)
+        return frame_level, slot
 
     def _visible(self, name: str) -> bool:
         """Whether a binding `name` is in scope (nothing recorded)."""
@@ -1320,6 +1340,47 @@ class Resolver:
 
     # -- entry point ---------------------------------------------------
 
+    def _link_cyclic_exports(self, stmts: list) -> None:
+        """Reserve export slots for imports back into an unfinished module.
+
+        A module's own declarations still follow lexical order. Only cross-file
+        references can use a linked slot before its declaration is resolved.
+        """
+        if self._pp is None:
+            return
+        modules = self._pp.modules
+        targets = {
+            site.resolved
+            for module in modules.values()
+            for site in module.imports
+            if site.resolved in modules and modules[site.resolved].start > module.start
+        }
+        if not targets and not self._pp.deferred_modules:
+            return
+        for stmt in stmts:
+            if not isinstance(stmt, LetStmt):
+                continue
+            path, _ = self._pp.map_to_source(stmt.position)
+            initializer = isinstance(stmt.value, FnExpr) and stmt.value.module_initializer
+            if not initializer and not stmt.deferred and (
+                path not in targets or display_name(stmt.name) not in self._pp.exported_names(path)
+            ):
+                continue
+            import_name = f"__mah_m0_{stmt.name}" if path == self._pp.entry_path else stmt.name
+            position = stmt.name_position if stmt.name_position is not None else stmt.position
+            is_function = isinstance(stmt.value, FnExpr)
+            symbol = Symbol(stmt.name, position, "fn" if is_function else "let")
+            slot = self.global_frame.alloc()
+            if is_function and stmt.is_decl:
+                self.global_frame.linked_functions.add(slot)
+                if initializer:
+                    stmt.value.module_state = (self.global_frame.alloc(), self.global_frame.alloc())
+            else:
+                self.global_frame.initialization_flags[slot] = self.global_frame.alloc()
+            binding = (self.global_frame, slot, symbol)
+            self._linked_exports[stmt.name] = binding
+            self._linked_exports[import_name] = binding
+
     def resolve_program(self, stmts: list) -> None:
         # M12: three-phase top-level resolution -- see this module's
         # docstring for the full rationale (order-independence/"hoisting"
@@ -1327,6 +1388,7 @@ class Resolver:
         # top-level name regardless of textual order).
         hoisted = set()
         self._program_stmts = stmts
+        self._link_cyclic_exports(stmts)
         self._top_level_fns = {
             stmt.name: stmt
             for stmt in stmts
@@ -1469,11 +1531,16 @@ class Resolver:
             name_position = stmt.name_position if stmt.name_position is not None else stmt.position
             if stmt.type_ann is not None:
                 self._record_type_expr(stmt.type_ann)
+            linked = self._linked_exports.get(stmt.name) if self._at_top_level() else None
+            if linked is not None and linked[2].decl_position == name_position:
+                _, slot, symbol = linked
+            else:
+                slot = self.frame_stack[-1].alloc()
+                symbol = None
             if isinstance(stmt.value, FnExpr):
                 # Declare before resolving the body -- enables self-reference
                 # (recursion) for named function bindings. See module docstring.
-                slot = self.frame_stack[-1].alloc()
-                symbol = self._declare(stmt.name, slot, name_position, kind="fn")
+                symbol = self._declare(stmt.name, slot, name_position, kind="fn", symbol=symbol)
                 symbol.type_hint = "Function"
                 if not stmt.is_decl and self._at_top_level():
                     symbol.top_level_let = True  # `let f = fn ...` is a statement
@@ -1481,8 +1548,7 @@ class Resolver:
                 self._resolve_fn_expr(stmt.value, defer_decorators=stmt.is_decl and self._at_top_level())
             else:
                 self.resolve_expr(stmt.value)
-                slot = self.frame_stack[-1].alloc()
-                symbol = self._declare(stmt.name, slot, name_position, kind="let", allow_shadow=True)
+                symbol = self._declare(stmt.name, slot, name_position, kind="let", allow_shadow=True, symbol=symbol)
                 symbol.top_level_let = self._at_top_level()
                 # M13: best-effort type hint, purely advisory (LSP) -- see
                 # `_type_hint`'s docstring.
@@ -1523,6 +1589,11 @@ class Resolver:
                 # (or unknown) type loses its type hint -- conservative, see
                 # this module's docstring / the M13 spec.
                 symbol = self.position_index.get(stmt.target.position)
+                if symbol is not None and self._module_of(symbol.decl_position) != self._module_of(stmt.target.position):
+                    raise NameError(
+                        f"Cannot assign to imported binding '{display_name(symbol.name)}' "
+                        f"at position {stmt.target.position}"
+                    )
                 if symbol is not None and self._type_hint(stmt.value) != symbol.type_hint:
                     symbol.type_hint = None
         elif isinstance(stmt, ExprStmt):

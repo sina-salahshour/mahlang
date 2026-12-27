@@ -1,6 +1,6 @@
 # P14–P18: Mah browser and full-stack development
 
-**Status:** planned. The [research experiments](WEB_RESEARCH.md) establish a baseline, not implementation credit. The [performance roadmap](PERFORMANCE_ROADMAP.md) owns the native optimization work. This document tracks the web delivery path and its acceptance criteria.
+**Status:** P14.0 in progress. The [research experiments](WEB_RESEARCH.md) establish a baseline, not implementation credit. The [performance roadmap](PERFORMANCE_ROADMAP.md) owns the native optimization work. This document tracks the web delivery path and its acceptance criteria.
 
 ## Release outcome
 
@@ -8,7 +8,7 @@ A developer can build a Mah project containing a browser app, a background worke
 
 | Milestone | Status | Completed steps | Demonstration |
 | --- | --- | ---: | --- |
-| [P14 · Modules, reachability and selective linking](#p14--reachability-and-selective-linking) | Planned | 0/5 | A shared module initializes once; unused filesystem code disappears and live callbacks survive. |
+| [P14 · Modules, reachability and selective linking](#p14--reachability-and-selective-linking) | In progress | 0/5 | A shared module initializes once; unused filesystem code disappears and live callbacks survive. |
 | [P15 · Browser targets](#p15--browser-targets) | Planned | 0/9 | The same Mah app runs as JS and Wasm, including async work and Workers. |
 | [P16 · Signals and UI](#p16--signals-and-ui) | Planned | 0/6 | A keyed list, form, animated updates and cancellable fetches work on both targets. |
 | [P17 · Multi-entry projects](#p17--multi-entry-projects) | Planned | 0/4 | One project builds an app, worker and native server with a shared asset manifest. |
@@ -37,17 +37,45 @@ The first release uses an explicitly supported browser subset, dedicated Workers
 
 **Requires:** the current import, package and runtime fixtures. **Complete when:** each resolved module has its own scope and one instance per execution context. In a diamond import, both branches see the same live exports and private state, and initialization runs exactly once. The compiler processes each file separately and links modules without concatenating their source.
 
-Today [`mah/preprocessor.py`](../mah/preprocessor.py) already inlines each file at most once and renames its globals. Preserve that once-only behavior while making module identity explicit. Use JS-style static linking and live bindings. Keep Mah's existing flat and namespaced import syntax.
+Before P14.0, [`mah/preprocessor.py`](../mah/preprocessor.py) inlined each file at most once and renamed its globals. Preserve that once-only behavior while making module identity explicit. Use JS-style static linking and live bindings, with scoped imports for deferred initialization. Keep Mah's existing flat and namespaced import syntax.
 
-- [ ] Before changing the compiler, capture existing import behavior and the P14.1 size baselines. Cover relative paths, optional `.mh` suffixes, package aliases, `std:` imports, prelude visibility, cycles, shadowing and import errors.
+- [x] Before changing the compiler, capture existing import behavior and the P14.1 size baselines. Cover relative paths, optional `.mh` suffixes, package aliases, `std:` imports, prelude visibility, cycles, shadowing and import errors.
 - [ ] Resolve imports to canonical module IDs using the existing package resolver. Deduplicate equivalent paths and aliases, including a package entry reached relatively. Keep distinct package instances and target-specific implementations separate. Build a dependency graph with original file spans and parse each module independently.
 - [ ] Resolve each module's private scope and explicit exports before linking imports. Bind flat names and namespace members to the same exported slots, including functions, values, structs, enums and traits. Preserve type identity, closure captures, reflection and method lookup. Diagnose missing, private and ambiguous exports at the import site.
 - [ ] Make imported bindings read-only in the importer. Reads observe reassignment by the exporting module; mutation of a shared object remains visible to all importers. Audit existing writes to imported bindings and document migration to an exported setter where needed.
 - [ ] Link declarations before evaluating module bodies. Define deterministic dependency-first initialization in source import order, including cycles. Allow cyclic function references after linking, diagnose reads of uninitialized values with the import chain, and propagate initialization failures without rerunning partial side effects.
+- [ ] Support both import forms inside functions and blocks. Resolve the path at compile time; initialize the module and its static dependencies when execution first reaches the import. Keep bindings in the enclosing scope, reuse already initialized modules, and cache failures. Test a cycle broken by moving the import into a function, a skipped branch, repeated calls, shared state, shadowing, and editor visibility. Keep scoped imports as dependency edges for tree shaking and browser capability checks.
 - [ ] Give each program instance its own module registry. Reuse a module across entries loaded into the same application context, including lazy chunks. Keep separate page instances, Workers, server processes and test runs isolated. Preserve `std:thread` snapshot semantics. Share server module state across requests in one running server instance.
 - [ ] Lower module scopes and live slots through the existing compiler and runtime paths. If the wire format changes, version and document it in `docs/MAHC_FORMAT.md` and retain decoding of older artifacts. Verify Python, Rust and supported LLVM paths; add the same fixtures to JS and Wasm in P15.
 - [ ] Test a diamond with a side-effect counter, two aliases, a mutable exported value and a private counter accessed through closures. Assert one initialization, shared identity and visible updates. Also test independent runs, two distinct modules with identical source, safe and failing cycles, failed initialization and private-name isolation.
 - [ ] Verify `mah check`, `build`, `run`, `test`, diagnostics, cross-file rename, hover and go-to-definition use the same module graph. Update the package guide, language reference, project templates, website and migration notes. Run the existing native suites and compare intentional behavior changes with the baseline.
+
+**First implementation slice.** The compiler and LSP now parse one source per resolved module, in dependency order, with a shared source map. The graph records repeated imports and back edges. Imported bindings are read-only, and exported function declarations on a back edge link before initialization. Closures check cyclic value initialization when they read the slot. Scoped imports use an initializer closure that caches success or failure; the compiler still resolves the dependency even when execution skips the import. See `tests.test_module_types.ModuleGraphTests` on Python and with `MAH_TEST_VM=rust`. The compiler still rewrites names for the existing global slot layout. Full module-local resolution, ambiguous exports, deferred decorator timing, concurrent initialization and cross-entry instance sharing remain open.
+
+**Baseline evidence.** Revision `af7ece2`, Python 3.14.10, default optimizations, `target="release"`. Run `python -m unittest tests.test_module_types tests.test_packages tests.test_lsp_packages tests.test_lsp_hover_and_import_nav` and `python -m unittest tests.test_source_map tests.test_source_literals tests.test_stdlib.StdImportTests tests.test_kwargs.ModuleParameterNameTests tests.test_traits.ImportInteropTests tests.test_hooks.ImplicitImportAndMinorTests` (134 and 36 passed before the change). A two-branch import printed `init` once and then `1 2`. A missing closing brace in `lib.mh` was incorrectly attributed to the entry's EOF before separate parsing.
+
+| Fixture | Instructions | Functions | Natives | MAHC bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 1 | 1 | 0 | 42 |
+| `print(1)` | 5 | 1 | 1 | 79 |
+| Unused `std:fs` + `print(1)` | 1,763 | 98 | 21 | 13,679 |
+| Unused `std:async` + `print(1)` | 990 | 60 | 5 | 7,477 |
+| [Counter with unused function](WEB_RESEARCH.md#what-the-experiments-showed) | 19 | 3 | 1 | 167 |
+
+The initial separate-parser change preserved these counts. To reproduce from the repository root:
+
+```python
+from mah.compiler.driver import compile_to_bytes, compile_to_program
+
+for source in (
+    "", "print(1)", 'import fs from "std:fs"\nprint(1)',
+    'import async from "std:async"\nprint(1)',
+    'let count = 0\nfn click() { count = count + 1; count }\nfn unused() { print(999) }',
+):
+    program = compile_to_program(text=source, target="release")
+    print(len(program.code), len(program.functions), len(program.natives),
+          len(compile_to_bytes(text=source, target="release")))
+```
 
 ### P14.1 — Define roots and collect baseline evidence
 
@@ -64,7 +92,7 @@ Today [`mah/preprocessor.py`](../mah/preprocessor.py) already inlines each file 
 **Requires:** P14.0–P14.1. **Complete when:** unused packages, exports and transitive dependencies disappear without changing observable execution, including dynamic calls and errors.
 
 - [ ] Traverse resolved declarations before codegen. Follow function values, captures, default arguments, method and trait candidates, decorators, hooks, error handlers and reflection. Conservatively retain candidates when the target cannot be narrowed.
-- [ ] Preserve singleton identity, initialization order, side effects and exceptions. Drop an initializer only when its result is unused and its evaluation is proven unobservable. Compare pruned and unpruned diamond and cycle fixtures.
+- [ ] Preserve singleton identity, initialization order, side effects and exceptions. Drop an initializer only when its result is unused and its evaluation is proven unobservable. Compare pruned and unpruned diamond and cycle fixtures. Follow scoped imports from reachable statements and remove their dependencies when the containing function or branch is unreachable.
 - [ ] Compact functions, slots, jumps, handlers, types, natives, constants, strings, metadata and debug positions. Recompute format requirements and validate the emitted artifact with existing decoders.
 - [ ] Check that an unused `std:fs` import retains zero `fs.*` references, an unused export and dead dependency leave no code, and a callback-only function remains callable. Include an imported module with observable startup behavior.
 - [ ] Compare pruned and unpruned output, identity, errors and exit status across the reference VMs and Mahtab. Check deterministic output and source locations in debug and release builds.

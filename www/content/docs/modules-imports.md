@@ -22,10 +22,34 @@ import "mathlib"             # flat -- square(4) directly in scope
 - Only `export`ed names are visible to importers.
 - Paths are relative to the importing file; the `.mh` extension is
   optional in the import path.
-- Each file is inlined **at most once**, so diamond imports and import
-  cycles are safe.
+- Each module initializes **once per program run**. Dependencies run before
+  their importers, in import order. Two paths to the same module share state.
+- Imports are live bindings. If the exporting module reassigns a value, both
+  flat and namespaced imports see the change. Importers can mutate a shared
+  object, but cannot reassign the binding. If you previously assigned to an
+  imported name, move the assignment into an exported setter.
 - Errors inside an imported file are reported with their real
   `file:line:column`, not the importing file's position.
+
+## Import inside a block
+
+Both import forms work inside functions and blocks. The names are available
+from the import to the end of that block. Mah resolves the path at compile
+time. If the module is only imported in blocks, its top-level code runs the
+first time execution reaches an import. A skipped branch does not initialize
+it. A later import reuses the instance or rethrows its initialization error.
+
+```mah
+fn magnitude(n) {
+    import math from "std:math"
+    math.abs(n)
+}
+print(magnitude(-4))
+```
+
+To break an initialization cycle, move the import into the function that
+needs it and call that function after the values the other module reads are
+ready. An earlier file-level import still initializes the module at startup.
 
 ## Types are module-scoped too
 
@@ -62,12 +86,11 @@ the same "not exported" error as a private function.
 
 ## How it works
 
-`import`/`export` are handled by a **preprocessor** that inlines
-imported files into one combined source text before the lexer or parser
-ever run, tracking original file positions for error messages. That's
-also why `mah format` treats `import`/`export` lines specially (see
-[Formatter](/docs/formatter)) — they're not part of the grammar the
-parser sees.
+The preprocessor resolves `import` and `export` directives and records the
+dependencies of each module. The parser reads each module separately, so a
+missing closing brace in one file cannot consume a brace in another. The
+preprocessor tracks original file positions for diagnostics. `mah format`
+treats these directives specially (see [Formatter](/docs/formatter)).
 
 ```mah
 # main.mh

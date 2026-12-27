@@ -276,7 +276,7 @@ class Parser:
         if self._prev is None:
             return True
         start = self._prev.position + len(self._prev.literal)
-        return "\n" not in self.lexer.input_str[start : self.current.position]
+        return "\n" not in self.lexer.source_between(start, self.current.position)
 
     def expect(self, token_type: TokenType) -> Token:
         if self.current.type is not token_type:
@@ -498,7 +498,7 @@ class Parser:
 
     def _next_on_same_line(self, tok: Token, nxt: Token) -> bool:
         start = tok.position + len(tok.literal)
-        return "\n" not in self.lexer.input_str[start : nxt.position]
+        return "\n" not in self.lexer.source_between(start, nxt.position)
 
     def _at_removed_shared_let(self) -> bool:
         tok = self.current
@@ -1845,7 +1845,7 @@ class Parser:
                 return False
         elif tok.type not in _RANGE_END_STARTERS:
             return False
-        between = self.lexer.input_str[op_tok.position + len(op_tok.literal) : tok.position]
+        between = self.lexer.source_between(op_tok.position + len(op_tok.literal), tok.position)
         return "\n" not in between
 
     def _parse_range(self):

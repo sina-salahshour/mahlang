@@ -19,9 +19,9 @@ Only names a file marks with ``export`` are visible to importers:
 
 How scoping is enforced against Mah's single flat global scope:
 
-  * Every imported file ("module") is inlined at most once (include-guard,
-    so cycles/diamonds are safe) and assigned a unique module index.
-  * *All* top-level names of an inlined module are consistently alpha-renamed
+  * Every imported file ("module") is loaded once and assigned a unique
+    module index. Imports are recorded even when the target is already loaded.
+  * *All* top-level names of an imported module are consistently alpha-renamed
     to a private global name (``__mah_m{idx}_{name}``), and every in-module
     reference is renamed too. Modules therefore never leak bare names.
   * In the importing file, references to imported names are rewritten to the
@@ -32,9 +32,9 @@ How scoping is enforced against Mah's single flat global scope:
     is rewritten to a sentinel that does not exist, producing a clean
     "undefined" error.
 
-The result is a single combined source string plus a per-segment *source map*
-translating a combined-text offset back to the original ``(file, offset)`` --
-enabling cross-file diagnostics and go-to-definition.
+Each module is rewritten separately and parsed at its own EOF. Module offsets
+share a virtual address space so existing diagnostics and go-to-definition can
+still use the segment map. The combined text is a compatibility view for tools.
 
 Dependency-free -- it has its own tolerant scanner (below) and never
 imports the ``compiler`` package.
@@ -263,19 +263,21 @@ def _uses_prelude(token_lists: list) -> bool:
 
 @dataclass
 class ImportSite:
-    """A flat ``import "path"`` directive found in the *entry* file."""
+    """A flat ``import "path"`` directive in its declaring file."""
 
     literal: str
     resolved: Optional[str]
     exists: bool
-    offset: int             # entry-file offset of the opening quote
+    offset: int             # declaring file's offset of the opening quote
     length: int             # length covering both quotes
     line: int
+    scoped: bool = False
+    scope_end: int | None = None
 
 
 @dataclass
 class NamespaceImport:
-    """A namespaced ``import ns from "path"`` directive in the *entry* file."""
+    """A namespaced ``import ns from "path"`` directive in its declaring file."""
 
     name: str               # the namespace identifier, e.g. "math"
     literal: str
@@ -286,6 +288,8 @@ class NamespaceImport:
     offset: int             # offset of the opening quote (for diagnostics)
     length: int
     line: int
+    scoped: bool = False
+    scope_end: int | None = None
 
 
 @dataclass
@@ -311,8 +315,19 @@ class ModuleInfo:
 
 
 @dataclass
-class Preprocessed:
+class ModuleSource:
+    """One parser input, with imports in declaration order (including back edges)."""
+
+    path: str
     text: str
+    start: int
+    imports: list[ImportSite | NamespaceImport]
+    root_import: ImportSite | NamespaceImport | None
+
+
+@dataclass
+class Preprocessed:
+    modules: dict[str, ModuleSource]  # dependency-first order, keyed by resolved path
     segments: list[Segment]     # nonempty spans in combined-text order
     files: dict                 # path -> original source text
     entry_path: str
@@ -333,7 +348,25 @@ class Preprocessed:
     # segment; editor features treat it as implementation detail.
     hidden_reflect: Optional[tuple] = None
 
+    @cached_property
+    def deferred_modules(self) -> set[str]:
+        """Only paths reachable exclusively through a block import are lazy."""
+        eager = set()
+        pending = [self.entry_path, PRELUDE_PATH, REFLECT_PATH]
+        while pending:
+            path = pending.pop()
+            if path in eager or path not in self.modules:
+                continue
+            eager.add(path)
+            pending.extend(site.resolved for site in self.modules[path].imports if not site.scoped)
+        return self.modules.keys() - eager
+
     # -- source map -------------------------------------------------------
+    @cached_property
+    def text(self) -> str:
+        """Legacy combined view for editor features that inspect source offsets."""
+        return ";\n".join(module.text for module in self.modules.values())
+
     @cached_property
     def _segment_starts(self) -> tuple[int, ...]:
         return tuple(segment.start for segment in self.segments)
@@ -856,8 +889,10 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
     entry_namespaces: list[NamespaceImport] = []
     errors: list[tuple] = []
     included: set[str] = {entry_path}
-    combined: list[str] = []
-    state = {"len": 0}
+    modules: dict[str, ModuleSource] = {}
+    pieces: dict[str, list[tuple[str, Segment]]] = {}
+    imports: dict[str, list[ImportSite | NamespaceImport]] = {}
+    offset = 0
     # M17: every processed file's token list, so the prelude decision (see
     # `_uses_prelude`) can look at the whole program at once -- a type the
     # entry declares may only be *used* in an import, or vice versa.
@@ -866,11 +901,23 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
     def emit(piece: str, fpath: str, src_offset: int, src_length: int, root) -> None:
         if not piece:
             return
-        segments.append(
-            Segment(state["len"], len(piece), fpath, src_offset, src_length, root)
-        )
-        combined.append(piece)
-        state["len"] += len(piece)
+        pieces[fpath].append((piece, Segment(0, len(piece), fpath, src_offset, src_length, root)))
+
+    def finish_module(fpath: str, root: ImportSite | NamespaceImport | None) -> None:
+        nonlocal offset
+        if modules:
+            # Give the preceding module's EOF its own source location, even
+            # when the next module starts with a token at offset zero.
+            previous = next(reversed(modules))
+            segments.append(Segment(offset, 2, previous, len(files[previous]), 0, modules[previous].root_import))
+            offset += 2
+        start = offset
+        parts = pieces.pop(fpath)
+        for _, segment in parts:
+            segment.start = offset
+            segments.append(segment)
+            offset += segment.length
+        modules[fpath] = ModuleSource(fpath, "".join(piece for piece, _ in parts), start, imports.pop(fpath), root)
 
     def directory_of(fpath: str) -> str:
         return os.path.dirname(fpath) if fpath != BUFFER_PATH else base_dir
@@ -904,8 +951,8 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
             return top_levels.get(resolved, set())
         return exports.get(resolved, set())
 
-    def inline_module(resolved: str, root) -> None:
-        """Recursively process and emit an imported module (once)."""
+    def load_module(resolved: str, root) -> None:
+        """Visit a resolved module once, including in diamonds and cycles."""
         if resolved in included:
             return
         included.add(resolved)
@@ -919,6 +966,8 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
         process(resolved, sub_source, root, is_entry=False)
 
     def process(fpath: str, source: str, root, is_entry: bool) -> None:
+        pieces[fpath] = []
+        imports[fpath] = []
         tokens = scan(source)
         count = len(tokens)
         # M27: only the standard library (and the prelude) may bind natives.
@@ -960,6 +1009,7 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
         #   namespace:       ns -> (target_idx, exported set)
         ns_map: dict[str, tuple] = {}
         ns_names: set[str] = set()
+        import_scopes: dict[int, tuple[dict, dict, list]] = {}
 
         cursor = 0
         depth = 0
@@ -994,12 +1044,11 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
         while i < count:
             tok = tokens[i]
 
-            # -- import directive (line-leading, depth 0) -------------------
+            # -- import directive, at the start of a statement --------------
             if (
-                depth == 0
-                and tok.kind == "id"
+                tok.kind == "id"
                 and tok.value == "import"
-                and is_line_leading(source, tokens, i)
+                and (is_line_leading(source, tokens, i) or tokens[i - 1].value in ("{", ";"))
             ):
                 directive = _match_import(tokens, i)
                 if directive is not None:
@@ -1044,30 +1093,31 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                             elif not exists:
                                 pkg_error = f"cannot find imported file '{literal}'"
 
-                    if is_entry:
-                        if kind == "ns":
-                            record = NamespaceImport(
-                                name=ns_tok.value,
-                                literal=literal,
-                                resolved=resolved if exists else None,
-                                exists=exists,
-                                name_offset=ns_tok.start,
-                                name_length=len(ns_tok.value),
-                                offset=str_tok.start,
-                                length=len(str_tok.value),
-                                line=source.count("\n", 0, str_tok.start),
-                            )
+                    site = dict(
+                        literal=literal,
+                        resolved=resolved if exists else None,
+                        exists=exists,
+                        offset=str_tok.start,
+                        length=len(str_tok.value),
+                        line=source.count("\n", 0, str_tok.start),
+                        scoped=depth > 0,
+                    )
+                    if kind == "ns":
+                        record = NamespaceImport(
+                            name=ns_tok.value, name_offset=ns_tok.start, name_length=len(ns_tok.value), **site
+                        )
+                        if is_entry:
                             entry_namespaces.append(record)
-                        else:
-                            record = ImportSite(
-                                literal=literal,
-                                resolved=resolved if exists else None,
-                                exists=exists,
-                                offset=str_tok.start,
-                                length=len(str_tok.value),
-                                line=source.count("\n", 0, str_tok.start),
-                            )
+                    else:
+                        record = ImportSite(**site)
+                        if is_entry:
                             entry_imports.append(record)
+                    imports[fpath].append(record)
+                    if depth:
+                        if depth not in import_scopes:
+                            import_scopes[depth] = (name_rewrite.copy(), ns_map.copy(), [])
+                        import_scopes[depth][2].append(record)
+                    if is_entry:
                         root_record = record
 
                     if pkg_error is not None:
@@ -1079,28 +1129,33 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                     elif exists and resolved.endswith(TEST_SUFFIX):
                         # M28: tests only ever run through `mah test`.
                         exists = False
+                        record.exists = False
+                        record.resolved = None
                         if is_entry:
                             errors.append(
                                 (f"can't import the test file '{literal}'", str_tok.start, len(str_tok.value))
                             )
+                        elif root is not None:
+                            errors.append((
+                                f"can't import the test file '{literal}' (in '{source_label(fpath)}')",
+                                root.offset, root.length,
+                            ))
                     elif not exists:
+                        what = (
+                            f"unknown standard library module '{literal}'"
+                            if literal.startswith(STD_PREFIX)
+                            else f"cannot find imported file '{literal}'"
+                        )
                         if is_entry:
-                            what = (
-                                f"unknown standard library module '{literal}'"
-                                if literal.startswith(STD_PREFIX)
-                                else f"cannot find imported file '{literal}'"
-                            )
-                            errors.append(
-                                (
-                                    what,
-                                    str_tok.start,
-                                    len(str_tok.value),
-                                )
-                            )
+                            errors.append((what, str_tok.start, len(str_tok.value)))
+                        elif root is not None:
+                            errors.append((f"{what} (in '{source_label(fpath)}')", root.offset, root.length))
                     else:
-                        inline_module(resolved, root_record)
+                        load_module(resolved, root_record)
                         target_idx = module_index[resolved]
                         target_exports = visible_names(fpath, resolved)
+                        if depth:
+                            emit(f"__mah_init_{target_idx}();", fpath, tok.start, len(tok.value), root)
                         if kind == "ns":
                             ns_map[ns_tok.value] = (target_idx, target_exports)
                             ns_names.add(ns_tok.value)
@@ -1110,7 +1165,7 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                                     name, module_name(target_idx, name)
                                 )
                             recompute_shadowed()
-                        # Separator so tokens can't merge across the splice.
+                        # Keep the directive's line boundary in this module.
                         emit("\n", fpath, str_tok.start, 0, root_record)
 
                     # Skip the whole directive (and any trailing ';').
@@ -1190,6 +1245,12 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                     variant_names |= _enum_variant_names(tokens, i)
                     pending_enum = False
             elif tok.kind == "punct" and tok.value == "}":
+                if depth in import_scopes:
+                    name_rewrite, ns_map, scoped_sites = import_scopes.pop(depth)
+                    for site in scoped_sites:
+                        site.scope_end = tok.start
+                    ns_names = set(ns_map)
+                    recompute_shadowed()
                 depth = max(0, depth - 1)
                 if trait_impl_body_depth is not None and depth < trait_impl_body_depth:
                     trait_impl_body_depth = None
@@ -1244,12 +1305,13 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
 
         if cursor < len(source):
             emit(source[cursor:], fpath, cursor, len(source) - cursor, root)
+        finish_module(fpath, root)
 
     process(entry_path, text, root=None, is_entry=True)
 
     hidden_reflect = None
     # M41c: a program with any decorator implicitly imports std:reflect (its
-    # hook helpers run the decorators' hooks). It is inlined like the prelude,
+    # hook helpers run the decorators' hooks). It is loaded like the prelude,
     # after everything else, as an ordinary module with its own index and
     # mangled names -- so it can't collide with a user's own `import reflect
     # from "std:reflect"` (the include guard makes that the same module), a
@@ -1259,12 +1321,11 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
     if REFLECT_PATH not in included and any(
         tok.kind == "punct" and tok.value == "@" for tokens in program_tokens for tok in tokens
     ):
-        emit(";\n", entry_path, len(text), 0, None)
-        hidden_start = state["len"]
-        inline_module(REFLECT_PATH, None)
-        hidden_reflect = (hidden_start, state["len"])
+        hidden_start = offset + 2
+        load_module(REFLECT_PATH, None)
+        hidden_reflect = (hidden_start, offset)
 
-    # M17: the prelude is inlined LAST, after everything else -- as a
+    # M17: the prelude is loaded LAST, after everything else -- as a
     # module with its own index, exactly the way an ordinary import is
     # processed (mangling rules etc; it declares no top-level `fn`/`let`,
     # so nothing actually gets mangled) -- iff the entry file or any import
@@ -1273,20 +1334,11 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
     # that doesn't trigger it, which the LSP relies on.
     prelude_start = None
     if _uses_prelude(program_tokens):
-        # M25: a `;` (not just a newline) separates the user's own code
-        # from the prelude's -- otherwise a trailing expression statement
-        # that ISN'T one of the parser's block-shaped-exempt forms (e.g. a
-        # bare `throw e` as literally the program's last line, spec test
-        # #7) would need a semicolon it doesn't actually need from the
-        # user's own point of view (nothing follows in THEIR file), since
-        # the parser would otherwise see the prelude's own first token as
-        # "more code after this statement, in the same block."
-        emit(";\n", entry_path, len(text), 0, None)
-        prelude_start = state["len"]
-        inline_module(PRELUDE_PATH, None)
+        prelude_start = offset + 2
+        load_module(PRELUDE_PATH, None)
 
     return Preprocessed(
-        text="".join(combined),
+        modules=modules,
         segments=segments,
         files=files,
         entry_path=entry_path,

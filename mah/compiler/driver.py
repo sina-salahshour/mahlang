@@ -24,6 +24,7 @@ from . import typecheck
 from .codegen import Codegen
 from .lexer import Lexer
 from .parser import Parser
+from . import ast_nodes as ast
 from .ast_nodes import EnumDecl, ImplDecl, LetStmt, StructDecl, TestDecl, TraitDecl
 from .resolve import Resolver
 
@@ -149,6 +150,64 @@ def _check_test_file(pp, program: list) -> None:
             )
 
 
+def _module_initializer(pp: Preprocessed, module, statements: list) -> list:
+    """Lower a deferred module to a guarded, once-only initializer closure.
+
+    Keep bindings in the program frame, so functions returned by the module
+    and later imports continue to refer to the same slots.
+    """
+    pos = module.start
+    name = f"__mah_init_{pp.module_index[module.path]}"
+    declarations = []
+    body = []
+    for site in module.imports:
+        if not site.scoped and site.resolved in pp.deferred_modules:
+            target = f"__mah_init_{pp.module_index[site.resolved]}"
+            body.append(ast.ExprStmt(ast.Call(ast.Ident(target, pos), [], pos), pos))
+    for stmt in statements:
+        if isinstance(stmt, (StructDecl, EnumDecl, ImplDecl, TraitDecl)) or (
+            isinstance(stmt, LetStmt) and stmt.is_decl
+        ):
+            declarations.append(stmt)
+        elif isinstance(stmt, LetStmt):
+            # Allocate the global binding now; its initializer runs at import.
+            declarations.append(LetStmt(
+                stmt.name, ast.EnumLit("Option", "none", [], stmt.position), stmt.position,
+                name_position=stmt.name_position, type_ann=stmt.type_ann, deferred=True,
+            ))
+            body.append(ast.AssignStmt(ast.Ident(stmt.name, stmt.name_position), stmt.value, stmt.position))
+        else:
+            body.append(stmt)
+    # The synthetic declaration has no source identifier. Keep it distinct
+    # from the user's first declaration in the resolver's position index.
+    init = ast.FnExpr(name, [], ast.Block(body, pos), pos, module_initializer=True)
+    declarations.append(LetStmt(name, init, pos, name_position=-1 - pp.module_index[module.path], is_decl=True))
+    return declarations
+
+
+def parse_modules(pp: Preprocessed, *, test: bool = False) -> tuple[list, list]:
+    """Parse each module at its own EOF, retaining recoverable editor diagnostics."""
+    program = []
+    diagnostics = []
+    scoped_targets = {site.resolved for module in pp.modules.values() for site in module.imports if site.scoped}
+    for path in pp.modules:
+        if path in scoped_targets and path not in pp.deferred_modules:
+            # A static import already initializes this module.
+            pos = pp.modules[path].start
+            name = f"__mah_init_{pp.module_index[path]}"
+            program.append(LetStmt(name, ast.FnExpr(name, [], ast.Block([], pos), pos), pos,
+                                   name_position=-1 - pp.module_index[path], is_decl=True))
+    for module in pp.modules.values():
+        lexer = Lexer(module.text, offset=module.start)
+        parser = Parser(lexer, allow_tests=test and module.path == pp.entry_path)
+        statements = parser.parse_program()
+        if module.path in pp.deferred_modules:
+            statements = _module_initializer(pp, module, statements)
+        program.extend(statements)
+        diagnostics.extend(parser.diagnostics)
+    return program, diagnostics
+
+
 def _parse_and_resolve(
     *, path: str | None, text: str | None, test: bool = False, preprocessed: Preprocessed | None = None
 ):
@@ -171,11 +230,9 @@ def _parse_and_resolve(
         line, col = line_col(entry_text, offset)
         raise SyntaxError(f"{message} at position #{line}:{col}")
 
-    lexer = Lexer(pp.text)
-    parser = Parser(lexer, allow_tests=test)
-    program = parser.parse_program()
-    if parser.diagnostics:
-        raise ParseError(pp, parser.diagnostics)
+    program, diagnostics = parse_modules(pp, test=test)
+    if diagnostics:
+        raise ParseError(pp, diagnostics)
     if test:
         _check_test_file(pp, program)
 

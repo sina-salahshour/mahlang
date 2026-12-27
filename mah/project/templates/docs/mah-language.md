@@ -942,6 +942,25 @@ import m from "mathlib"              # or namespaced (the .mh is optional)
 print(square(3), m.answer)
 ```
 
+Each module initializes once per program run, before its importers. Flat and
+namespaced imports share live bindings: if the exporting module reassigns a
+value, both see the change. Importers cannot reassign the binding. Export a
+setter instead. A mutable object reached through an import can still be changed.
+
+Either import form can appear inside a function or block. Its names are
+visible from that statement to the end of the block. The path is checked at
+compile time, but a module used only through scoped imports initializes on
+the first execution of an import. Later calls reuse the same module. This can
+break a cycle by waiting until the importing module's own values are ready.
+
+```mah
+fn magnitude(n) {
+    import math from "std:math"
+    math.abs(n)
+}
+print(magnitude(-4))
+```
+
 Only names marked `export` are visible to importers. Paths are relative to
 the importing file. `struct`, `enum` and `trait` names are module-scoped just
 like `fn` and `let` names: an imported module's types are private unless

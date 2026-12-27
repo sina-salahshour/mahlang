@@ -441,6 +441,8 @@ class LetStmt:
     # `let f = fn(...) { ... }`, which is a statement) -- decorators and the
     # decorator phase's "declaration vs statement" split (codegen.py) need it.
     is_decl: bool = field(default=False, repr=False)
+    # A scoped import reserves this binding before its initializer runs.
+    deferred: bool = field(default=False, repr=False)
 
 
 @dataclass
@@ -609,6 +611,8 @@ class FnExpr:
     # method ever has any.
     decorators: list = field(default_factory=list, repr=False)
     param_decorators: list = field(default_factory=list, repr=False)
+    module_initializer: bool = field(default=False, repr=False)
+    module_state: Optional[tuple[int, int]] = field(default=None, repr=False)
     # M41c: rest parameters -- bit 0 (1) = the last ordinary-after parameter
     # is `...name` (collects extra positional arguments into a Vector), bit 1
     # (2) = the last parameter is `**name` (collects unknown keyword

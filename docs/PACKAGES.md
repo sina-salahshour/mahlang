@@ -82,7 +82,7 @@ import "pkg:json5/src/extra.mh"          # any file in it (.mh is optional)
 `NAME` must match `[a-z][a-z0-9_-]*`, and the path after it may not have an
 empty, `.` or `..` segment or a `\`. The usual export rules apply, and
 `.test.mh` files can't be imported. A file reached both through `pkg:` and
-through a relative import is the same module, inlined once.
+through a relative import is the same module, initialized once per program run.
 
 **Scoping.** The root project's files may import only the root's own
 `[dependencies]`. A package's files may import the package itself and only the

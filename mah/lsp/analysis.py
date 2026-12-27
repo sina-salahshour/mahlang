@@ -24,7 +24,7 @@ if REPO_ROOT not in sys.path:
 
 from ..compiler.codegen import Codegen  # noqa: E402
 from ..compiler.lexer import KEYWORDS, Lexer, Token, TokenType  # noqa: E402
-from ..compiler.parser import Parser  # noqa: E402
+from ..compiler.driver import parse_modules  # noqa: E402
 from ..compiler.resolve import Resolver  # noqa: E402
 from ..compiler import typecheck  # noqa: E402
 from ..compiler.types import TCon, TFn, prune as prune_type, show as show_type, show_throws  # noqa: E402
@@ -609,15 +609,13 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
 
     combined = pp.text
 
-    lexer = Lexer(combined)
-    parser = Parser(lexer, allow_tests=_is_test_path(path))
-    program = parser.parse_program()
+    program, parse_errors = parse_modules(pp, test=_is_test_path(path))
 
     # 2. Every syntax error the parser collected, not just the first --
     # this is the M6 feature: the parser recovers and keeps going instead
     # of aborting on the first mistake, so an editor can show every
     # mistake in the file in one round trip.
-    for diagnostic in parser.diagnostics:
+    for diagnostic in parse_errors:
         message, offset, length = diagnostic.message, diagnostic.position, diagnostic.length
         if length is None:
             length = _token_length_at(combined, offset)
@@ -632,7 +630,7 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
     # refuses to build/run such a program regardless -- so there is
     # nothing extra to gain by resolving it anyway, matching today's
     # non-forgiving resolve behavior of reporting exactly one error.
-    if not parser.diagnostics:
+    if not parse_errors:
         resolver = Resolver(prelude_start=pp.prelude_start, pp=pp)
         try:
             resolver.resolve_program(program)
@@ -705,11 +703,18 @@ def get_diagnostics(text: str, path: Optional[str] = None) -> list[dict]:
     return diagnostics
 
 
+def _import_visible(site, offset):
+    if not site.scoped:
+        return True
+    return offset is not None and site.offset < offset and (site.scope_end is None or offset <= site.scope_end)
+
+
 def _visible_match_patterns(pp, patterns, match_offset):
     prefixes = {
         pp.module_index[site.resolved]: site.name
         for site in pp.entry_namespaces
         if site.exists and site.resolved in pp.module_index and site.offset < match_offset
+        and _import_visible(site, match_offset)
     }
 
     def qualify(match):
@@ -1447,6 +1452,7 @@ def get_completions(
     file, or in a sibling branch) rather than ever under-suggest -- an
     accepted tradeoff, not a bug.
     """
+    offset = None
     if line is not None and character is not None:
         offset = position_to_offset(text, line, character)
 
@@ -1462,8 +1468,8 @@ def get_completions(
         ns_name = _namespace_prefix_at(text, offset)
         if ns_name is not None:
             pp = preprocess(path, text)
-            for ns in pp.entry_namespaces:
-                if ns.name != ns_name or ns.resolved is None:
+            for ns in reversed(pp.entry_namespaces):
+                if ns.name != ns_name or ns.resolved is None or not _import_visible(ns, offset):
                     continue
                 return [
                     {"label": member, "kind": COMPLETION_VARIABLE, "detail": f"(from {source_label(ns.resolved)})"}
@@ -1509,8 +1515,15 @@ def get_completions(
     result = _resolve_for_navigation(text, path)
     if result is not None:
         pp_nav, resolver, _tokens = result
+        hidden_modules = {
+            site.resolved for site in pp_nav.modules[pp_nav.entry_path].imports if site.scoped
+        } - {
+            site.resolved for site in pp_nav.modules[pp_nav.entry_path].imports if _import_visible(site, offset)
+        }
         seen_decls = set()
         for symbol in resolver.position_index.values():
+            if symbol.decl_position < 0 or pp_nav.map_to_source(symbol.decl_position)[0] in hidden_modules:
+                continue
             if symbol.decl_position in seen_decls:
                 continue
             seen_decls.add(symbol.decl_position)
@@ -1545,6 +1558,8 @@ def get_completions(
     # processed before the real parser/resolver ever run).
     pp = preprocess(path, text)
     for ns in pp.entry_namespaces:
+        if not _import_visible(ns, offset):
+            continue
         items.append(
             {
                 "label": ns.name,
@@ -1553,7 +1568,7 @@ def get_completions(
             }
         )
     for imp in pp.entry_imports:
-        if imp.resolved is None:
+        if imp.resolved is None or not _import_visible(imp, offset):
             continue
         for name in sorted(pp.exported_names(imp.resolved)):
             items.append(
@@ -1931,9 +1946,7 @@ def _resolve_for_navigation(text: str, path: Optional[str]):
     if pp.errors:
         return None
     combined = pp.text
-    lexer = Lexer(combined)
-    parser = Parser(lexer, allow_tests=_is_test_path(path))
-    program = parser.parse_program()
+    program, _ = parse_modules(pp, test=_is_test_path(path))
     resolver = Resolver(prelude_start=pp.prelude_start, pp=pp)
     try:
         resolver.resolve_program(program)
@@ -2567,10 +2580,8 @@ def _rename_variable_cross_file(found, new_name: str, entry_text: str) -> Option
         fpp = preprocess(preprocess_path, fsource)
         if fpp.errors:
             return None
-        flexer = Lexer(fpp.text)
-        fparser = Parser(flexer, allow_tests=_is_test_path(preprocess_path))
-        fprogram = fparser.parse_program()
-        if fparser.errors:
+        fprogram, parse_errors = parse_modules(fpp, test=_is_test_path(preprocess_path))
+        if parse_errors:
             return None
         fresolver = Resolver(prelude_start=fpp.prelude_start, pp=fpp)
         try:
@@ -2649,9 +2660,8 @@ def _rename_type_cross_file(pp, resolver, kind: str, name: str, new_name: str, e
         fpp = preprocess(preprocess_path, fsource)
         if fpp.errors:
             return None
-        fparser = Parser(Lexer(fpp.text), allow_tests=_is_test_path(preprocess_path))
-        fprogram = fparser.parse_program()
-        if fparser.errors:
+        fprogram, parse_errors = parse_modules(fpp, test=_is_test_path(preprocess_path))
+        if parse_errors:
             return None
         fresolver = Resolver(prelude_start=fpp.prelude_start, pp=fpp)
         try:

@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from mah.compiler.driver import compile_to_bytes  # noqa: E402
 from mah.lsp import analysis  # noqa: E402
-from mah.preprocessor import demangle_message  # noqa: E402
+from mah.preprocessor import demangle_message, preprocess  # noqa: E402
 from mah.rust_vm import RustVmNotFound, find_vm  # noqa: E402
 from tests import support  # noqa: E402
 from tests.support import run_file, run_source  # noqa: E402
@@ -83,6 +83,134 @@ LIB_POINT = (
     "struct Hidden { a: Number }\n"
     "export fn hidden() { Hidden { a: 1 } }\n"
 )
+
+
+class ModuleGraphTests(unittest.TestCase):
+    def test_scoped_import_completions_respect_block_boundaries(self):
+        text = 'fn f() {\n import lib from "lib"\n lib.get()\n}\nprint(f())'
+        with project({"main.mh": text, "lib.mh": "export fn get() { 1 }"}) as directory:
+            path = os.path.join(directory, "main.mh")
+            inside = analysis.get_completions(text, path, 2, 5)
+            outside = analysis.get_completions(text, path, 4, 0)
+        self.assertIn("get", [item["label"] for item in inside])
+        self.assertFalse({"lib", "get"} & {item["label"] for item in outside})
+
+    def test_scoped_import_initializes_on_first_use_and_shares_the_instance(self):
+        files = {
+            "main.mh": (
+                'fn read(enabled) { if enabled { import m from "lib"; print(m.next()) } }\n'
+                'fn other() { import "./lib.mh"; next() }\n'
+                'read(false)\nprint("before")\nread(true)\nprint(other())\nread(true)'
+            ),
+            "lib.mh": 'print("init")\nlet n = 0\nexport fn next() { n = n + 1; n }',
+        }
+        self.assertEqual(run_main(files), "before\ninit\n1\n2\n3\n")
+        for name in ("m.next()", "next()"):
+            with self.subTest(name=name):
+                self.assertIn("Undefined variable", compile_error({**files, "main.mh": files["main.mh"] + "\n" + name}))
+
+    def test_scoped_import_breaks_initialization_cycle(self):
+        files = {
+            "main.mh": 'fn read() { import lib from "lib"; lib.get() }\nexport let n = 4\nprint(read())',
+            "lib.mh": 'import root from "main"\nexport let a = root.n\nexport fn get() { a }',
+        }
+        self.assertEqual(run_main(files), "4\n")
+
+    def test_scoped_import_caches_failure_and_delays_transitive_dependencies(self):
+        files = {
+            "main.mh": (
+                'fn read() { import "lib"; print("unreachable") }\nprint("before")\n'
+                'try { read() } catch { e => { print(e.message()) } }\n'
+                'try { read() } catch { e => { print(e.message()) } }'
+            ),
+            "lib.mh": 'import "dep"\nprint("lib")\nthrow RuntimeError.ArgumentError { message: "failed" }',
+            "dep.mh": 'print("dep")',
+        }
+        self.assertEqual(run_main(files), "before\ndep\nlib\nfailed\nfailed\n")
+
+    def test_cyclic_closure_can_read_none_after_initialization_but_not_before(self):
+        files = {
+            "main.mh": 'import lib from "lib"\nexport let value = none\nprint(lib.read())',
+            "lib.mh": 'import root from "main"\nexport fn read() { root.value }',
+        }
+        self.assertEqual(run_main(files), "none\n")
+        files["main.mh"] = 'import lib from "lib"\nexport let value = lib.read()'
+        for output, error in run_on_both(files):
+            self.assertEqual(output, "")
+            self.assertIn("Cannot read 'value' before initialization", error)
+
+    def test_live_bindings_are_read_only_but_objects_remain_mutable(self):
+        files = {
+            "lib.mh": "export let n = 0\nexport let values = [0]\nexport fn bump() { n = n + 1 }",
+            "main.mh": 'import "lib"\nimport m from "lib"\nbump()\nm.values[0] = 7\nprint(n, m.n, values[0])',
+        }
+        self.assertEqual(run_main(files), "1 1 7\n")
+        for target in ("n", "m.n"):
+            with self.subTest(target=target):
+                files["main.mh"] = f'import "lib"\nimport m from "lib"\n{target} = 4'
+                self.assertIn("Cannot assign to imported binding 'n'", compile_error(files))
+
+    def test_diamond_shares_state_and_retains_both_import_edges(self):
+        files = {
+            "main.mh": 'import a from "a"\nimport b from "b"\nprint(a.next(), b.next())',
+            "a.mh": 'import state from "state"\nexport fn next() { state.next() }',
+            "b.mh": 'import state from "./state.mh"\nexport fn next() { state.next() }',
+            "state.mh": 'print("init")\nlet n = 0\nexport fn next() { n = n + 1; n }',
+        }
+        with project(files) as directory:
+            path = os.path.join(directory, "main.mh")
+            pp = preprocess(path)
+            local_modules = [os.path.basename(p) for p in pp.modules if os.path.dirname(p) == directory]
+            self.assertEqual(local_modules, ["state.mh", "a.mh", "b.mh", "main.mh"])
+            for name in ("a.mh", "b.mh"):
+                module = pp.modules[os.path.join(directory, name)]
+                self.assertEqual(module.imports[0].resolved, os.path.join(directory, "state.mh"))
+                self.assertNotIn('print("init")', module.text)
+            self.assertEqual(run_file(path), "init\n1 2\n")
+            self.assertEqual(run_file(path), "init\n1 2\n")
+
+    def test_cycle_retains_back_edge_without_reinitializing_entry(self):
+        files = {
+            "main.mh": 'import "lib"\nprint("main")',
+            "lib.mh": 'import "main"\nprint("lib")',
+        }
+        with project(files) as directory:
+            path = os.path.join(directory, "main.mh")
+            pp = preprocess(path)
+            self.assertEqual(pp.modules[os.path.join(directory, "lib.mh")].imports[0].resolved, path)
+            self.assertEqual(run_file(path), "lib\nmain\n")
+
+    def test_cyclic_function_imports_link_before_initialization(self):
+        files = {
+            "main.mh": 'import lib from "lib"\nexport fn answer() { 42 }\nprint(lib.read())',
+            "lib.mh": 'import root from "main"\nexport fn read() { root.answer() }',
+        }
+        self.assertEqual(run_main(files), "42\n")
+        files["main.mh"] = 'import lib from "lib"\nprint(lib.read())'
+        files["lib.mh"] = 'import other from "other"\nexport fn answer() { 42 }\nexport fn read() { other.get() }'
+        files["other.mh"] = 'import lib from "lib"\nexport fn get() { lib.answer() }'
+        self.assertEqual(run_main(files), "42\n")
+
+    def test_cyclic_initializer_cannot_read_uninitialized_export(self):
+        files = {
+            "main.mh": 'import "lib"\nexport let value = 42',
+            "lib.mh": 'import root from "main"\nprint(root.value)',
+        }
+        message = compile_error(files)
+        self.assertIn("Cannot read 'value' before initialization", message)
+        self.assertIn("lib.mh -> main.mh", message)
+        with project(files) as directory:
+            diagnostics = analysis.get_diagnostics(files["main.mh"], os.path.join(directory, "main.mh"))
+        self.assertIn("lib.mh:2:12", diagnostics[0]["message"])
+
+    def test_imported_eof_cannot_consume_importer_tokens(self):
+        files = {"main.mh": 'import "lib"\n}\nprint(1)', "lib.mh": "export fn f() {\n"}
+        self.assertIn("lib.mh#2:1", compile_error(files))
+        with project(files) as directory:
+            diagnostics = analysis.get_diagnostics(files["main.mh"], os.path.join(directory, "main.mh"))
+        self.assertIn("lib.mh:2:1", diagnostics[0]["message"])
+        self.assertEqual(diagnostics[0]["range"]["start"], {"line": 0, "character": 7})
+        self.assertEqual(diagnostics[1]["range"]["start"]["line"], 1)
 
 
 class RegressionTests(unittest.TestCase):

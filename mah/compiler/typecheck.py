@@ -1531,6 +1531,9 @@ class Checker:
         if symbol in self.globals:
             # A top-level `let`, registered up front (see `_register_globals`).
             declared = self.env[symbol]
+            if stmt.deferred:
+                self._record(position, what, declared)
+                return False
             value = self._check_expr(stmt.value, declared)
             self._expect(value, declared, stmt.value.position)
             self._record(position, what, declared)

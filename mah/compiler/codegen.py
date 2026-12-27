@@ -264,7 +264,7 @@ from .ast_nodes import (
 )
 from .index_ops import index_read, index_write
 from .iteration import Iteration
-from ..preprocessor import demangle_message
+from ..preprocessor import demangle_message, source_label
 from ..runtime_values import NONE_VALUE
 
 
@@ -416,6 +416,13 @@ class Codegen:
 
     def generate(self, stmts: list) -> CodeBuffer:
         self.buf.temp_starts[0] = self.frame_stack[-1].next_slot
+        for flag in self.frame_stack[0].initialization_flags.values():
+            self.buf.emit(("ld", False, None, (0, flag)))
+        for stmt in stmts:
+            if self._is_fn_decl(stmt) and stmt.value.module_state is not None:
+                started, failure = stmt.value.module_state
+                self.buf.emit(("ld", False, None, (0, started)))
+                self.buf.emit(("ld", NONE_VALUE, None, (0, failure)))
         # M12: hoist every trait-default/impl method closure and its
         # `defmethod` registration BEFORE anything else -- including the M9
         # defer push below -- so every method is registered and callable
@@ -438,9 +445,9 @@ class Codegen:
                 for stmt in stmts
                 if isinstance(stmt, StructDecl) and (stmt.decorators or any(stmt.field_decorators))
             }
-        if phases:
+        if phases or self.frame_stack[-1].linked_functions:
             for stmt in stmts:
-                if self._is_fn_decl(stmt):
+                if self._is_fn_decl(stmt) and (phases or stmt.address in self.frame_stack[-1].linked_functions):
                     addr = self.gen_expr(stmt.value)
                     self.buf.emit(("=", addr, None, (0, stmt.address)))
                     self._hoisted_fns.add(id(stmt))
@@ -737,6 +744,9 @@ class Codegen:
                 return  # M41b: its closure was created up front
             src = self.gen_expr(stmt.value)
             self.buf.emit(("=", src, None, (0, stmt.address)))
+            flag = self.frame_stack[-1].initialization_flags.get(stmt.address)
+            if flag is not None and not stmt.deferred:
+                self.buf.emit(("ld", True, None, (0, flag)))
         elif isinstance(stmt, AssignStmt):
             if isinstance(stmt.target, Index):
                 self._gen_index(index_write(stmt.target, stmt.value))
@@ -961,6 +971,11 @@ class Codegen:
     def _gen_store(self, target, src_addr) -> None:
         if isinstance(target, Ident):
             self.buf.emit(("=", src_addr, None, target.address))
+            if self._fn_stack and self._fn_stack[-1].module_initializer:
+                depth, slot = target.address
+                flag = self.frame_stack[0].initialization_flags.get(slot)
+                if depth == 1 and flag is not None:
+                    self.buf.emit(("ld", True, None, (depth, flag)))
         elif isinstance(target, FieldAccess):
             obj_addr = self._gen_value(target.obj) if self._hooks else self.gen_expr(target.obj)
             if self._hooks:
@@ -1401,6 +1416,11 @@ class Codegen:
                 dest = self._temp()
                 self.buf.emit(("loadtype", expr.type_value, None, dest))
                 return dest
+            depth, slot = expr.address
+            if depth == self.frame_stack[-1].depth:
+                flag = self.frame_stack[0].initialization_flags.get(slot)
+                if flag is not None:
+                    self._check_initialized(expr, (depth, flag))
             return expr.address
         if isinstance(expr, SpreadArg):
             raise AssertionError("a spread argument outside a call's argument list")
@@ -1649,7 +1669,9 @@ class Codegen:
         # included) iff it contains a `defer` anywhere in its own code --
         # zero extra instructions otherwise, so a defer-free function's
         # bytecode is byte-for-byte unchanged.
-        fn_has_defer = _contains_direct_defer(fn.body)
+        if fn.module_state is not None:
+            self._begin_module(fn.module_state)
+        fn_has_defer = _contains_direct_defer(fn.body) or fn.module_state is not None
         f_region = f_saved = None
         if fn_has_defer:
             f_saved = self._temp()
@@ -1693,6 +1715,8 @@ class Codegen:
             f_handler = self.buf.code_pointer
             err_f = self._temp()
             self._gen_drain(f_saved, err_f)
+            if fn.module_state is not None:
+                self.buf.emit(("=", err_f, None, (1, fn.module_state[1])))
             self.buf.emit(("throw", err_f, None, None))
             self._emit_handler_entries(segments, f_handler, err_f[1])
         self._while_stack = saved_while_stack
@@ -1728,6 +1752,31 @@ class Codegen:
             )
         )
         return dest
+
+    def _begin_module(self, state: tuple[int, int]) -> None:
+        """Reuse the instance on recursive imports and replay a cached failure."""
+        started, failure = state
+        first = self.buf.emit(("jmpf", (1, started), None, None))
+        success = self.buf.emit(("jmpf", (1, failure), None, None))
+        self.buf.emit(("throw", (1, failure), None, None))
+        self.buf.emit(("jmpf", (1, failure), None, self.buf.code_pointer), address=success)
+        self.buf.emit(("ret", (1, failure), None, None))
+        self.buf.emit(("jmpf", (1, started), None, self.buf.code_pointer), address=first)
+        self.buf.emit(("ld", True, None, (1, started)))
+
+    def _check_initialized(self, expr: Ident, flag: tuple) -> None:
+        """A closure may read a cyclic export before or after its initializer runs."""
+        pending = self._temp()
+        self.buf.emit(("not", flag, None, pending))
+        skip = self.buf.emit(("jmpf", pending, None, None))
+        path, _ = self._pp.map_to_source(expr.position)
+        message = self._temp()
+        self.buf.emit(("ld", f"Cannot read '{demangle_message(expr.name)}' before initialization "
+                       f"in circular import from {source_label(path)}", None, message))
+        error = self._temp()
+        self.buf.emit(("enum", "RuntimeError", ("ArgumentError", (("message", message),)), error))
+        self.buf.emit(("throw", error, None, None))
+        self.buf.emit(("jmpf", pending, None, self.buf.code_pointer), address=skip)
 
     def _gen_fields(self, fields: list) -> tuple:
         values = self._gen_operands(value for _, value in fields)
