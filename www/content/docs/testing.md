@@ -104,7 +104,7 @@ so `mah test` works as a CI step.
 ## Testing Mah itself
 
 The [Mahlang repository on GitHub](https://github.com/sina-salahshour/mahlang)
-includes a [correctness roadmap](https://github.com/sina-salahshour/mahlang/blob/main/Mahlang-Correctness-Roadmap.md)
+includes a [correctness roadmap](https://github.com/sina-salahshour/mahlang/blob/main/docs/_archive/Mahlang-Correctness-Roadmap.md)
 and [named regression cases](https://github.com/sina-salahshour/mahlang/blob/main/tests/conformance/cases.json).
 Each case specifies the expected output or diagnostic. This catches a bug
 even when every runtime produces the same wrong result.

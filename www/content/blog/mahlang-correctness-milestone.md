@@ -19,7 +19,7 @@ compiler read `x`. The first version kept the address of the variable
 until the addition ran. By then `bump()` had changed its value to `9`.
 The second version had already saved `1` in a temporary.
 
-Both now print `3`. That example started a [correctness milestone on GitHub](https://github.com/sina-salahshour/mahlang/blob/main/Mahlang-Correctness-Roadmap.md)
+Both now print `3`. That example started a [correctness milestone on GitHub](https://github.com/sina-salahshour/mahlang/blob/main/docs/_archive/Mahlang-Correctness-Roadmap.md)
 that followed eight findings from the compiler through the checker, editor
 and runtimes. Each has a named regression test.
 

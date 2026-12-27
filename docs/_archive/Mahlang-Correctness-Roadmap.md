@@ -46,7 +46,7 @@ make test
 
 ### Proposed evaluation contract
 
-The [language reference](mah/project/templates/docs/mah-language.md#evaluation-order)
+The [language reference](../../mah/project/templates/docs/mah-language.md#evaluation-order)
 documents the evaluation rules implemented in Step 1.
 
 - Read operands and collection entries left to right. In a map, read the key before its value.
@@ -56,7 +56,7 @@ documents the evaluation rules implemented in Step 1.
 - Specify assignment order separately. The current [store path](https://github.com/sina-salahshour/mahlang/blob/2fd9b45171135ef92db9f19b72a3518895cf6ad4/mah/compiler/codegen.py#L961-L990) receives an RHS address before generating the target. For compatibility, evaluate the RHS and retain its value, then evaluate the target receiver and key once in order, then store. Confirm with a trace test before standardizing this choice.
 - Capturing a reference preserves identity. Rebinding a variable and mutating the object it points to have different effects.
 
-The [index assignment trace test](tests/test_collections.py#L124) already
+The [index assignment trace test](../../tests/test_collections.py#L124) already
 checks the order of right-hand side, receiver and key evaluation. A separate
 baseline trace showed that when the receiver reassigns the variable used as
 a bare right-hand side, the store uses the new value. The correction should
@@ -152,7 +152,7 @@ def capture_value(self, expr):
 - [x] A guard executes once. A later arm can see object mutations without rereading a rebound subject variable.
 - [x] Measured code size and frame use across all 39 top-level examples. With optimization enabled, total instructions rose 3.75%, total frame slots rose 4.58%, and encoded size rose 2.98%. The largest unoptimized example emitted 15,436 instructions against the 1,000,000-instruction compiler limit.
 
-The [evaluation regression suite](tests/test_evaluation.py) passed on Python
+The [evaluation regression suite](../../tests/test_evaluation.py) passed on Python
 and Rust. Through the LLVM launcher, 19 programs ran directly and eight
 used the Rust fallback. The Python regressions also passed with bytecode
 optimization disabled.

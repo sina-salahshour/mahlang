@@ -452,6 +452,9 @@ benchmark baseline also feeds the bundle-size work in P14.
 
 ### P14 Tree shaking and lean AOT bundles
 
+See the [web milestone checklist](MILESTONE_WEB.md#p14--reachability-and-selective-linking)
+for the implementation steps, size gates, and browser-specific acceptance checks.
+
 **Status:** planned. Prioritize steady-state performance, cold startup,
 and shipped bundle size. Use the complete executable as the unit of
 analysis. Mah has no dynamic `eval` or `exec`, so the compiler can
@@ -461,6 +464,7 @@ code reachable.
 
 | Step | Work | Exit check |
 |---|---|---|
+| P14.0 Singleton modules | Replace source concatenation with independently parsed modules, explicit dependency edges and live export bindings. Link one module instance per execution context before whole-program pruning. | A diamond import initializes once and both branches observe shared state. Verify cycles, failed initialization and instance isolation using the [module checklist](MILESTONE_WEB.md#p140--replace-source-concatenation-with-singleton-modules). |
 | P14.1 Whole-program tree shaking | Build on the existing per-function optimizer. Trace declarations from the executable entry point and observable module initialization before final bytecode emission. Follow function values and captures, dynamically dispatched method candidates, reflection and decorator metadata, hooks, and handler edges. Keep candidates conservatively when the analysis cannot narrow them. Remove unreachable declarations and compact the affected code and metadata tables. | Fixtures prove an unused installed package, an unused export in a used package, and a dead transitive dependency leave no code or native references in the artifact. Other fixtures preserve observable initialization, dynamic calls, reflection, and errors. The Mahtab outputs match the unpruned build. |
 | P14.2 Selective native linking | Derive the AOT feature set from native references retained after pruning. Link only the selected runtime components and their transitive Rust dependencies, using shared direct helpers for services such as regex, files, and sockets. Keep LLVM as a build-time dependency for the AOT target. | Inspect the linked image and shipped archive to verify that an executable with no TLS use omits TLS support. Verify a separate TLS-using build still works. Record bundle size and cold launch against the P13 benchmark baseline. |
 | P14.3 Profile-guided follow-ups | After native Mahtab runs are available, evaluate an explicit LLVM optimization pipeline, hot-path helper crossings and value boxing, and using a bytecode digest to identify the AOT image instead of embedding a full duplicate. Keep the existing artifact validation guarantees. | Compare one change at a time on Mahtab and the scalar and collection benchmarks. Check semantic parity and record the speed, startup, and shipped-size tradeoffs. |
@@ -472,6 +476,10 @@ can be measured independently of the P13 completeness estimate.
 
 ### P15 Browser WebAssembly
 
+The [browser target checklist](MILESTONE_WEB.md#p15--browser-targets) covers
+the Wasm and JS outputs, browser libraries, cooperative threads, and Workers.
+The [research notes](WEB_RESEARCH.md) explain the proposed approach.
+
 **Status:** planned after native LLVM work. Add a browser AOT target that
 reuses the Mah compiler, LLVM lowering, and portable runtime code. Ship a
 WebAssembly module with a small JavaScript loader, and apply P14 tree
@@ -481,7 +489,7 @@ The first application milestone is to render Night Shelf's home page in
 a browser, compare its output with native LLVM, and record compressed
 Wasm and JavaScript size, time to first render, and warm render time.
 The HTTP listener stays on the native server. The browser interface and
-implementation details will be decided when this milestone starts.
+implementation details remain proposals until their checklist steps are reviewed.
 
 ### P9 LLVM backend
 
