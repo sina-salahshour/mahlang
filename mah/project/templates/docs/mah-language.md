@@ -946,6 +946,8 @@ Each module initializes once per program run, before its importers. Flat and
 namespaced imports share live bindings: if the exporting module reassigns a
 value, both see the change. Importers cannot reassign the binding. Export a
 setter instead. A mutable object reached through an import can still be changed.
+If two flat imports expose the same name in one scope, use distinct namespace
+aliases. Repeating an import of the same module is allowed.
 
 Either import form can appear inside a function or block. Its names are
 visible from that statement to the end of the block. The path is checked at

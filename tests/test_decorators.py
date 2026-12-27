@@ -794,7 +794,7 @@ match reflect.schema(S) {
 
 
 class PreprocessorTests(unittest.TestCase):
-    def test_names_in_decorators_are_rewritten_like_any_reference(self):
+    def test_decorators_link_flat_and_qualified_names_to_the_same_module(self):
         from mah.preprocessor import preprocess
 
         with project(
@@ -804,7 +804,12 @@ class PreprocessorTests(unittest.TestCase):
             }
         ) as td:
             pp = preprocess(os.path.join(td, "main.mh"))
-        self.assertRegex(pp.text, r'@__mah_m1_get\("a"\)\n@__mah_m1_get\("b"\)\nfn f')
+        # Flat references retain their lexical spelling. Both references
+        # still resolve to the same declaration via their import sites.
+        self.assertRegex(pp.text, r'@__mah_m1_get\("a"\)\n@get\("b"\)\nfn f')
+        qualified = pp.import_for(pp.text.index('@__mah_m1_get("a")') + 1)
+        flat = pp.import_for(pp.text.index('@get("b")') + 1)
+        self.assertEqual(qualified.resolved, flat.resolved)
 
 
 class BytecodeTests(unittest.TestCase):

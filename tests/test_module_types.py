@@ -86,6 +86,51 @@ LIB_POINT = (
 
 
 class ModuleGraphTests(unittest.TestCase):
+    def test_local_bindings_shadow_imports_and_module_globals(self):
+        files = {
+            "lib.mh": "export let n = 1\nexport fn read() { fn n() { 5 }; n() }",
+            "main.mh": (
+                'import "lib"\nimport m from "lib"\nlet n = 3\n'
+                'struct Box { n }\nfn get(m) { m.n }\nprint(n, m.n, get(Box { n: 4 }), m.read())'
+            ),
+        }
+        self.assertEqual(run_main(files), "3 1 4 5\n")
+
+    def test_module_globals_are_private_even_with_generated_spelling(self):
+        files = {"lib.mh": "let secret = 7\nexport fn read() { secret }"}
+        for expr in ("secret", "__mah_m1_secret", "__mah_m1_read", "__mah_init_1()"):
+            with self.subTest(expr=expr):
+                files["main.mh"] = f'import lib from "lib"\nprint({expr})'
+                self.assertRegex(compile_error(files), "Undefined variable|Reserved module identifier")
+        files["main.mh"] = 'import lib from "lib"\nlet secret = 5\nprint(secret, lib.read())'
+        self.assertEqual(run_main(files), "5 7\n")
+
+    def test_generated_type_names_cannot_bypass_exports(self):
+        files = {"lib.mh": "struct Hidden { x }", "main.mh": 'import lib from "lib"\nprint(__mah_m1_Hidden { x: 1 })'}
+        self.assertIn("Reserved module identifier", compile_error(files))
+
+    def test_ambiguous_imports_are_reported_at_the_second_directive(self):
+        files = {"a.mh": "export let answer = 1", "b.mh": "export let answer = 2"}
+        for first, second, name in (("", "", "answer"), ("m from ", "m from ", "m")):
+            with self.subTest(name=name):
+                files["main.mh"] = f'import {first}"a"\nimport {second}"b"\nprint(1)'
+                message = compile_error(files)
+                self.assertIn(f"ambiguous import '{name}'", message)
+                self.assertIn(f"#2:{len(second) + 8}", message)
+                with project(files) as directory:
+                    diagnostics = analysis.get_diagnostics(files["main.mh"], os.path.join(directory, "main.mh"))
+                self.assertEqual(diagnostics[0]["range"]["start"]["line"], 1)
+
+    def test_scoped_alias_can_shadow_an_outer_import(self):
+        files = {
+            "main.mh": 'import m from "a"\nfn f() { import m from "b"; m.n }\nprint(m.n, f(), m.n)',
+            "a.mh": "export let n = 1",
+            "b.mh": "export let n = 2",
+        }
+        self.assertEqual(run_main(files), "1 2 1\n")
+        files["main.mh"] = 'import "a"\nfn f() { import "b"; n }\nprint(n, f(), n)'
+        self.assertEqual(run_main(files), "1 2 1\n")
+
     def test_scoped_import_completions_respect_block_boundaries(self):
         text = 'fn f() {\n import lib from "lib"\n lib.get()\n}\nprint(f())'
         with project({"main.mh": text, "lib.mh": "export fn get() { 1 }"}) as directory:

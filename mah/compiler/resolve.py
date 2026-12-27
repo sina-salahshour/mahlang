@@ -182,7 +182,6 @@ declaration ("hoisting"):
 from __future__ import annotations
 
 import os
-import re
 
 from .ast_nodes import (
     AtomicExpr,
@@ -355,7 +354,10 @@ class Resolver:
         self.global_frame = FrameLevel(depth=0, parent=None)
         self.frame_stack: list[FrameLevel] = [self.global_frame]
         self.scopes: list[dict] = [{}]
-        self._linked_exports: dict[str, tuple[FrameLevel, int, Symbol]] = {}
+        # Module scopes share the program frame, not a namespace. A module's
+        # private declarations are never searched from another module.
+        self._module_scopes: dict[int, dict] = {0: self.scopes[0]}
+        self._linked_exports: dict[tuple[int, str], tuple[FrameLevel, int, Symbol]] = {}
         # struct type name -> list[str] of declared field names. Flat,
         # non-scoped (not part of self.scopes/frame levels): struct *type*
         # names live in a separate namespace from variable/function names
@@ -685,26 +687,42 @@ class Resolver:
                 f"'self' is reserved (only valid as a method's first parameter) at position {position}"
             )
         scope = self.scopes[-1]
+        key = name
+        if self._at_top_level():
+            scope = self._module_scopes.setdefault(self._module_of(position), {})
+            key = display_name(name)
         # M21: Rust-style same-scope `let` shadowing -- a `let` statement
         # redeclaring a name already in this exact scope replaces the
         # scope's binding (a fresh Symbol/slot, which the caller already
         # allocated) instead of raising. Only the LetStmt branch passes
         # `allow_shadow`; `fn`, parameters, and pattern/`for` bindings still
         # raise -- see docs/TYPES.md's "Shadowing" section.
-        if name in scope and not allow_shadow:
+        if key in scope and not allow_shadow:
             raise NameError(f"Error at position {position}: variable is already defined {name}")
         if symbol is None:
             symbol = Symbol(name, position, kind)
         self.position_index[position] = symbol
-        scope[name] = (self.frame_stack[-1], slot, symbol)
+        scope[key] = (self.frame_stack[-1], slot, symbol)
         return symbol
 
     def _lookup(self, name: str, position: int):
-        for scope in reversed(self.scopes):
+        for scope in reversed(self.scopes[1:]):
             if name in scope:
                 return self._record_reference(scope[name], position)
-        linked = self._linked_exports.get(name)
-        if linked is not None and self._module_of(position) != self._module_of(linked[2].decl_position):
+        owner = self._module_of(position)
+        site = self._pp.import_for(position) if self._pp is not None else None
+        if site is not None and not site.scoped and name in self._module_scopes.get(owner, {}):
+            # A later local declaration can shadow a file-level flat import.
+            # Qualified references retain their explicit module prefix.
+            site = None
+        module = owner if site is None else self._pp.module_index[site.resolved]
+        if site is not None or module != 0:
+            name = name.removeprefix(f"__mah_m{module}_")
+        scope = self._module_scopes.get(module, {})
+        if name in scope:
+            return self._record_reference(scope[name], position)
+        linked = self._linked_exports.get((module, name))
+        if linked is not None and module != owner:
             if linked[1] in self.global_frame.initialization_flags and self._at_top_level():
                 importer, _ = self._pp.map_to_source(position)
                 target, _ = self._pp.map_to_source(linked[2].decl_position)
@@ -726,9 +744,11 @@ class Resolver:
             self._check_decorator_variable(symbol.name, position)
         return frame_level, slot
 
-    def _visible(self, name: str) -> bool:
+    def _visible(self, name: str, position: int) -> bool:
         """Whether a binding `name` is in scope (nothing recorded)."""
-        return any(name in scope for scope in self.scopes)
+        return name in self._module_scopes.get(self._module_of(position), {}) or any(
+            name in scope for scope in self.scopes[1:]
+        )
 
     # -- M41b: decorators -------------------------------------------------
 
@@ -737,6 +757,8 @@ class Resolver:
         the entry file, whose names aren't mangled)."""
         if self._pp is None:
             return 0
+        if position < 0:
+            return -position - 1
         path = self._pp.map_to_source(position)[0]
         return self._pp.module_index.get(path, 0)
 
@@ -748,12 +770,10 @@ class Resolver:
 
     def _check_decorator_variable(self, name: str, position: int) -> None:
         """A decorator runs before its own module's top-level `let`s, so it
-        may not read one of them (other modules' have run already). The
-        variable's module is in its mangled name (`__mah_m{idx}_{name}`)."""
-        match = re.match(r"__mah_m(\d+)_(.*)", name, re.S)
-        owner = int(match.group(1)) if match else 0
+        may not read one of them (other modules' have run already)."""
+        owner = self._module_of(self.position_index[position].decl_position)
         if owner == self._decorator_module:
-            shown = match.group(2) if match else name
+            shown = display_name(name)
             raise Exception(
                 f"a decorator can't use the top-level variable '{shown}': it runs before it; "
                 f"use a function or a literal at position {position}"
@@ -795,7 +815,7 @@ class Resolver:
     def _resolve_retry(self, expr: RetryExpr) -> None:
         if not self._in_atomic[-1]:
             raise NameError(f"'retry' is only allowed inside 'atomic {{ }}' at position {expr.position}")
-        if self._visible("retry"):
+        if self._visible("retry", expr.position):
             raise Exception(
                 "'retry' here is the keyword (it ends this 'atomic { }' run); rename the variable 'retry' "
                 f"at position {expr.position}"
@@ -1366,7 +1386,6 @@ class Resolver:
                 path not in targets or display_name(stmt.name) not in self._pp.exported_names(path)
             ):
                 continue
-            import_name = f"__mah_m0_{stmt.name}" if path == self._pp.entry_path else stmt.name
             position = stmt.name_position if stmt.name_position is not None else stmt.position
             is_function = isinstance(stmt.value, FnExpr)
             symbol = Symbol(stmt.name, position, "fn" if is_function else "let")
@@ -1378,8 +1397,7 @@ class Resolver:
             else:
                 self.global_frame.initialization_flags[slot] = self.global_frame.alloc()
             binding = (self.global_frame, slot, symbol)
-            self._linked_exports[stmt.name] = binding
-            self._linked_exports[import_name] = binding
+            self._linked_exports[self._pp.module_index[path], display_name(stmt.name)] = binding
 
     def resolve_program(self, stmts: list) -> None:
         # M12: three-phase top-level resolution -- see this module's
@@ -1508,10 +1526,10 @@ class Resolver:
         idx = self._pp.module_index.get(path)
         if idx is None:
             return
-        scope = self.scopes[0]
+        scope = self._module_scopes[idx]
         helpers = {}
         for name in self.HOOK_HELPERS:
-            entry = scope.get(f"__mah_m{idx}_{name}")
+            entry = scope.get(name)
             if entry is None:
                 return
             helpers[name] = (0, entry[1])
@@ -1531,7 +1549,9 @@ class Resolver:
             name_position = stmt.name_position if stmt.name_position is not None else stmt.position
             if stmt.type_ann is not None:
                 self._record_type_expr(stmt.type_ann)
-            linked = self._linked_exports.get(stmt.name) if self._at_top_level() else None
+            linked = None
+            if self._at_top_level():
+                linked = self._linked_exports.get((self._module_of(name_position), display_name(stmt.name)))
             if linked is not None and linked[2].decl_position == name_position:
                 _, slot, symbol = linked
             else:

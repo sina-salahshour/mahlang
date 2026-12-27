@@ -17,18 +17,15 @@ Only names a file marks with ``export`` are visible to importers:
     export struct Point { x: Number }   # M41s: types too (enum, trait)
     export helper                       # export a name declared elsewhere
 
-How scoping is enforced against Mah's single flat global scope:
+How imports and module scopes work:
 
   * Every imported file ("module") is loaded once and assigned a unique
     module index. Imports are recorded even when the target is already loaded.
-  * *All* top-level names of an imported module are consistently alpha-renamed
-    to a private global name (``__mah_m{idx}_{name}``), and every in-module
-    reference is renamed too. Modules therefore never leak bare names.
-  * In the importing file, references to imported names are rewritten to the
-    module's mangled names:
-      - flat import:      bare ``square``      -> ``__mah_m{idx}_square``
-      - namespaced:       ``math.answer``      -> ``__mah_m{idx}_answer``
-    Only *exported* names get a rewrite; a reference to a non-exported member
+  * Each module has its own top-level scope. Flat value imports retain their
+    spelling and carry the exporting module's identity in the source map.
+  * Type names, function declarations and qualified references still have a
+    unique spelling (``__mah_m{idx}_{name}``) for the existing compiler and
+    bytecode metadata. A reference to a non-exported namespace member
     is rewritten to a sentinel that does not exist, producing a clean
     "undefined" error.
 
@@ -129,6 +126,7 @@ _NOEXPORT_PREFIX = "__mah_noexport_"
 # names the user actually wrote.
 _MANGLED_RE = re.compile(r"__mah_m\d+_(?P<name>\w+)")
 _NOEXPORT_RE = re.compile(r"__mah_noexport_(?P<name>\w+)")
+_INITIALIZER_RE = re.compile(r"__mah_init_\d+")
 
 
 def demangle_message(message: str) -> str:
@@ -273,6 +271,7 @@ class ImportSite:
     line: int
     scoped: bool = False
     scope_end: int | None = None
+    position: int | None = None
 
 
 @dataclass
@@ -290,6 +289,7 @@ class NamespaceImport:
     line: int
     scoped: bool = False
     scope_end: int | None = None
+    position: int | None = None
 
 
 @dataclass
@@ -300,6 +300,7 @@ class Segment:
     src_offset: int
     src_length: int
     root_import: object     # ImportSite | NamespaceImport | None
+    imported_from: ImportSite | NamespaceImport | None = None
 
 
 @dataclass
@@ -395,6 +396,11 @@ class Preprocessed:
     def root_import_for(self, offset: int):
         segment = self._segment_at(offset)
         return segment.root_import if segment is not None else None
+
+    def import_for(self, offset: int) -> ImportSite | NamespaceImport | None:
+        """The import selected at this use site, independent of its spelling."""
+        segment = self._segment_at(offset)
+        return segment.imported_from if segment is not None else None
 
     def entry_to_combined(self, entry_offset: int) -> Optional[int]:
         for segment in self.segments:
@@ -883,6 +889,7 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
     # M28: every module's top-level names, exported or not (for a sibling
     # test file's private access, see `visible_names`).
     top_levels: dict[str, set] = {}
+    type_names: dict[str, set] = {}
     module_index: dict[str, int] = {entry_path: 0}
     segments: list[Segment] = []
     entry_imports: list[ImportSite] = []
@@ -898,10 +905,10 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
     # entry declares may only be *used* in an import, or vice versa.
     program_tokens: list = []
 
-    def emit(piece: str, fpath: str, src_offset: int, src_length: int, root) -> None:
+    def emit(piece: str, fpath: str, src_offset: int, src_length: int, root, imported_from=None) -> None:
         if not piece:
             return
-        pieces[fpath].append((piece, Segment(0, len(piece), fpath, src_offset, src_length, root)))
+        pieces[fpath].append((piece, Segment(0, len(piece), fpath, src_offset, src_length, root, imported_from)))
 
     def finish_module(fpath: str, root: ImportSite | NamespaceImport | None) -> None:
         nonlocal offset
@@ -915,6 +922,8 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
         parts = pieces.pop(fpath)
         for _, segment in parts:
             segment.start = offset
+            if segment.src_length == 0 and segment.imported_from is not None:
+                segment.imported_from.position = offset
             segments.append(segment)
             offset += segment.length
         modules[fpath] = ModuleSource(fpath, "".join(piece for piece, _ in parts), start, imports.pop(fpath), root)
@@ -979,10 +988,11 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
         atomic_kw, retry_kw = _contextual_keywords(source, tokens)
         exports[fpath] = info.exported
         top_levels[fpath] = info.top_level
+        type_names[fpath] = info.types
         idx = module_index[fpath]
 
-        # References to this module's own top-level names get mangled (unless
-        # this is the entry file, whose names stay as the user wrote them).
+        # Only types and function metadata need a unique spelling. Variable
+        # lookup uses the declaring module and the original lexical name.
         name_rewrite: dict[str, str] = {}
         # M41s: types are renamed too -- except the prelude's, which stay
         # global (the VMs and the compiler know some of them by name).
@@ -990,26 +1000,25 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
             for name in info.top_level:
                 if fpath == PRELUDE_PATH and name in info.types:
                     continue
-                name_rewrite[name] = module_name(idx, name)
+                name_rewrite[name] = module_name(idx, name) if name in info.types else name
         # M36: ids that spell a rewritten name but aren't references to it
         # (parameters, keyword-argument labels) -- recomputed when a flat
         # import adds names.
         shadowed: set = set()
+        ns_map: dict[str, tuple[NamespaceImport, set]] = {}
 
         def recompute_shadowed() -> None:
             nonlocal shadowed
-            shadowed = (
-                _shadowed_params(tokens, name_rewrite) | _call_labels(tokens, name_rewrite) if name_rewrite else set()
-            )
+            names = name_rewrite.keys() | ns_map.keys()
+            shadowed = _shadowed_params(tokens, names) | _call_labels(tokens, names) if names else set()
 
         recompute_shadowed()
 
         # Filled as import directives are encountered (imports precede use):
-        #   flat alias:      bare name -> mangled name in target module
-        #   namespace:       ns -> (target_idx, exported set)
-        ns_map: dict[str, tuple] = {}
-        ns_names: set[str] = set()
-        import_scopes: dict[int, tuple[dict, dict, list]] = {}
+        #   flat alias:      bare name -> import site
+        #   namespace:       ns -> (import site, exported set)
+        flat_imports: dict[str, ImportSite] = {}
+        import_scopes: dict[int, tuple[dict, dict, dict, list]] = {}
 
         cursor = 0
         depth = 0
@@ -1043,6 +1052,15 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
 
         while i < count:
             tok = tokens[i]
+
+            # Source identifiers cannot forge a reference into the flattened
+            # type/trait metadata or call a generated module initializer.
+            if tok.kind == "id" and (_MANGLED_RE.fullmatch(tok.value) or _INITIALIZER_RE.fullmatch(tok.value)):
+                message = "Reserved module identifier; use an import instead"
+                if is_entry:
+                    errors.append((message, tok.start, len(tok.value)))
+                elif root is not None:
+                    errors.append((f"{message} (in '{source_label(fpath)}')", root.offset, root.length))
 
             # -- import directive, at the start of a statement --------------
             if (
@@ -1115,8 +1133,8 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                     imports[fpath].append(record)
                     if depth:
                         if depth not in import_scopes:
-                            import_scopes[depth] = (name_rewrite.copy(), ns_map.copy(), [])
-                        import_scopes[depth][2].append(record)
+                            import_scopes[depth] = (name_rewrite.copy(), ns_map.copy(), flat_imports.copy(), [])
+                        import_scopes[depth][3].append(record)
                     if is_entry:
                         root_record = record
 
@@ -1154,19 +1172,41 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                         load_module(resolved, root_record)
                         target_idx = module_index[resolved]
                         target_exports = visible_names(fpath, resolved)
+                        # Distinct imports can shadow an outer scope, but two
+                        # different sources in one scope must be disambiguated.
+                        siblings = import_scopes[depth][3] if depth else imports[fpath]
+                        conflict = None
+                        for other in siblings:
+                            if other.resolved is None or other.resolved == resolved or other.scoped != record.scoped:
+                                continue
+                            if kind == "ns" and isinstance(other, NamespaceImport) and other.name == ns_tok.value:
+                                conflict = ns_tok.value
+                            elif kind == "flat" and isinstance(other, ImportSite):
+                                shared = target_exports & visible_names(fpath, other.resolved)
+                                if shared:
+                                    conflict = min(shared)
+                            if conflict is not None:
+                                break
+                        if conflict is not None:
+                            message = f"ambiguous import '{conflict}'; use distinct namespace aliases"
+                            if is_entry:
+                                errors.append((message, str_tok.start, len(str_tok.value)))
+                            elif root is not None:
+                                errors.append((f"{message} (in '{source_label(fpath)}')", root.offset, root.length))
                         if depth:
-                            emit(f"__mah_init_{target_idx}();", fpath, tok.start, len(tok.value), root)
+                            emit(f"__mah_init_{target_idx}();", fpath, tok.start, len(tok.value), root, record)
                         if kind == "ns":
-                            ns_map[ns_tok.value] = (target_idx, target_exports)
-                            ns_names.add(ns_tok.value)
+                            ns_map[ns_tok.value] = (record, target_exports)
                         else:
                             for name in target_exports:
-                                name_rewrite.setdefault(
-                                    name, module_name(target_idx, name)
-                                )
-                            recompute_shadowed()
+                                if depth or name not in name_rewrite:
+                                    flat_imports[name] = record
+                                    name_rewrite[name] = (
+                                        module_name(target_idx, name) if name in type_names[resolved] else name
+                                    )
+                        recompute_shadowed()
                         # Keep the directive's line boundary in this module.
-                        emit("\n", fpath, str_tok.start, 0, root_record)
+                        emit("\n", fpath, str_tok.start, 0, root_record, record)
 
                     # Skip the whole directive (and any trailing ';').
                     cursor = tokens[end_i].end
@@ -1213,19 +1253,20 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
             # -- namespace member access: ns . member -----------------------
             if (
                 tok.kind == "id"
-                and tok.value in ns_names
+                and tok.value in ns_map
+                and i not in shadowed
                 and i + 2 < count
                 and tokens[i + 1].kind == "dot"
                 and tokens[i + 2].kind == "id"
             ):
                 member_tok = tokens[i + 2]
-                target_idx, target_exports = ns_map[tok.value]
+                namespace, target_exports = ns_map[tok.value]
                 emit_gap(tok.start)
                 if member_tok.value in target_exports:
-                    replacement = module_name(target_idx, member_tok.value)
+                    replacement = module_name(module_index[namespace.resolved], member_tok.value)
                 else:
                     replacement = _NOEXPORT_PREFIX + member_tok.value
-                emit(replacement, fpath, member_tok.start, len(member_tok.value), root)
+                emit(replacement, fpath, member_tok.start, len(member_tok.value), root, namespace)
                 cursor = member_tok.end
                 i += 3
                 continue
@@ -1246,10 +1287,9 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                     pending_enum = False
             elif tok.kind == "punct" and tok.value == "}":
                 if depth in import_scopes:
-                    name_rewrite, ns_map, scoped_sites = import_scopes.pop(depth)
+                    name_rewrite, ns_map, flat_imports, scoped_sites = import_scopes.pop(depth)
                     for site in scoped_sites:
                         site.scope_end = tok.start
-                    ns_names = set(ns_map)
                     recompute_shadowed()
                 depth = max(0, depth - 1)
                 if trait_impl_body_depth is not None and depth < trait_impl_body_depth:
@@ -1298,7 +1338,16 @@ def preprocess(path: Optional[str], text: Optional[str] = None) -> Preprocessed:
                 and i not in retry_kw
             ):
                 emit_gap(tok.start)
-                emit(name_rewrite[tok.value], fpath, tok.start, len(tok.value), root)
+                replacement = name_rewrite[tok.value]
+                target = flat_imports.get(tok.value)
+                # Function declarations and impl targets are named in the
+                # reflection and dispatch tables as well as in the scope.
+                if (
+                    depth == 0 and i and tokens[i - 1].value in ("fn", "impl", "for")
+                    and (target is not None or not is_entry)
+                ):
+                    replacement = module_name(module_index[target.resolved] if target is not None else idx, tok.value)
+                emit(replacement, fpath, tok.start, len(tok.value), root, target)
                 cursor = tok.end
             # (other tokens are covered by gap emission)
             i += 1

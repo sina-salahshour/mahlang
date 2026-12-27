@@ -163,7 +163,7 @@ def _module_initializer(pp: Preprocessed, module, statements: list) -> list:
     for site in module.imports:
         if not site.scoped and site.resolved in pp.deferred_modules:
             target = f"__mah_init_{pp.module_index[site.resolved]}"
-            body.append(ast.ExprStmt(ast.Call(ast.Ident(target, pos), [], pos), pos))
+            body.append(ast.ExprStmt(ast.Call(ast.Ident(target, site.position), [], site.position), site.position))
     for stmt in statements:
         if isinstance(stmt, (StructDecl, EnumDecl, ImplDecl, TraitDecl)) or (
             isinstance(stmt, LetStmt) and stmt.is_decl

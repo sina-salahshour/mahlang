@@ -22,6 +22,9 @@ import "mathlib"             # flat -- square(4) directly in scope
 - Only `export`ed names are visible to importers.
 - Paths are relative to the importing file; the `.mh` extension is
   optional in the import path.
+- Two flat imports that expose the same name in one scope are ambiguous.
+  Use distinct namespace aliases to choose which module to access. A nested
+  block can shadow an outer import.
 - Each module initializes **once per program run**. Dependencies run before
   their importers, in import order. Two paths to the same module share state.
 - Imports are live bindings. If the exporting module reassigns a value, both
